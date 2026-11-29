@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, monthLabel, today, uid, type Budget, type IncomeKind, type OtherIncome, type Pot, type SaverStyle } from "@/lib/model"
-import { allocated, BASES, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
+import { allocated, BASES, nextMonth, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
 import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
@@ -65,6 +65,7 @@ export function BudgetTab() {
 
       <div className="grid gap-3">
         <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => void (x.basis = v))} />
+        {b.basis === "next" && <NextMonthBox setB={setB} />}
         {b.basis === "own" && (
           <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>
         )}
@@ -72,8 +73,8 @@ export function BudgetTab() {
 
       <Ledger cells={[
         { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
-        { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : "Paid in this period" },
-        { label: "Other income", value: money(m.other), sub: b.incomes.length ? "Added below" : "None added yet" },
+        { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? (b.nextShifts ? "Expected, plus booked shifts" : "Expected to be paid") : "Paid in this period" },
+        { label: "Other income", value: money(m.other), sub: b.basis === "next" ? "Anything else you’re expecting" : b.incomes.length ? "Added below" : "None added yet" },
         { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
       ]} />
 
@@ -101,7 +102,7 @@ export function BudgetTab() {
         )}
 
         {m.total <= 0 ? (
-          <Empty title={`No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
+          <Empty title={b.basis === "next" ? `Nothing expected yet for ${m.label.replace(", expected", "")}` : `No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
             <p className="mb-4">Mark invoices as paid, add other income below, or plan with a figure of your own.</p>
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm" variant="outline" onClick={() => setB((x) => void (x.basis = "own"))}>Use my own figure</Button>
@@ -143,7 +144,7 @@ export function BudgetTab() {
 
       {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} />}
 
-      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month"} />}
+      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextMonth(data).ym : today().slice(0, 7)} />}
 
       <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
 
@@ -242,11 +243,10 @@ function PctBox({ value, label, onSave }: { value: number; label: string; onSave
 }
 
 /* ---------- tick off each pot as it's moved ---------- */
-function MoveMoney({ pots, amountOf, moved, setB, basisNote }: {
+function MoveMoney({ pots, amountOf, moved, setB, basisNote, ym }: {
   pots: Pot[]; amountOf: (p: Pot) => number; moved: Budget["moved"]
-  setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void; basisNote: boolean
+  setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void; basisNote: boolean; ym: string
 }) {
-  const ym = today().slice(0, 7)
   const done = new Set(moved[ym] || [])
   const count = pots.filter((p) => done.has(p.id)).length
   const toggle = (id: string, on: boolean) => setB((x) => {
@@ -361,5 +361,56 @@ function OtherIncomePanel({ incomes, setB, ask }: {
       )}
       {sorted.length > 8 && <button type="button" className="mt-3 text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sorted.length}`}</button>}
     </Panel>
+  )
+}
+
+/* ---------- planning next month ---------- */
+function NextMonthBox({ setB }: { setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void }) {
+  const { data } = useApp()
+  const b = data.budget
+  const n = nextMonth(data)
+  const month = n.label.split(" ")[0]
+  const pick = (id: string, on: boolean) => setB((x) => void (x.nextPick = { ...x.nextPick, [id]: on }))
+  return (
+    <div className="grid gap-4 rounded-xl bg-card p-4 sm:p-5">
+      <div>
+        <h2 className="font-display text-[16px] font-medium">Expected in {n.label}</h2>
+        <p className="mt-0.5 text-[13px] text-muted-foreground">Tick what you’re counting on. Dates come from each pharmacy’s usual payment time, or the due date if they haven’t paid you before.</p>
+      </div>
+      {n.invoices.length ? (
+        <ul className="grid gap-1" aria-label={`Invoices expected in ${n.label}`}>
+          {n.invoices.map((x) => (
+            <li key={x.inv.id}>
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary">
+                <Checkbox checked={x.on} onCheckedChange={(v) => pick(x.inv.id, v === true)} aria-label={`Count ${x.inv.number}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-medium">{x.inv.number} · {x.inv.to.name || "Pharmacy"}</span>
+                  <span className={cn("block text-[12.5px]", x.overdue ? "text-danger-ink" : "text-muted-foreground")}>
+                    {x.overdue ? `Overdue since ${fmtDate(x.inv.due)}, so it might not arrive` : `Expected around ${fmtDate(x.date)}${x.basis === "history" ? " (their usual time)" : " (due date)"}`}
+                  </span>
+                </span>
+                <span className="num text-[14px]">{money(x.inv.total)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-[13.5px] text-muted-foreground">No invoices are expected to be paid in {month} yet.</p>}
+      {n.shifts.count > 0 && (
+        <label className="flex items-center justify-between gap-4 border-t pt-4 text-[14px]">
+          <span>Count shifts booked for {month} ({n.shifts.count}, {money(n.shifts.pay)})<span className="block text-[12.5px] text-muted-foreground">Only if you’re paid for them in {month}. Invoiced work is usually paid later, on your payment terms.</span></span>
+          <Switch checked={b.nextShifts} onCheckedChange={(v) => setB((x) => void (x.nextShifts = v))} />
+        </label>
+      )}
+      <div className="grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end">
+        <SavedMoney id="b-next-extra" label="Anything else you’re expecting" value={b.nextExtra} onSave={(v) => setB((x) => void (x.nextExtra = v), "Saved ✓")} />
+        {b.nextExtra > 0 && (
+          <label className="flex items-center justify-between gap-4 text-[14px]">
+            <span>It’s from locum or other self-employed work<span className="block text-[12.5px] text-muted-foreground">Puts tax aside for it. Turn off for a salary that’s already taxed, or a gift.</span></span>
+            <Switch checked={b.nextExtraTaxed} onCheckedChange={(v) => setB((x) => void (x.nextExtraTaxed = v))} />
+          </label>
+        )}
+      </div>
+      <p className="text-[12px] text-muted-foreground">Work costs for {month} use your average from the last three months. Nothing here is certain until it’s paid: plan with what you’re confident about.</p>
+    </div>
   )
 }

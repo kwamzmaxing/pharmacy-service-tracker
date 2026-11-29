@@ -53,3 +53,41 @@ describe("Accounting split", () => {
     expect(d.budget.outgoings.map((o) => [o.cat, o.amount])).toEqual([["essential", 1200], ["debt", 100]])
   })
 })
+
+import { moneyIn as realMoneyIn, nextMonth } from "../budget"
+import type { Invoice } from "../model"
+describe("Planning next month", () => {
+  const inv = (id: string, issued: string, due: string, total: number, status: "paid" | "unpaid" = "unpaid", paidDate: string | null = null): Invoice => ({
+    id, number: id, issued, due, terms: "14", period: "", clientId: "c1", from: { name: "", trading: "", address: "", phone: "", email: "", gphc: "" },
+    to: { name: "Riverside", address: "", email: "" }, pay: { accountName: "", bankName: "", sortCode: "", accountNumber: "" }, lines: [], total, entryIds: [],
+    status, paidDate, reminders: [], created: issued,
+  })
+  function data() {
+    const d = newData("T")
+    d.invoices = [
+      inv("due-dec", "2026-11-20", "2026-12-04", 1000), // expected in December by its due date
+      inv("due-jan", "2026-12-20", "2027-01-14", 500), // not next month
+      inv("late", "2026-09-01", "2026-09-15", 300), // overdue: shown, not counted unless ticked
+    ]
+    d.shifts.push({ id: "s", date: "2026-12-03", start: "09:00", end: "17:00", breakMins: 30, pay: "hourly", rate: 25, notes: "", created: "", place: "X" })
+    return d
+  }
+  it("counts invoices expected next month, lists overdue ones unticked, and leaves booked shifts out by default", () => {
+    const d = data()
+    const n = nextMonth(d, "2026-11-29")
+    expect(n.ym).toBe("2026-12")
+    expect(n.invoices.map((x) => [x.inv.id, x.on])).toEqual([["late", false], ["due-dec", true]])
+    expect(n.shifts).toEqual({ count: 1, pay: 187.5 })
+    expect(realMoneyIn(d, "next", "2026-11-29").total).toBe(1000)
+  })
+  it("ticks, booked shifts and anything else expected all add in", () => {
+    const d = data()
+    d.budget.nextPick = { late: true, "due-dec": false }
+    d.budget.nextShifts = true
+    d.budget.nextExtra = 200
+    d.budget.nextExtraTaxed = false
+    const m = realMoneyIn(d, "next", "2026-11-29")
+    expect(m.total).toBe(300 + 187.5 + 200)
+    expect(m.trading).toBe(300 + 187.5) // the untaxed extra isn't counted for tax
+  })
+})

@@ -1,6 +1,8 @@
 // Budget maths for the Accounting tab: money in, the tax to put aside, and the suggested split.
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
-import { isoOf, money, yearTax, monthLabel, today, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat } from "./model"
+import { expectedPayment } from "./finance"
+import { shiftPay } from "./shifts"
+import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -23,7 +25,7 @@ export const INCOME_KINDS: [IncomeKind, string, boolean][] = [
   ["other", "Other", false],
 ]
 export const incomeKindName = (k: IncomeKind) => INCOME_KINDS.find((x) => x[0] === k)?.[1] ?? "Other"
-export const BASES: [BudgetBasis, string][] = [["month", "This month"], ["last", "Last month"], ["avg3", "3-month average"], ["own", "My own figure"]]
+export const BASES: [BudgetBasis, string][] = [["month", "This month"], ["next", "Next month"], ["last", "Last month"], ["avg3", "3-month average"], ["own", "My own figure"]]
 
 /** Each kind of pot keeps the same colour slot everywhere, so the tax pot is always the same colour. */
 const KIND_COLOR: Record<Exclude<PotKind, "custom">, number> = {
@@ -54,10 +56,39 @@ export type MoneyIn = {
 }
 /** Kinds of other income that the Tax tab counts automatically. */
 export const TAX_TAB_KINDS: IncomeKind[] = ["selfemployed", "rental"]
-/** Money that came in over the chosen period, as a monthly figure. */
+/* ---------- next month: money that's expected ---------- */
+export type ExpectedInvoice = { inv: Invoice; date: string; basis: "history" | "terms"; overdue: boolean; on: boolean }
+export type NextMonth = { ym: string; label: string; invoices: ExpectedInvoice[]; shifts: { count: number; pay: number }; extra: number }
+/** The month after `now`, and what's expected to come in during it. */
+export function nextMonth(d: Data, now = today()): NextMonth {
+  const b = d.budget
+  const ym = monthShift(ymOf(now), 1)
+  const invoices = d.invoices.filter((i) => i.status !== "paid").map((inv) => {
+    const e = expectedPayment(d, inv)
+    const overdue = inv.due < now
+    const inNext = ymOf(e.date) === ym
+    const auto = inNext && !overdue
+    return { inv, date: e.date, basis: e.basis, overdue, on: b.nextPick[inv.id] ?? auto, show: inNext || overdue }
+  }).filter((x) => x.show).map(({ show: _show, ...x }) => x).sort((a, c) => a.date.localeCompare(c.date))
+  const booked = d.shifts.filter((s) => s.date.startsWith(ym))
+  return { ym, label: monthLabel(ym), invoices, shifts: { count: booked.length, pay: sum(booked.map(shiftPay)) }, extra: num(b.nextExtra) }
+}
+
+/** Money that came in over the chosen period, as a monthly figure (or, for next month, what's expected). */
 export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
   const b = d.budget
   const thisYm = ymOf(now)
+  if (basis === "next") {
+    const n = nextMonth(d, now)
+    const invoices = sum(n.invoices.filter((x) => x.on).map((x) => num(x.inv.total)))
+    const shifts = b.nextShifts ? n.shifts.pay : 0
+    // Work costs: the average of the last three months, as nothing's been spent next month yet
+    const last3 = [-2, -1, 0].map((k) => monthShift(thisYm, k))
+    const business = sum(d.expenses.filter((x) => last3.includes(ymOf(x.date))).map((x) => num(x.amount))) / 3
+    const total = invoices + shifts + n.extra
+    const trading = invoices + shifts + (b.nextExtraTaxed ? n.extra : 0)
+    return { label: `${n.label}, expected`, total, invoices: invoices + shifts, other: n.extra, trading, property: 0, extra: 0, business }
+  }
   if (basis === "own") {
     const total = num(b.ownIncome)
     return { label: "Your own monthly figure", total, invoices: total, other: 0, trading: total, property: 0, extra: 0, business: 0 }
