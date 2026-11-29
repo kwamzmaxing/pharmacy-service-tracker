@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { money, uid, type Budget, type OutCat, type Outgoing } from "@/lib/model"
-import { balanceScore, catLabel, cutBackTips, OUT_CATS, type Suggestion } from "@/lib/budget"
+import { balanceScore, catLabel, cutBackTips, KIND_COLOR, OUT_CATS, type Plan, type Suggestion } from "@/lib/budget"
 import { cn } from "@/lib/utils"
 import { Panel } from "./bits"
 
@@ -34,7 +34,7 @@ function NameBox({ value, placeholder, onSave }: { value: string; placeholder: s
     onChange={(e) => setV(e.target.value)} onBlur={() => v.trim() !== value && onSave(v.trim())} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
 }
 
-export function OutgoingsPanel({ list, setB, ask }: { list: Outgoing[]; setB: SetB; ask: (o: { title: string; message: string; ok?: string; danger?: boolean }) => Promise<boolean> }) {
+export function OutgoingsPanel({ list, setB, ask, plan, usesList }: { list: Outgoing[]; setB: SetB; ask: (o: { title: string; message: string; ok?: string; danger?: boolean }) => Promise<boolean>; plan: Plan | null; usesList: boolean }) {
   const update = (id: string, fn: (o: Outgoing) => void) => setB((x) => { const o = x.outgoings.find((q) => q.id === id); if (o) fn(o) })
   const add = (cat: OutCat) => setB((x) => void x.outgoings.push({ id: uid(), name: "", cat, amount: 0 }))
   const monthly = list.reduce((a, o) => a + (Number(o.amount) || 0), 0)
@@ -47,7 +47,13 @@ export function OutgoingsPanel({ list, setB, ask }: { list: Outgoing[]; setB: Se
         <ul className="mb-4 grid gap-1" aria-label="Your monthly outgoings">
           {list.map((o) => (
             <li key={o.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-1 py-1 sm:grid-cols-[minmax(0,1fr)_200px_auto_auto]">
-              <NameBox value={o.name} placeholder={catLabel(o.cat)} onSave={(n) => update(o.id, (q) => void (q.name = n))} />
+              <span className="flex min-w-0 items-center gap-1">
+                {usesList && plan?.lines[o.id] && <span className="size-2.5 flex-none rounded-[3px]" style={{ background: `var(--pot-${KIND_COLOR[plan.lines[o.id].kind as keyof typeof KIND_COLOR]})` }} title="Its colour in the pie" aria-hidden />}
+                <span className="min-w-0 flex-1">
+                  <NameBox value={o.name} placeholder={catLabel(o.cat)} onSave={(n) => update(o.id, (q) => void (q.name = n))} />
+                  {usesList && plan?.lines[o.id] && plan.lines[o.id].fits + 0.005 < o.amount && <span className="block px-2 text-[12px] text-warn">Only {money(plan.lines[o.id].fits)} fits this month</span>}
+                </span>
+              </span>
               <div className="col-span-3 row-start-2 sm:col-span-1 sm:row-start-auto">
                 <Select value={o.cat} onValueChange={(v) => update(o.id, (q) => void (q.cat = v as OutCat))}>
                   <SelectTrigger aria-label="Category" className="h-9 bg-field text-[13px]"><SelectValue /></SelectTrigger>
@@ -62,6 +68,13 @@ export function OutgoingsPanel({ list, setB, ask }: { list: Outgoing[]; setB: Se
             </li>
           ))}
         </ul>
+      )}
+      {usesList && plan && list.length > 0 && (
+        <p className="mb-4 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px]">
+          {plan.listedFits + 0.005 < plan.listed
+            ? <>After tax, <b>{money(plan.listedFits)}</b> of the <b>{money(plan.listed)}</b> you pay fits into this period’s money. Lines marked in amber don’t fully fit.</>
+            : <>All <b>{money(plan.listed)}</b> you pay fits, and each line is in the pie under the slice with the same colour.</>}
+        </p>
       )}
       <div className="grid gap-2">
         <span className="text-[12.5px] text-muted-foreground">{list.length ? "Add another" : "Start with what you pay"}</span>

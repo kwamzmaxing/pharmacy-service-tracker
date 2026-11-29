@@ -78,7 +78,7 @@ export function BudgetTab() {
         { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
       ]} />
 
-      <OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} />
+      <OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
 
       <Panel title="Your split" aside={<Chips label="Which split" value={b.active} options={[["suggested", "Suggested for me"], ["custom", "My own"]]} onChange={(v) => {
         if (v === "custom" && !b.custom.length) startOwnSplit(sug.pots.length ? "suggestion" : "starter")
@@ -101,6 +101,25 @@ export function BudgetTab() {
           </div>
         )}
 
+        {isCustom && b.outgoings.length > 0 && (
+          <p className="mb-5 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">“My own” uses the percentages you set below, so it doesn’t follow what you pay each month. Choose <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.active = "suggested"))}>Suggested for me</button> to build the pie from your list.</p>
+        )}
+        {!isCustom && m.total > 0 && (
+          <ol className="mb-6 grid gap-2 text-[13px] sm:grid-cols-4" aria-label="How the pie adds up">
+            {[
+              ["Money in", money(m.total), m.label],
+              ["Tax and work costs", money(sug.plan.tax + sug.plan.business), "Set aside first"],
+              ["What you pay", money(sug.plan.listedFits), sug.plan.listedFits + 0.005 < sug.plan.listed ? `Only ${money(sug.plan.listedFits)} of the ${money(sug.plan.listed)} you listed fits` : b.outgoings.length ? "All of your list, below" : "Add it below"],
+              ["Left to share", money(Math.max(0, m.total - sug.plan.tax - sug.plan.business - sug.plan.listedFits)), "Extra saving and spending, by your style"],
+            ].map(([k, v, sub], i) => (
+              <li key={k} className="rounded-lg bg-secondary/60 px-3 py-2.5">
+                <span className="text-[12px] text-muted-foreground">{i ? "− " : ""}{k}</span>
+                <span className="num block text-[15px] font-medium">{v}</span>
+                <span className="block text-[11.5px] leading-snug text-muted-foreground">{sub}</span>
+              </li>
+            ))}
+          </ol>
+        )}
         {m.total <= 0 ? (
           <Empty title={b.basis === "next" ? `Nothing expected yet for ${m.label.replace(", expected", "")}` : `No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
             <p className="mb-4">Mark invoices as paid, add other income below, or plan with a figure of your own.</p>
@@ -126,7 +145,7 @@ export function BudgetTab() {
                       {p.why && <span className="col-start-2 col-end-4 mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{p.why}</span>}
                       {p.items && (
                         <span className="col-start-2 col-end-4 mt-1.5 grid gap-0.5 text-[12.5px]">
-                          {p.items.map((it, k) => <span key={k} className="flex justify-between gap-3"><span className="truncate text-muted-foreground">{it.name}</span><span className="num">{money(it.amount)}</span></span>)}
+                          {p.items.map((it, k) => <span key={k} className="flex justify-between gap-3"><span className="truncate text-muted-foreground">{it.name}{it.note && <span className="text-warn"> · {it.note}</span>}</span><span className="num">{money(it.amount)}</span></span>)}
                         </span>
                       )}
                     </button>
@@ -395,6 +414,22 @@ function NextMonthBox({ setB }: { setB: (fn: (b: Budget) => void, message?: stri
           ))}
         </ul>
       ) : <p className="text-[13.5px] text-muted-foreground">No invoices are expected to be paid in {month} yet.</p>}
+      {n.incomes.length > 0 && (
+        <ul className="grid gap-1 border-t pt-3" aria-label={`Other income for ${n.label}`}>
+          {n.incomes.map((x) => (
+            <li key={(x.again ? "again:" : "inc:") + x.inc.id}>
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary">
+                <Checkbox checked={x.on} onCheckedChange={(v) => pick((x.again ? "again:" : "inc:") + x.inc.id, v === true)} aria-label={`Count ${x.inc.desc || incomeKindName(x.inc.kind)}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-medium">{x.inc.desc || incomeKindName(x.inc.kind)}</span>
+                  <span className="block text-[12.5px] text-muted-foreground">{x.again ? `Had ${fmtDate(x.inc.date)}: expecting it again in ${month}?` : `Other income, ${fmtDate(x.inc.date)}`} · {incomeKindName(x.inc.kind)}</span>
+                </span>
+                <span className="num text-[14px]">{money(x.inc.amount)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
       {n.shifts.count > 0 && (
         <label className="flex items-center justify-between gap-4 border-t pt-4 text-[14px]">
           <span>Count shifts booked for {month} ({n.shifts.count}, {money(n.shifts.pay)})<span className="block text-[12.5px] text-muted-foreground">Only if you’re paid for them in {month}. Invoiced work is usually paid later, on your payment terms.</span></span>

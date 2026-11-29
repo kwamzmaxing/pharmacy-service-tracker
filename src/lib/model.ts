@@ -137,7 +137,7 @@ export type Invoice = {
 export type SaverStyle = "heavy" | "balanced" | "light" | "debt"
 export type PotKind = "tax" | "business" | "essentials" | "debt" | "emergency" | "savings" | "invest" | "spending" | "custom"
 /** One slice of the pie. `color` is a fixed palette slot (0–7) that stays with the pot. */
-export type Pot = { id: string; name: string; pct: number; color: number; kind: PotKind; why?: string; items?: { name: string; amount: number }[] }
+export type Pot = { id: string; name: string; pct: number; color: number; kind: PotKind; why?: string; items?: { name: string; amount: number; note?: string }[] }
 /** Something paid regularly, entered on the Accounting tab. */
 export type OutCat = "housing" | "bills" | "food" | "transport" | "childcare" | "insurance" | "essential" | "subscriptions" | "health" | "lifestyle" | "debt" | "emergency" | "savings" | "isa" | "pension"
 export type Outgoing = { id: string; name: string; cat: OutCat; amount: number }

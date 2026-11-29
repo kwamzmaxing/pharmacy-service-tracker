@@ -21,7 +21,7 @@ describe("Accounting split", () => {
     const s = suggest(locum(), moneyIn(4000))
     expect(total(s.amounts)).toBeCloseTo(4000)
     expect(s.amounts["s-essentials"]).toBeCloseTo(1800) // rent, bills, food, car
-    expect(s.pots.find((p) => p.kind === "essentials")!.items!.map((i) => i.name)).toEqual(["Rent", "Car", "Food", "Bills"])
+    expect(s.pots.find((p) => p.kind === "essentials")!.items!.map((i) => i.name)).toEqual(["Rent", "Bills", "Food", "Car"]) // in the order listed
     expect(s.plan.lifestyle).toBeCloseTo(75) // subscriptions + gym sit in spending
     expect(s.amounts["s-invest"]).toBeGreaterThanOrEqual(200) // the ISA counts towards investing
   })
@@ -89,5 +89,29 @@ describe("Planning next month", () => {
     const m = realMoneyIn(d, "next", "2026-11-29")
     expect(m.total).toBe(300 + 187.5 + 200)
     expect(m.trading).toBe(300 + 187.5) // the untaxed extra isn't counted for tax
+  })
+})
+
+describe("Next month: other income, and the list matching the pie", () => {
+  it("counts other income dated next month, and offers this month's salary again", () => {
+    const d = newData("T")
+    d.budget.incomes = [
+      { id: "tut", date: "2026-12-01", amount: 280, kind: "selfemployed", desc: "Tutoring", setAsideTax: true },
+      { id: "sal", date: "2026-11-29", amount: 2776.64, kind: "employment", desc: "", setAsideTax: false },
+      { id: "gift", date: "2026-11-10", amount: 100, kind: "gift", desc: "Birthday", setAsideTax: false },
+    ]
+    const n = nextMonth(d, "2026-11-30")
+    expect(n.incomes.map((x) => [x.inc.id, x.again, x.on])).toEqual([["tut", false, true], ["sal", true, true], ["gift", true, false]])
+    const m = realMoneyIn(d, "next", "2026-11-30")
+    expect(m.total).toBeCloseTo(280 + 2776.64)
+    expect(m.trading).toBeCloseTo(280) // the salary is already taxed
+  })
+  it("every listed line has a slice and an amount that fits; they add up to the 'what you pay' figure", () => {
+    const s = suggest(locum(), moneyIn(2700))
+    const fits = Object.values(s.plan.lines).reduce((a, x) => a + x.fits, 0)
+    expect(fits).toBeCloseTo(s.plan.listedFits)
+    expect(s.plan.listed).toBeCloseTo(2425)
+    expect(s.plan.lines["Stocks and shares ISA"].fits).toBeLessThan(200) // doesn't fully fit at £2,700
+    expect(Object.keys(s.plan.lines).length).toBe(10)
   })
 })
