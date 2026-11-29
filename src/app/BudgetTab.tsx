@@ -8,8 +8,8 @@ import { Slider } from "@/components/ui/slider"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { fmtDate, money, monthLabel, today, uid, type Budget, type IncomeKind, type OtherIncome, type Pot, type SaverStyle } from "@/lib/model"
-import { allocated, BASES, nextMonth, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
+import { fmtDate, money, monthLabel, today, uid, type Budget, type IncomeKind, type MonthPlan, blankPlan, type OtherIncome, type Pot, type SaverStyle } from "@/lib/model"
+import { allocated, BASES, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
 import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
@@ -34,6 +34,12 @@ export function BudgetTab() {
   const setB = (fn: (b: Budget) => void, message?: string, undo = false) => commit((d) => fn(d.budget), message, { undo })
   const [hot, setHot] = useState<string | null>(null)
 
+  const thisYm = today().slice(0, 7), nextYm = nextYmOf()
+  // On the 1st, "Next month" has become this month: show it there, and next month starts blank
+  useEffect(() => {
+    if (b.basis === "next" && b.basisFor && b.basisFor !== nextYm) setB((x) => { x.basis = "month"; x.basisFor = undefined })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [b.basis, b.basisFor, nextYm])
   const m = moneyIn(data, b.basis)
   const sug = suggest(data, m)
   const isCustom = b.active === "custom"
@@ -64,8 +70,10 @@ export function BudgetTab() {
       </div>
 
       <div className="grid gap-3">
-        <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => void (x.basis = v))} />
-        {b.basis === "next" && <NextMonthBox setB={setB} />}
+        <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
+        {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
+        {b.basis === "month" && hasPlan(data, thisYm) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
+        {b.basis === "month" && !hasPlan(data, thisYm) && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
         {b.basis === "own" && (
           <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>
         )}
@@ -73,8 +81,8 @@ export function BudgetTab() {
 
       <Ledger cells={[
         { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
-        { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? (b.nextShifts ? "Expected, plus booked shifts" : "Expected to be paid") : "Paid in this period" },
-        { label: "Other income", value: money(m.other), sub: b.basis === "next" ? "Anything else you’re expecting" : b.incomes.length ? "Added below" : "None added yet" },
+        { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? "Expected to be paid" : b.basis === "month" && hasPlan(data, thisYm) ? "Paid, plus still expected" : "Paid in this period" },
+        { label: "Other income", value: money(m.other), sub: b.basis === "next" || (b.basis === "month" && hasPlan(data, thisYm)) ? "In your plan" : b.incomes.length ? "Added below" : "None added yet" },
         { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
       ]} />
 
@@ -163,7 +171,7 @@ export function BudgetTab() {
 
       {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} />}
 
-      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextMonth(data).ym : today().slice(0, 7)} />}
+      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
 
       <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
 
@@ -383,25 +391,50 @@ function OtherIncomePanel({ incomes, setB, ask }: {
   )
 }
 
-/* ---------- planning next month ---------- */
-function NextMonthBox({ setB }: { setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void }) {
+/* ---------- month plans: next month, and this month once it's here ---------- */
+function MonthPlanBox({ ym, setB }: { ym: string; setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void }) {
   const { data } = useApp()
-  const b = data.budget
-  const n = nextMonth(data)
-  const month = n.label.split(" ")[0]
-  const pick = (id: string, on: boolean) => setB((x) => void (x.nextPick = { ...x.nextPick, [id]: on }))
+  const v = monthPlan(data, ym)
+  const p = v.plan
+  const month = v.label.split(" ")[0]
+  // Every change saves straight away into this month's plan
+  const edit = (fn: (x: MonthPlan) => void, msg?: string) => setB((x) => { const cur = x.plans[ym] || blankPlan(); fn(cur); x.plans = { ...x.plans, [ym]: cur } }, msg)
+  const pick = (id: string, on: boolean) => edit((x) => void (x.picks = { ...x.picks, [id]: on }))
+  const total = v.arrived + v.expected
   return (
     <div className="grid gap-4 rounded-xl bg-card p-4 sm:p-5">
-      <div>
-        <h2 className="font-display text-[16px] font-medium">Expected in {n.label}</h2>
-        <p className="mt-0.5 text-[13px] text-muted-foreground">Tick what you’re counting on. Dates come from each pharmacy’s usual payment time, or the due date if they haven’t paid you before.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-[16px] font-medium">{v.current ? `Your plan for ${v.label}` : `Expected in ${v.label}`}</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{v.current
+            ? "Made under “Next month” and carried over on the 1st. Keep ticking as things change."
+            : `Tick what you’re counting on. It saves as you go, and on 1 ${month} this becomes your plan for this month.`}</p>
+        </div>
+        <span className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">Saved automatically</span>
       </div>
-      {n.invoices.length ? (
-        <ul className="grid gap-1" aria-label={`Invoices expected in ${n.label}`}>
-          {n.invoices.map((x) => (
+      {v.current && total > 0 && (
+        <div className="grid gap-1.5" role="group" aria-label="Arrived so far">
+          <div className="flex flex-wrap justify-between gap-2 text-[13.5px]"><span><b className="num">{money(v.arrived)}</b> of <span className="num">{money(total)}</span> has arrived</span><span className="num text-muted-foreground">{money(v.expected)} still to come</span></div>
+          <div className="h-2 overflow-hidden rounded-full bg-secondary" aria-hidden><div className="h-full rounded-full bg-[var(--series-paid)]" style={{ width: `${Math.min(100, (v.arrived / total) * 100)}%` }} /></div>
+        </div>
+      )}
+      {v.paid.length > 0 && (
+        <ul className="grid gap-1" aria-label={`Paid in ${v.label}`}>
+          {v.paid.map((i) => (
+            <li key={i.id} className="flex items-center gap-3 rounded-lg px-2 py-2">
+              <Check className="size-4 flex-none text-ok-ink" aria-hidden />
+              <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{i.number} · {i.to.name || "Pharmacy"}</span><span className="block text-[12.5px] text-muted-foreground">Paid {fmtDate(i.paidDate)}</span></span>
+              <span className="num text-[14px]">{money(i.total)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {v.invoices.length ? (
+        <ul className="grid gap-1" aria-label={`Invoices expected in ${v.label}`}>
+          {v.invoices.map((x) => (
             <li key={x.inv.id}>
               <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary">
-                <Checkbox checked={x.on} onCheckedChange={(v) => pick(x.inv.id, v === true)} aria-label={`Count ${x.inv.number}`} />
+                <Checkbox checked={x.on} onCheckedChange={(c) => pick(x.inv.id, c === true)} aria-label={`Count ${x.inv.number}`} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-medium">{x.inv.number} · {x.inv.to.name || "Pharmacy"}</span>
                   <span className={cn("block text-[12.5px]", x.overdue ? "text-danger-ink" : "text-muted-foreground")}>
@@ -413,16 +446,16 @@ function NextMonthBox({ setB }: { setB: (fn: (b: Budget) => void, message?: stri
             </li>
           ))}
         </ul>
-      ) : <p className="text-[13.5px] text-muted-foreground">No invoices are expected to be paid in {month} yet.</p>}
-      {n.incomes.length > 0 && (
-        <ul className="grid gap-1 border-t pt-3" aria-label={`Other income for ${n.label}`}>
-          {n.incomes.map((x) => (
+      ) : !v.paid.length && <p className="text-[13.5px] text-muted-foreground">No invoices are expected to be paid in {month} yet.</p>}
+      {v.incomes.length > 0 && (
+        <ul className="grid gap-1 border-t pt-3" aria-label={`Other income for ${v.label}`}>
+          {v.incomes.map((x) => (
             <li key={(x.again ? "again:" : "inc:") + x.inc.id}>
               <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary">
-                <Checkbox checked={x.on} onCheckedChange={(v) => pick((x.again ? "again:" : "inc:") + x.inc.id, v === true)} aria-label={`Count ${x.inc.desc || incomeKindName(x.inc.kind)}`} />
+                <Checkbox checked={x.on} onCheckedChange={(c) => pick((x.again ? "again:" : "inc:") + x.inc.id, c === true)} aria-label={`Count ${x.inc.desc || incomeKindName(x.inc.kind)}`} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-medium">{x.inc.desc || incomeKindName(x.inc.kind)}</span>
-                  <span className="block text-[12.5px] text-muted-foreground">{x.again ? `Had ${fmtDate(x.inc.date)}: expecting it again in ${month}?` : `Other income, ${fmtDate(x.inc.date)}`} · {incomeKindName(x.inc.kind)}</span>
+                  <span className="block text-[12.5px] text-muted-foreground">{x.again ? `Had ${fmtDate(x.inc.date)}: expecting it again in ${month}?` : x.arrived ? `Arrived ${fmtDate(x.inc.date)}` : `Due ${fmtDate(x.inc.date)}`} · {incomeKindName(x.inc.kind)}</span>
                 </span>
                 <span className="num text-[14px]">{money(x.inc.amount)}</span>
               </label>
@@ -430,22 +463,22 @@ function NextMonthBox({ setB }: { setB: (fn: (b: Budget) => void, message?: stri
           ))}
         </ul>
       )}
-      {n.shifts.count > 0 && (
+      {v.shifts.count > 0 && (
         <label className="flex items-center justify-between gap-4 border-t pt-4 text-[14px]">
-          <span>Count shifts booked for {month} ({n.shifts.count}, {money(n.shifts.pay)})<span className="block text-[12.5px] text-muted-foreground">Only if you’re paid for them in {month}. Invoiced work is usually paid later, on your payment terms.</span></span>
-          <Switch checked={b.nextShifts} onCheckedChange={(v) => setB((x) => void (x.nextShifts = v))} />
+          <span>Count shifts booked for {month} ({v.shifts.count}, {money(v.shifts.pay)})<span className="block text-[12.5px] text-muted-foreground">Only if you’re paid for them in {month}. Invoiced work is usually paid later, on your payment terms.</span></span>
+          <Switch checked={p.shifts} onCheckedChange={(c) => edit((x) => void (x.shifts = c))} />
         </label>
       )}
       <div className="grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,16rem)_1fr] sm:items-end">
-        <SavedMoney id="b-next-extra" label="Anything else you’re expecting" value={b.nextExtra} onSave={(v) => setB((x) => void (x.nextExtra = v), "Saved ✓")} />
-        {b.nextExtra > 0 && (
+        <SavedMoney id={`b-plan-extra-${ym}`} label="Anything else you’re expecting" value={p.extra} onSave={(n) => edit((x) => void (x.extra = n), "Saved ✓")} />
+        {p.extra > 0 && (
           <label className="flex items-center justify-between gap-4 text-[14px]">
             <span>It’s from locum or other self-employed work<span className="block text-[12.5px] text-muted-foreground">Puts tax aside for it. Turn off for a salary that’s already taxed, or a gift.</span></span>
-            <Switch checked={b.nextExtraTaxed} onCheckedChange={(v) => setB((x) => void (x.nextExtraTaxed = v))} />
+            <Switch checked={p.extraTaxed} onCheckedChange={(c) => edit((x) => void (x.extraTaxed = c))} />
           </label>
         )}
       </div>
-      <p className="text-[12px] text-muted-foreground">Work costs for {month} use your average from the last three months. Nothing here is certain until it’s paid: plan with what you’re confident about.</p>
+      <p className="text-[12px] text-muted-foreground">Work costs use your average from the last three months. Nothing is certain until it’s paid: plan with what you’re confident about.</p>
     </div>
   )
 }

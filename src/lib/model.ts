@@ -164,17 +164,23 @@ export type Budget = {
   outgoings: Outgoing[]
   /** Show suggestions for where to cut back. */
   tips: boolean
-  /** Planning next month: invoices ticked in or out (otherwise: in if expected next month, out if overdue), */
-  nextPick: Record<string, boolean>
-  /** whether booked shifts count, and anything else expected (with tax put aside if it's work income). */
-  nextShifts: boolean
-  nextExtra: number
-  nextExtraTaxed: boolean
+  /** Saved plans by month (YYYY-MM): made under "Next month", they become "This month" on the 1st. */
+  plans: Record<string, MonthPlan>
+  /** When "Next month" was chosen, which month that was (so it rolls over to "This month" on the 1st). */
+  basisFor?: string
+  /** Older single next-month settings, moved into `plans` when loaded. */
+  nextPick?: Record<string, boolean>
+  nextShifts?: boolean
+  nextExtra?: number
+  nextExtraTaxed?: boolean
 }
+/** What's expected in a month: invoices and income ticked in or out, booked shifts, anything else. */
+export type MonthPlan = { picks: Record<string, boolean>; shifts: boolean; extra: number; extraTaxed: boolean }
+export const blankPlan = (): MonthPlan => ({ picks: {}, shifts: false, extra: 0, extraTaxed: true })
 export const defaultBudget = (): Budget => ({
   active: "suggested", style: "balanced", essentials: 0, debt: 0, emergencyDone: false,
   basis: "month", ownIncome: 0, custom: [], incomes: [], moved: {}, outgoings: [], tips: true,
-  nextPick: {}, nextShifts: false, nextExtra: 0, nextExtraTaxed: true,
+  plans: {},
 })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function normBudget(raw: any): Budget {
@@ -183,7 +189,15 @@ function normBudget(raw: any): Budget {
   b.incomes = Array.isArray(b.incomes) ? b.incomes : []
   b.moved = b.moved && typeof b.moved === "object" ? b.moved : {}
   b.outgoings = Array.isArray(b.outgoings) ? b.outgoings : []
-  b.nextPick = b.nextPick && typeof b.nextPick === "object" ? b.nextPick : {}
+  b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
+  // The first version kept one set of next-month settings: they become the plan for next month
+  if (b.nextPick || b.nextShifts || Number(b.nextExtra) > 0) {
+    const t = new Date(), ym = isoOf(new Date(t.getFullYear(), t.getMonth() + 1, 1)).slice(0, 7)
+    if (!b.plans[ym]) b.plans[ym] = { picks: b.nextPick || {}, shifts: !!b.nextShifts, extra: Math.max(0, Number(b.nextExtra) || 0), extraTaxed: b.nextExtraTaxed !== false }
+  }
+  delete b.nextPick; delete b.nextShifts; delete b.nextExtra; delete b.nextExtraTaxed
+  // Keep about a year of plans
+  b.plans = Object.fromEntries(Object.entries(b.plans).sort(([a], [c]) => a.localeCompare(c)).slice(-13))
   // Older budgets had one essentials figure and one debt figure: carry them over as outgoings, once
   if (!b.outgoings.length && (Number(b.essentials) > 0 || Number(b.debt) > 0)) {
     if (Number(b.essentials) > 0) b.outgoings.push({ id: "old-essentials", name: "Essentials", cat: "essential", amount: Number(b.essentials) })

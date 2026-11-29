@@ -82,10 +82,7 @@ describe("Planning next month", () => {
   })
   it("ticks, booked shifts and anything else expected all add in", () => {
     const d = data()
-    d.budget.nextPick = { late: true, "due-dec": false }
-    d.budget.nextShifts = true
-    d.budget.nextExtra = 200
-    d.budget.nextExtraTaxed = false
+    d.budget.plans["2026-12"] = { picks: { late: true, "due-dec": false }, shifts: true, extra: 200, extraTaxed: false }
     const m = realMoneyIn(d, "next", "2026-11-29")
     expect(m.total).toBe(300 + 187.5 + 200)
     expect(m.trading).toBe(300 + 187.5) // the untaxed extra isn't counted for tax
@@ -113,5 +110,41 @@ describe("Next month: other income, and the list matching the pie", () => {
     expect(s.plan.listed).toBeCloseTo(2425)
     expect(s.plan.lines["Stocks and shares ISA"].fits).toBeLessThan(200) // doesn't fully fit at £2,700
     expect(Object.keys(s.plan.lines).length).toBe(10)
+  })
+})
+
+describe("Month plans rotate on the 1st", () => {
+  const inv = (id: string, issued: string, due: string, total: number, paidDate: string | null = null): Invoice => ({
+    id, number: id, issued, due, terms: "14", period: "", clientId: "c1", from: { name: "", trading: "", address: "", phone: "", email: "", gphc: "" },
+    to: { name: "Riverside", address: "", email: "" }, pay: { accountName: "", bankName: "", sortCode: "", accountNumber: "" }, lines: [], total, entryIds: [],
+    status: paidDate ? "paid" : "unpaid", paidDate, reminders: [], created: issued,
+  })
+  it("next month's plan becomes this month's on the 1st, counting what's arrived, and the new next month is blank", async () => {
+    const { monthPlan } = await import("../budget")
+    const d = newData("T")
+    d.invoices = [inv("a", "2026-11-20", "2026-12-04", 1000), inv("b", "2026-11-25", "2026-12-09", 600)]
+    d.budget.incomes = [{ id: "sal", date: "2026-11-29", amount: 2000, kind: "employment", desc: "Salary", setAsideTax: false }]
+    // Planned in November
+    d.budget.plans["2026-12"] = { picks: { b: false }, shifts: false, extra: 150, extraTaxed: true }
+    expect(realMoneyIn(d, "next", "2026-11-29").total).toBe(1000 + 2000 + 150)
+    // It's now 2 December and invoice a has been paid
+    d.invoices[0].status = "paid"; d.invoices[0].paidDate = "2026-12-02"
+    const now = "2026-12-02"
+    const thisMonth = realMoneyIn(d, "month", now)
+    expect(thisMonth.total).toBe(1000 + 2000 + 150) // same plan, now "this month"
+    const v = monthPlan(d, "2026-12", now)
+    expect(v.current).toBe(true)
+    expect(v.arrived).toBe(1000) // paid so far
+    expect(v.expected).toBe(2000 + 150) // salary again + the extra; b stays unticked
+    const next = realMoneyIn(d, "next", now)
+    expect(next.label).toContain("January 2027")
+    expect(next.other).toBe(0) // nothing planned yet for January (December's salary isn't entered yet)
+  })
+  it("old single next-month settings move into next month's plan", async () => {
+    const { normalize } = await import("../model")
+    const d = normalize({ budget: { nextPick: { x: true }, nextExtra: 75 } })
+    const ym = Object.keys(d.budget.plans)[0]
+    expect(d.budget.plans[ym]).toMatchObject({ picks: { x: true }, extra: 75 })
+    expect((d.budget as Record<string, unknown>).nextExtra).toBeUndefined()
   })
 })
