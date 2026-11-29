@@ -2,7 +2,7 @@
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
 import { shiftPay } from "./shifts"
-import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat } from "./model"
+import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -28,7 +28,7 @@ export const incomeKindName = (k: IncomeKind) => INCOME_KINDS.find((x) => x[0] =
 export const BASES: [BudgetBasis, string][] = [["month", "This month"], ["next", "Next month"], ["last", "Last month"], ["avg3", "3-month average"], ["own", "My own figure"]]
 
 /** Each kind of pot keeps the same colour slot everywhere, so the tax pot is always the same colour. */
-const KIND_COLOR: Record<Exclude<PotKind, "custom">, number> = {
+export const KIND_COLOR: Record<Exclude<PotKind, "custom">, number> = {
   tax: 0, essentials: 1, savings: 2, emergency: 3, debt: 4, invest: 5, business: 6, spending: 7,
 }
 export const MAX_POTS = 8
@@ -58,7 +58,8 @@ export type MoneyIn = {
 export const TAX_TAB_KINDS: IncomeKind[] = ["selfemployed", "rental"]
 /* ---------- next month: money that's expected ---------- */
 export type ExpectedInvoice = { inv: Invoice; date: string; basis: "history" | "terms"; overdue: boolean; on: boolean }
-export type NextMonth = { ym: string; label: string; invoices: ExpectedInvoice[]; shifts: { count: number; pay: number }; extra: number }
+export type ExpectedIncome = { inc: OtherIncome; on: boolean; /** From this month, offered again for next month. */ again: boolean }
+export type NextMonth = { ym: string; label: string; invoices: ExpectedInvoice[]; incomes: ExpectedIncome[]; shifts: { count: number; pay: number }; extra: number }
 /** The month after `now`, and what's expected to come in during it. */
 export function nextMonth(d: Data, now = today()): NextMonth {
   const b = d.budget
@@ -71,7 +72,13 @@ export function nextMonth(d: Data, now = today()): NextMonth {
     return { inv, date: e.date, basis: e.basis, overdue, on: b.nextPick[inv.id] ?? auto, show: inNext || overdue }
   }).filter((x) => x.show).map(({ show: _show, ...x }) => x).sort((a, c) => a.date.localeCompare(c.date))
   const booked = d.shifts.filter((s) => s.date.startsWith(ym))
-  return { ym, label: monthLabel(ym), invoices, shifts: { count: booked.length, pay: sum(booked.map(shiftPay)) }, extra: num(b.nextExtra) }
+  // Other income: anything dated next month counts; this month's is offered again (a salary is ticked, the rest isn't)
+  const thisYm = ymOf(now)
+  const incomes: ExpectedIncome[] = [
+    ...b.incomes.filter((x) => ymOf(x.date) === ym).map((inc) => ({ inc, again: false, on: b.nextPick["inc:" + inc.id] ?? true })),
+    ...b.incomes.filter((x) => ymOf(x.date) === thisYm).map((inc) => ({ inc, again: true, on: b.nextPick["again:" + inc.id] ?? (inc.kind === "employment" || inc.kind === "benefits") })),
+  ]
+  return { ym, label: monthLabel(ym), invoices, incomes, shifts: { count: booked.length, pay: sum(booked.map(shiftPay)) }, extra: num(b.nextExtra) }
 }
 
 /** Money that came in over the chosen period, as a monthly figure (or, for next month, what's expected). */
@@ -85,9 +92,13 @@ export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
     // Work costs: the average of the last three months, as nothing's been spent next month yet
     const last3 = [-2, -1, 0].map((k) => monthShift(thisYm, k))
     const business = sum(d.expenses.filter((x) => last3.includes(ymOf(x.date))).map((x) => num(x.amount))) / 3
-    const total = invoices + shifts + n.extra
-    const trading = invoices + shifts + (b.nextExtraTaxed ? n.extra : 0)
-    return { label: `${n.label}, expected`, total, invoices: invoices + shifts, other: n.extra, trading, property: 0, extra: 0, business }
+    const inc = n.incomes.filter((x) => x.on).map((x) => x.inc)
+    const ofKind = (pred: (x: OtherIncome) => boolean) => sum(inc.filter(pred).map((x) => num(x.amount)))
+    const other = ofKind(() => true) + n.extra
+    const total = invoices + shifts + other
+    const trading = invoices + shifts + ofKind((x) => x.kind === "selfemployed") + (b.nextExtraTaxed ? n.extra : 0)
+    return { label: `${n.label}, expected`, total, invoices: invoices + shifts, other, trading, property: ofKind((x) => x.kind === "rental"),
+      extra: ofKind((x) => !TAX_TAB_KINDS.includes(x.kind) && x.setAsideTax), business }
   }
   if (basis === "own") {
     const total = num(b.ownIncome)
@@ -178,8 +189,13 @@ export type Plan = {
   saving: number; emergency: number; invest: number; savings: number
   /** What they've listed, per group, and the extra the style suggests on top. */
   committed: Record<Group, number>; topUp: Partial<Record<Group, number>>
-  items: Record<Group, { name: string; amount: number; cat: OutCat }[]>
+  items: Record<Group, PlanItem[]>
+  /** Each listed outgoing: how much of it fits in the pie, and which slice it's in. */
+  lines: Record<string, { fits: number; kind: PotKind }>
+  /** Total listed, and how much of it fits. */
+  listed: number; listedFits: number
 }
+export type PlanItem = { id: string; name: string; amount: number; cat: OutCat; fits: number }
 
 export function suggest(d: Data, m: MoneyIn): Suggestion {
   const b = d.budget
@@ -193,9 +209,8 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
     const g = groupOf(o.cat), a = num(o.amount)
     if (!a) continue
     committed[g] += a
-    items[g].push({ name: o.name.trim() || catLabel(o.cat), amount: a, cat: o.cat })
+    items[g].push({ id: o.id, name: o.name.trim() || catLabel(o.cat), amount: a, cat: o.cat, fits: 0 })
   }
-  for (const g of Object.keys(items) as Group[]) items[g].sort((x, y) => y.amount - x.amount)
   let left = income
 
   const t = monthlyTax(d, m)
@@ -260,11 +275,25 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   why.invest = (committed.invest ? `You put in ${money(committed.invest)}${topUp.invest ? `; your style suggests ${money(topUp.invest)} more` : ""}. ` : "") + "Self-employed work doesn’t come with a workplace pension, so this is yours to build. A guide, not financial advice."
   why.spending = lifestyle ? `${money(lifestyle)} of regular spending you’ve listed, and ${money(freeSpending)} free to spend on anything else.` : "Guilt-free money for everything else."
 
-  const groupItems: Partial<Record<PotKind, { name: string; amount: number }[]>> = {
-    essentials: items.essentials, debt: items.debt, emergency: items.emergency, savings: items.savings, invest: items.invest,
-    spending: [...items.spending, ...(freeSpending > 0.005 && items.spending.length ? [{ name: "Free to spend", amount: freeSpending }] : [])],
+  // How much of each listed item fits, in the order they were listed
+  const fitted: Record<Group, number> = {
+    essentials, debt: debtMin, spending: lifestyle,
+    emergency: saveAmt.emergency - (topUp.emergency || 0), savings: saveAmt.savings - (topUp.savings || 0), invest: saveAmt.invest - (topUp.invest || 0),
   }
-  for (const k of ["emergency", "savings", "invest", "debt"] as const) if (topUp[k] && groupItems[k]?.length) groupItems[k] = [...groupItems[k]!, { name: "Suggested top-up", amount: topUp[k]! }]
+  const KIND_OF: Record<Group, PotKind> = { essentials: "essentials", debt: "debt", spending: "spending", emergency: "emergency", savings: "savings", invest: "invest" }
+  const lines: Plan["lines"] = {}
+  for (const g of Object.keys(items) as Group[]) {
+    let room = fitted[g]
+    for (const it of items[g]) { it.fits = Math.max(0, Math.min(it.amount, room)); room -= it.fits; lines[it.id] = { fits: it.fits, kind: KIND_OF[g] } }
+  }
+  const listed = sum(Object.values(committed))
+  const listedFits = sum(Object.values(lines).map((x) => x.fits))
+  const show = (it: PlanItem) => ({ name: it.name, amount: it.fits, note: it.fits + 0.005 < it.amount ? `${money(it.fits)} of ${money(it.amount)} fits` : undefined })
+  const groupItems: Partial<Record<PotKind, { name: string; amount: number; note?: string }[]>> = {
+    essentials: items.essentials.map(show), debt: items.debt.map(show), emergency: items.emergency.map(show), savings: items.savings.map(show), invest: items.invest.map(show),
+    spending: [...items.spending.map(show), ...(freeSpending > 0.005 && items.spending.length ? [{ name: "Free to spend", amount: freeSpending }] : [])],
+  }
+  for (const k of ["emergency", "savings", "invest", "debt"] as const) if (topUp[k] && groupItems[k]?.length) groupItems[k] = [...groupItems[k]!, { name: "Extra your style suggests", amount: topUp[k]! }]
 
   const kinds = (["tax", "business", "essentials", "debt", "emergency", "savings", "invest", "spending"] as const).filter((k) => (amounts[k] || 0) > 0.005)
   const pcts = wholePercents(kinds.map((k) => amounts[k] || 0))
@@ -272,7 +301,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   const out: Record<string, number> = {}
   kinds.forEach((k) => (out["s-" + k] = amounts[k] || 0))
   const saving = saveAmt.emergency + saveAmt.savings + saveAmt.invest
-  const plan: Plan = { income, tax, business, takeHome, essentials, debt: debtMin + saveAmt.debt, lifestyle, freeSpending, saving, emergency: saveAmt.emergency, invest: saveAmt.invest, savings: saveAmt.savings, committed, topUp, items }
+  const plan: Plan = { income, tax, business, takeHome, essentials, debt: debtMin + saveAmt.debt, lifestyle, freeSpending, saving, emergency: saveAmt.emergency, invest: saveAmt.invest, savings: saveAmt.savings, committed, topUp, items, lines, listed, listedFits }
   return { pots, amounts: out, shortfall, notes, plan }
 }
 
