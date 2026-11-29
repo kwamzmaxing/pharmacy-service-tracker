@@ -135,3 +135,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .leaflet-container .leaflet-bar a:hover { background: hsl(var(--secondary)); }
 .leaflet-container .leaflet-control-attribution { background: hsl(var(--card) / 0.85); color: hsl(var(--muted-foreground)); }
 .leaflet-container .leaflet-control-attribution a { color: hsl(var(--brand-ink)); }
+
+/* Single-column grids shrink to fit the screen instead of growing to fit their longest line
+   (zero specificity, so any grid-cols-* utility still wins). Keeps pages usable at 320px wide. */
+:where(.grid) { grid-template-columns: minmax(0, 1fr); }

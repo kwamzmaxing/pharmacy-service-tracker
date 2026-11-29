@@ -16,7 +16,7 @@ export function Mark({ size = "md" }: { size?: "md" | "lg" }) {
 }
 
 /** Mark + "KASA.Rx", with the tagline underneath when asked for. */
-export function Wordmark({ size = "md", tagline = false, as: Tag = "span" }: { size?: "md" | "lg"; tagline?: boolean; as?: "span" | "h1" }) {
+export function Wordmark({ size = "md", tagline = false, wrap = false, as: Tag = "span" }: { size?: "md" | "lg"; tagline?: boolean; wrap?: boolean; as?: "span" | "h1" }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
       <Mark size={size} />
@@ -24,7 +24,7 @@ export function Wordmark({ size = "md", tagline = false, as: Tag = "span" }: { s
         <Tag className={cn("block font-display font-medium leading-tight", size === "lg" ? "text-[20px]" : "text-[17px]")}>
           KASA<span className="text-brand-teal">.Rx</span>
         </Tag>
-        {tagline && <span className="block truncate text-[12px] leading-tight text-muted-foreground">{TAGLINE}</span>}
+        {tagline && <span className={cn("block text-[12px] text-muted-foreground", wrap ? "leading-snug" : "truncate leading-tight")}>{TAGLINE}</span>}
       </span>
     </span>
   )

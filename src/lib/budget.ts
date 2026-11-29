@@ -2,7 +2,7 @@
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
 import { shiftPay } from "./shifts"
-import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome } from "./model"
+import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -56,50 +56,78 @@ export type MoneyIn = {
 }
 /** Kinds of other income that the Tax tab counts automatically. */
 export const TAX_TAB_KINDS: IncomeKind[] = ["selfemployed", "rental"]
-/* ---------- next month: money that's expected ---------- */
+/* ---------- month plans: money that's expected (and, for this month, what's arrived) ---------- */
 export type ExpectedInvoice = { inv: Invoice; date: string; basis: "history" | "terms"; overdue: boolean; on: boolean }
-export type ExpectedIncome = { inc: OtherIncome; on: boolean; /** From this month, offered again for next month. */ again: boolean }
-export type NextMonth = { ym: string; label: string; invoices: ExpectedInvoice[]; incomes: ExpectedIncome[]; shifts: { count: number; pay: number }; extra: number }
-/** The month after `now`, and what's expected to come in during it. */
-export function nextMonth(d: Data, now = today()): NextMonth {
+export type ExpectedIncome = { inc: OtherIncome; on: boolean; /** From the month before, offered again. */ again: boolean; /** Dated on or before today. */ arrived: boolean }
+export type MonthPlanView = {
+  ym: string; label: string; current: boolean; plan: MonthPlan
+  /** Unpaid invoices expected this month (or overdue), each tickable. */
+  invoices: ExpectedInvoice[]
+  /** Invoices already paid during the month: always counted. */
+  paid: Invoice[]
+  incomes: ExpectedIncome[]
+  shifts: { count: number; pay: number }
+  /** Money in the plan counts: arrived so far, and still to come. */
+  arrived: number; expected: number
+}
+export const nextYmOf = (now = today()) => monthShift(ymOf(now), 1)
+export const hasPlan = (d: Data, ym: string) => !!d.budget.plans[ym]
+
+/** A month's plan: what's expected, what's ticked, and what's arrived so far. */
+export function monthPlan(d: Data, ym: string, now = today()): MonthPlanView {
   const b = d.budget
-  const ym = monthShift(ymOf(now), 1)
+  const plan = b.plans[ym] || blankPlan()
+  const current = ym === ymOf(now)
+  const pk = (k: string, dflt: boolean) => plan.picks[k] ?? dflt
   const invoices = d.invoices.filter((i) => i.status !== "paid").map((inv) => {
     const e = expectedPayment(d, inv)
     const overdue = inv.due < now
-    const inNext = ymOf(e.date) === ym
-    const auto = inNext && !overdue
-    return { inv, date: e.date, basis: e.basis, overdue, on: b.nextPick[inv.id] ?? auto, show: inNext || overdue }
+    const inMonth = ymOf(e.date) === ym || (current && e.date < now && !overdue)
+    return { inv, date: e.date, basis: e.basis, overdue, on: pk(inv.id, inMonth && !overdue), show: inMonth || overdue }
   }).filter((x) => x.show).map(({ show: _show, ...x }) => x).sort((a, c) => a.date.localeCompare(c.date))
-  const booked = d.shifts.filter((s) => s.date.startsWith(ym))
-  // Other income: anything dated next month counts; this month's is offered again (a salary is ticked, the rest isn't)
-  const thisYm = ymOf(now)
+  const paid = d.invoices.filter((i) => i.status === "paid" && i.paidDate && ymOf(i.paidDate) === ym)
+  const booked = d.shifts.filter((x) => x.date.startsWith(ym))
+  // Other income: anything dated this month counts; the month before's is offered again (salary and
+  // benefits ticked), unless the same kind of income has already been added for this month
+  const prev = monthShift(ym, -1)
+  const dated = b.incomes.filter((x) => ymOf(x.date) === ym)
+  const sameAs = (x: OtherIncome) => dated.some((y) => y.kind === x.kind && (y.desc || "").trim().toLowerCase() === (x.desc || "").trim().toLowerCase())
   const incomes: ExpectedIncome[] = [
-    ...b.incomes.filter((x) => ymOf(x.date) === ym).map((inc) => ({ inc, again: false, on: b.nextPick["inc:" + inc.id] ?? true })),
-    ...b.incomes.filter((x) => ymOf(x.date) === thisYm).map((inc) => ({ inc, again: true, on: b.nextPick["again:" + inc.id] ?? (inc.kind === "employment" || inc.kind === "benefits") })),
+    ...dated.map((inc) => ({ inc, again: false, arrived: inc.date <= now, on: pk("inc:" + inc.id, true) })),
+    ...b.incomes.filter((x) => ymOf(x.date) === prev && !sameAs(x)).map((inc) => ({ inc, again: true, arrived: false, on: pk("again:" + inc.id, inc.kind === "employment" || inc.kind === "benefits") })),
   ]
-  return { ym, label: monthLabel(ym), invoices, incomes, shifts: { count: booked.length, pay: sum(booked.map(shiftPay)) }, extra: num(b.nextExtra) }
+  const arrived = sum(paid.map((i) => num(i.total))) + sum(incomes.filter((x) => x.on && x.arrived).map((x) => num(x.inc.amount)))
+  const expected = sum(invoices.filter((x) => x.on).map((x) => num(x.inv.total))) + sum(incomes.filter((x) => x.on && !x.arrived).map((x) => num(x.inc.amount)))
+    + (plan.shifts ? sum(booked.map(shiftPay)) : 0) + num(plan.extra)
+  return { ym, label: monthLabel(ym), current, plan, invoices, paid, incomes, shifts: { count: booked.length, pay: sum(booked.map(shiftPay)) }, arrived, expected }
+}
+export const nextMonth = (d: Data, now = today()) => monthPlan(d, nextYmOf(now), now)
+
+/** Money in from a month's plan, as the split uses it. */
+function moneyInFromPlan(d: Data, v: MonthPlanView, now: string): MoneyIn {
+  const p = v.plan
+  const inv = sum(v.invoices.filter((x) => x.on).map((x) => num(x.inv.total))) + sum(v.paid.map((i) => num(i.total)))
+  const shifts = p.shifts ? v.shifts.pay : 0
+  const inc = v.incomes.filter((x) => x.on).map((x) => x.inc)
+  const ofKind = (pred: (x: OtherIncome) => boolean) => sum(inc.filter(pred).map((x) => num(x.amount)))
+  const other = ofKind(() => true) + num(p.extra)
+  // Work costs: the average of the last three months
+  const last3 = [-2, -1, 0].map((k) => monthShift(ymOf(now), k))
+  const business = sum(d.expenses.filter((x) => last3.includes(ymOf(x.date))).map((x) => num(x.amount))) / 3
+  return {
+    label: v.current ? `${v.label}, your plan` : `${v.label}, expected`, total: inv + shifts + other, invoices: inv + shifts, other,
+    trading: inv + shifts + ofKind((x) => x.kind === "selfemployed") + (p.extraTaxed ? num(p.extra) : 0),
+    property: ofKind((x) => x.kind === "rental"), extra: ofKind((x) => !TAX_TAB_KINDS.includes(x.kind) && x.setAsideTax), business,
+  }
 }
 
 /** Money that came in over the chosen period, as a monthly figure (or, for next month, what's expected). */
 export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
   const b = d.budget
   const thisYm = ymOf(now)
-  if (basis === "next") {
-    const n = nextMonth(d, now)
-    const invoices = sum(n.invoices.filter((x) => x.on).map((x) => num(x.inv.total)))
-    const shifts = b.nextShifts ? n.shifts.pay : 0
-    // Work costs: the average of the last three months, as nothing's been spent next month yet
-    const last3 = [-2, -1, 0].map((k) => monthShift(thisYm, k))
-    const business = sum(d.expenses.filter((x) => last3.includes(ymOf(x.date))).map((x) => num(x.amount))) / 3
-    const inc = n.incomes.filter((x) => x.on).map((x) => x.inc)
-    const ofKind = (pred: (x: OtherIncome) => boolean) => sum(inc.filter(pred).map((x) => num(x.amount)))
-    const other = ofKind(() => true) + n.extra
-    const total = invoices + shifts + other
-    const trading = invoices + shifts + ofKind((x) => x.kind === "selfemployed") + (b.nextExtraTaxed ? n.extra : 0)
-    return { label: `${n.label}, expected`, total, invoices: invoices + shifts, other, trading, property: ofKind((x) => x.kind === "rental"),
-      extra: ofKind((x) => !TAX_TAB_KINDS.includes(x.kind) && x.setAsideTax), business }
-  }
+  if (basis === "next") return moneyInFromPlan(d, nextMonth(d, now), now)
+  // This month follows the plan made for it, once there is one
+  if (basis === "month" && hasPlan(d, thisYm)) return moneyInFromPlan(d, monthPlan(d, thisYm, now), now)
   if (basis === "own") {
     const total = num(b.ownIncome)
     return { label: "Your own monthly figure", total, invoices: total, other: 0, trading: total, property: 0, extra: 0, business: 0 }

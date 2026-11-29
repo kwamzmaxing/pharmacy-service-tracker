@@ -34,7 +34,7 @@ export function LogTab() {
     setForm((f) => ({ ...f, serviceId: id, fee: !editing && s ? String(s.fee) : f.fee }))
   }
   function saveEntry() {
-    if (!form.serviceId) return toast("Add a service type first, on the Services tab.")
+    if (!form.serviceId) return toast(data.services.length ? "Choose a service first." : "Add a service type first, on the Services tab.")
     const qty = parseQty(form.qty)
     if (!qty) return toast(`Enter the ${qtyLabel.toLowerCase()} first.`)
     const vals = {
