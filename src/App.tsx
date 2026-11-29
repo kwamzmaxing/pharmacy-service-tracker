@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { toast } from "sonner"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { logOut } from "@/lib/authService"
-import { CalendarDays, Calculator, ChartColumn, ChartPie, Ellipsis, FileText, House, LogOut, MessageSquare, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
+import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, FileText, House, LogOut, MessageSquare, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -10,7 +10,7 @@ import { applyTheme, resolveTheme, themePref, type ThemePref } from "@/lib/theme
 import { cn } from "@/lib/utils"
 import { isConfigured } from "@/config"
 import { auth } from "@/lib/firebase"
-import { followUpsDue, initials, newData, type Data } from "@/lib/model"
+import { followUpsDue, initials, newData, today, type Data } from "@/lib/model"
 import { getSettings, isAdmin as checkAdmin, myOutbox, openVault, recordPerson, type OutboxItem, type PublicSettings, type SaveProblem, type Vault } from "@/lib/cloud"
 import { disconnect, GOOGLE_HELP, GoogleError, status as googleStatus, token as googleToken, type ConnStatus, type GoogleArea } from "@/lib/google"
 import { useCalendarSync } from "@/app/useCalendarSync"
@@ -176,6 +176,13 @@ export default function App() {
   const vaultRef = useRef<Vault | null>(null)
   const unwatch = useRef<(() => void) | null>(null)
   const lastProblem = useRef(0)
+  // Changes made offline are kept on the device and sent later, so say so while the connection is down
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false)
+  useEffect(() => {
+    const on = () => setOffline(false), off = () => setOffline(true)
+    window.addEventListener("online", on); window.addEventListener("offline", off)
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off) }
+  }, [])
 
   const ask = useCallback((o: AskOptions) => new Promise<boolean>((res) => { askResolve.current = (ok) => res(ok); setAskReq(o) }), [])
   const askFor = useCallback((o: AskOptions) => new Promise<string | null>((res) => { askResolve.current = (ok, v) => res(ok ? v : null); setAskReq(o) }), [])
@@ -219,7 +226,15 @@ export default function App() {
     setWelcome(isNew)
     setLocked(!!lockSettings(u.uid))
     setPhase("ready")
-    if (followUpsDue(d).length) setTimeout(() => setFollowOpen(true), 400)
+    // Once a day per device at most: after that, overdue invoices wait in Home's "What to do next"
+    if (followUpsDue(d).length) {
+      let seen = ""
+      try { seen = localStorage.getItem("pst_follow_seen") || "" } catch { /* private mode */ }
+      if (seen !== today()) {
+        try { localStorage.setItem("pst_follow_seen", today()) } catch { /* private mode */ }
+        setTimeout(() => setFollowOpen(true), 400)
+      }
+    }
     recordPerson(u.uid, { name: d.profile.fullName || m.name, email: m.email, isNew }).catch(() => {})
     unwatch.current?.()
     unwatch.current = vault.watch((next) => {
@@ -449,6 +464,12 @@ export default function App() {
         </header>
 
         <main className="wrap pt-4">
+          {offline && (
+            <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-warn-tint px-4 py-3 text-[13.5px] text-warn">
+              <WifiOff className="size-4 flex-none" aria-hidden />
+              You’re offline. You can keep working: changes are saved on this device and sent when you’re back online.
+            </p>
+          )}
           <Suspense fallback={<p className="py-10 text-center text-[13px] text-muted-foreground">Loading…</p>}>
           {welcome ? <Welcome onDone={() => { setWelcome(false); go("home") }} /> : <>
           {tab === "home" && <HomeTab />}

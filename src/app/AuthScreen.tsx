@@ -89,9 +89,9 @@ export function AuthScreen({ notice }: { notice?: string }) {
   const label: Record<Mode, [string, string]> = { in: ["Log in", "Logging in…"], up: ["Create account", "Creating account…"], forgot: ["Email me a reset link", "Sending…"] }
   return (
     <div className="min-h-screen bg-background">
-      <div className="wrap grid min-h-screen max-w-[1080px] content-center gap-10 py-12 md:grid-cols-[1fr_420px] md:items-center md:gap-16">
-        <div>
-          <Wordmark tagline />
+      <div className="wrap grid min-h-screen max-w-[1080px] grid-cols-[minmax(0,1fr)] content-center gap-10 py-12 md:grid-cols-[minmax(0,1fr)_420px] md:items-center md:gap-16">
+        <div className="min-w-0">
+          <Wordmark tagline wrap />
           <h1 className="mt-10 max-w-[14ch] font-display text-[clamp(32px,6vw,52px)] font-medium leading-[1.1]">Locum work, invoiced and paid.</h1>
           <p className="mt-5 max-w-md text-[16px] leading-relaxed text-muted-foreground">
             Log shifts, services and mileage as you go. Turn them into invoices in one tap, follow up when payments are late, and see what you owe in tax.

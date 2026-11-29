@@ -79,10 +79,10 @@ export function TaxTab() {
   return (
     <div className="grid gap-5 sm:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Label htmlFor="t-year" className="text-[13px] text-muted-foreground">Tax year</Label>
+        <div className="flex min-w-0 max-w-full items-center gap-2">
+          <Label htmlFor="t-year" className="flex-none text-[13px] text-muted-foreground">Tax year</Label>
           <Select value={yearFrom} onValueChange={setYearFrom}>
-            <SelectTrigger id="t-year" className="h-9 w-auto gap-2 bg-card text-[13.5px] shadow-none"><SelectValue /></SelectTrigger>
+            <SelectTrigger id="t-year" className="h-9 w-auto min-w-0 max-w-full gap-2 bg-card text-[13.5px] shadow-none [&>span]:truncate"><SelectValue /></SelectTrigger>
             <SelectContent>{years.map((y) => <SelectItem key={y.from} value={y.from}>{y.label} ({fmtDate(y.from)} – {fmtDate(y.to)})</SelectItem>)}</SelectContent>
           </Select>
         </div>
