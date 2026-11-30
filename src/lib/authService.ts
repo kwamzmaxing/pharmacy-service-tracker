@@ -1,7 +1,7 @@
 // Every log-in and account action in one place, so a native app can swap in its own sign-in
 // (for example a native Google or Apple sign-in) by changing only this file.
 import {
-  browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider,
+  browserLocalPersistence, browserSessionPersistence, indexedDBLocalPersistence, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider,
   GoogleAuthProvider, linkWithCredential, linkWithPopup, OAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, sendEmailVerification,
   sendPasswordResetEmail, setPersistence, getRedirectResult, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, updatePassword, updateProfile,
   type AuthCredential, type User, type UserCredential,
@@ -58,7 +58,8 @@ const providerFor = (p: Provider, email?: string) => {
   m.setCustomParameters({ prompt: "select_account" })
   return m
 }
-const remember = (keep: boolean) => setPersistence(auth, keep ? browserLocalPersistence : browserSessionPersistence)
+// In the iPhone app, "keep me logged in" saves to the app's own storage (IndexedDB), where it looks first when it opens
+const remember = (keep: boolean) => setPersistence(auth, keep ? (isNative() ? indexedDBLocalPersistence : browserLocalPersistence) : browserSessionPersistence)
 
 /**
  * This email already has a KASA.Rx account that logs in another way (Google or a password). Logging in that
@@ -115,6 +116,8 @@ const popupOrTest = async (p: Provider, email?: string) => {
 }
 /** After coming back from a full-page Google or Apple login: finish it (or report an existing account to join). */
 export async function finishRedirect() {
+  // Full-page logins only happen in browsers; the app signs in on the iPhone's own screens
+  if (isNative()) return null
   const r = await catchExisting("google", async () => (await getRedirectResult(auth)) as UserCredential).catch((e) => {
     if (e instanceof AccountExists) throw e
     // Work out which provider sent them back, for the join step
