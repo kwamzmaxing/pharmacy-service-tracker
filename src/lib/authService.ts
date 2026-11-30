@@ -8,6 +8,30 @@ import {
 } from "firebase/auth"
 import { auth } from "./firebase"
 import { emulator } from "@/config"
+import { isNative } from "./native"
+
+/**
+ * In the iPhone app, Google and Apple sign-in use the iPhone's own screens (Google blocks its web sign-in
+ * inside apps). The plugin hands back Google's or Apple's token, which the Firebase web SDK uses as usual.
+ */
+async function nativeCredential(p: Provider): Promise<AuthCredential> {
+  const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication")
+  try {
+    if (p === "google") {
+      const r = await FirebaseAuthentication.signInWithGoogle()
+      return GoogleAuthProvider.credential(r.credential?.idToken, r.credential?.accessToken)
+    }
+    if (p === "apple") {
+      const r = await FirebaseAuthentication.signInWithApple()
+      return new OAuthProvider("apple.com").credential({ idToken: r.credential?.idToken, rawNonce: r.credential?.nonce })
+    }
+  } catch (e) {
+    // Closing the sign-in sheet reads like closing a pop-up
+    if (/cancel/i.test(String((e as { message?: string })?.message || e))) throw Object.assign(new Error("cancelled"), { code: "auth/popup-closed-by-user" })
+    throw e
+  }
+  throw new Error("Not available in the app")
+}
 
 // Local testing only: the Firebase emulator can't open Google's window here, so tests sign in with a fake
 // Google credential. This code only exists in emulator builds (VITE_USE_EMULATOR=1), never on the real site.
@@ -73,6 +97,7 @@ const testCredential = (p: Provider, json: string) => (p === "google" ? GoogleAu
 const standalone = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true)
 const popupOrTest = async (p: Provider, email?: string) => {
   const t = testIdentity(p)
+  if (!t && isNative()) return signInWithCredential(auth, await nativeCredential(p))
   if (!t) {
     if (standalone()) { await signInWithRedirect(auth, providerFor(p, email)); return new Promise<never>(() => {}) }
     try {
@@ -110,7 +135,7 @@ export async function logInWith(p: Provider, keep: boolean) {
 export async function joinAccount(x: AccountExists, how: { google: true } | { password: string }, keep: boolean) {
   await remember(keep)
   // Always a pop-up here: a full-page redirect would lose the login waiting to be joined
-  const r = "google" in how ? (testIdentity("google") ? await popupOrTest("google", x.email) : await signInWithPopup(auth, providerFor("google", x.email))) : await signInWithEmailAndPassword(auth, x.email, how.password)
+  const r = "google" in how ? (testIdentity("google") || isNative() ? await popupOrTest("google", x.email) : await signInWithPopup(auth, providerFor("google", x.email))) : await signInWithEmailAndPassword(auth, x.email, how.password)
   await linkWithCredential(r.user, x.pending)
   return r
 }
@@ -122,6 +147,7 @@ export async function addAppleLogin() {
   if (!u) throw new Error("Not logged in")
   const t = testIdentity("apple")
   if (t) await linkWithCredential(u, testCredential("apple", t))
+  else if (isNative()) await linkWithCredential(u, await nativeCredential("apple"))
   else await linkWithPopup(u, providerFor("apple"))
 }
 export async function logInWithEmail(email: string, password: string, keep: boolean) {
@@ -151,7 +177,8 @@ export async function confirmIdentity(password?: string) {
   const u = auth.currentUser
   if (!u) throw new Error("Not logged in")
   const k = loginKind()
-  if (k === "google" || k === "microsoft" || k === "apple") await reauthenticateWithPopup(u, providerFor(k))
+  if ((k === "google" || k === "apple") && isNative()) await reauthenticateWithCredential(u, await nativeCredential(k))
+  else if (k === "google" || k === "microsoft" || k === "apple") await reauthenticateWithPopup(u, providerFor(k))
   else await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email || "", password || ""))
 }
 /**
@@ -161,7 +188,9 @@ export async function confirmIdentity(password?: string) {
 export async function switchToGoogle() {
   const u = auth.currentUser
   if (!u) throw new Error("Not logged in")
-  if (u.providerData.some((x) => x.providerId === "google.com")) await reauthenticateWithPopup(u, new GoogleAuthProvider())
+  const has = u.providerData.some((x) => x.providerId === "google.com")
+  if (isNative()) { const c = await nativeCredential("google"); if (has) await reauthenticateWithCredential(u, c); else await linkWithCredential(u, c) }
+  else if (has) await reauthenticateWithPopup(u, new GoogleAuthProvider())
   else await linkWithPopup(u, new GoogleAuthProvider())
   return (await u.getIdTokenResult(true)).signInProvider
 }

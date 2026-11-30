@@ -1,6 +1,7 @@
 // Each person's own Google account: Gmail (send), Calendar (events), and for the
 // admin, Google Sheets. Uses Google Identity Services in the browser; the access
 // token stays in this tab and lasts about an hour.
+import { isNative } from "./native"
 import { emulator, googleClientId } from "@/config"
 
 export const SCOPES = {
@@ -54,7 +55,8 @@ const setConnected = (areas: GoogleArea[]) => {
   try { localStorage.setItem(CONNECTED, JSON.stringify([...new Set(areas)])) } catch { /* ignore */ }
 }
 
-export const googleAvailable = () => emulator || !!googleClientId
+// Gmail and Calendar connect through Google's web sign-in, which doesn't run inside the iPhone app (yet)
+export const googleAvailable = () => !isNative() && (emulator || !!googleClientId)
 /** A token for `area` from earlier in this visit, without asking Google again. */
 export const hasToken = (area: GoogleArea) => !!readToken()?.scopes.includes(SCOPES[area])
 /** Whether this person has connected an area on this device (the token itself may need refreshing). */

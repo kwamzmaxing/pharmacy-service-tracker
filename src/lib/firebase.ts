@@ -1,12 +1,14 @@
 import { initializeApp } from "firebase/app"
-import { connectAuthEmulator, getAuth } from "firebase/auth"
+import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from "firebase/auth"
 import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from "firebase/firestore"
 import { emulator, firebaseConfig } from "@/config"
+import { isNative } from "./native"
 
 const app = initializeApp(
   emulator ? { apiKey: "demo-key", authDomain: "localhost", projectId: "demo-tracker", appId: "demo" } : firebaseConfig,
 )
-export const auth = getAuth(app)
+// In the iPhone app, sign-in happens on the iPhone's own screens, so skip the web pop-up machinery
+export const auth = isNative() ? initializeAuth(app, { persistence: indexedDBLocalPersistence }) : getAuth(app)
 // Keeps a copy on the device, so the tracker opens fast and works through short connection drops.
 export const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) })
 

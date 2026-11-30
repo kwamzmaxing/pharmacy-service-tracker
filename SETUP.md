@@ -122,3 +122,20 @@ On kasarx.co.uk the Google and Apple logins finish at `https://kasarx.co.uk/__/a
 
 - **Google Cloud → Google Auth Platform → Clients → "Web client (auto created by Google Service)"**: add `https://kasarx.co.uk` under Authorized JavaScript origins and `https://kasarx.co.uk/__/auth/handler` under Authorized redirect URIs. Save.
 - **Apple → Identifiers → Services IDs → uk.co.kasarx.signin → Sign In with Apple → Configure**: add the domain `kasarx.co.uk` and the return URL `https://kasarx.co.uk/__/auth/handler` (keep the firebaseapp.com ones). Save.
+
+## iPhone app (TestFlight)
+
+The iPhone app is the same KASA.Rx, packaged with Capacitor (`capacitor.config.ts`, `ios/`). GitHub builds it on Apple's machines and uploads it to TestFlight (`.github/workflows/ios.yml`); no Mac needed. Google and Apple sign-in use the iPhone's own sign-in screens. Gmail and Calendar connections aren't in the app yet (they use Google's web sign-in): people use kasarx.co.uk for those.
+
+**One-time setup**
+
+1. **App Store Connect → Apps → + → New App.** Platform iOS; Name `KASA.Rx` (if it's taken, try `KASA.Rx Locum`); Primary language English (UK); Bundle ID `uk.co.kasarx.web`; SKU `kasarx-ios`; Full access. Create.
+2. **API key for GitHub.** App Store Connect → **Users and Access → Integrations → App Store Connect API → Team Keys → Generate API Key**. Name `GitHub builds`, Access **Admin** (needed to create the signing certificate). Download the `.p8` (once only) and note the **Key ID**; the **Issuer ID** is at the top of that page.
+3. **GitHub secrets** (repository → Settings → Secrets and variables → Actions → New repository secret): `ASC_KEY_ID` (Key ID), `ASC_ISSUER_ID` (Issuer ID), `ASC_KEY_P8` (the whole `.p8` file, including the BEGIN/END lines). Then delete the downloaded `.p8`.
+4. **Firebase → Project settings → Your apps → Add app → iOS.** Bundle ID `uk.co.kasarx.web`, nickname `KASA.Rx iPhone`. Register, download `GoogleService-Info.plist` and add it to the repository as `ios/App/App/GoogleService-Info.plist` (its values identify the project; they aren't secrets, and they're inside every copy of the app anyway). Skip the remaining Firebase steps.
+5. **Firebase → Authentication → Settings → Authorized domains**: check `localhost` is listed (the app runs from it).
+
+**Each beta build**
+
+- GitHub → **Actions → iPhone app (TestFlight) → Run workflow**. About 15–25 minutes, then Apple processes it (usually 5–30 minutes).
+- **App Store Connect → your app → TestFlight**: add yourself (and up to 100 people with App Store Connect access) to an **Internal Testing** group; they install it with Apple's **TestFlight** app. Testers outside your team go in an **External Testing** group, which Apple reviews first (Beta App Review).
