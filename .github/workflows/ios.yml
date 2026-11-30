@@ -104,6 +104,9 @@ jobs:
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive | tail -n 40
           test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; exit 1; }
+          # The unsigned build carries no permissions: give it a temporary local signature that includes them
+          # (Sign in with Apple), so the distribution signing below keeps them
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
           # 2. Sign for App Store distribution (Apple's cloud signing, using the Admin key) and package it
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist ios/ExportOptions.plist \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
