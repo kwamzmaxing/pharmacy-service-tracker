@@ -93,14 +93,26 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          # The key also goes where Apple's upload tool looks for it
+          mkdir -p ~/.appstoreconnect/private_keys
+          KEY=~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
           printf '%s' "$ASC_KEY_P8" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # 1. Build without signing: a development signature would need a registered iPhone, and TestFlight doesn't use one
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} "${AUTH[@]}" archive | tail -n 60
-          test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; rm -f "$KEY"; exit 1; }
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive | tail -n 40
+          test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; exit 1; }
+          # 2. Sign for App Store distribution (Apple's cloud signing, using the Admin key) and package it
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist ios/ExportOptions.plist \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
-          rm -f "$KEY"
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
+          # 3. Check the signed app still has Sign in with Apple before anything is uploaded
+          mkdir -p "$RUNNER_TEMP/check" && unzip -q -o "$IPA" -d "$RUNNER_TEMP/check"
+          codesign -d --entitlements :- "$RUNNER_TEMP"/check/Payload/*.app 2>/dev/null > "$RUNNER_TEMP/ent.plist" || true
+          grep -q "com.apple.developer.applesignin" "$RUNNER_TEMP/ent.plist" || { echo "::error::The signed app is missing the Sign in with Apple permission, so it wasn't uploaded."; cat "$RUNNER_TEMP/ent.plist"; exit 1; }
+          echo "::notice::Signed for distribution, with Sign in with Apple."
+          # 4. Upload to App Store Connect
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo "::notice::Build ${{ github.run_number }} uploaded. It appears in App Store Connect → TestFlight after Apple finishes processing (usually 5–30 minutes)."
