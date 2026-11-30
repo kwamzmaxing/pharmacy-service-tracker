@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { AccountExists, createAccount, joinAccount, logInWith, logInWithEmail, sendPasswordReset, type Provider } from "@/lib/authService"
+import { AccountExists, createAccount, finishRedirect, joinAccount, logInWith, logInWithEmail, sendPasswordReset, type Provider } from "@/lib/authService"
 import { getSettings } from "@/lib/cloud"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -40,6 +40,13 @@ export function AuthScreen({ notice }: { notice?: string }) {
   // Sign in with Apple shows once the site owner has set it up (a switch on the admin page)
   const [appleOn, setAppleOn] = useState(false)
   useEffect(() => { getSettings().then((x) => setAppleOn(!!x?.apple)).catch(() => {}) }, [])
+  // Back from a full-page Google or Apple login (used by the Home Screen app): finish it, or offer to join accounts
+  useEffect(() => {
+    finishRedirect().catch((x) => {
+      if (x instanceof AccountExists) setExists(x)
+      else if ((x as { code?: string })?.code) setErr(message((x as { code?: string }).code || ""))
+    })
+  }, [])
   // This email already has an account that logs in another way: log in that way once to join them
   const [exists, setExists] = useState<AccountExists | null>(null)
   const [joinPw, setJoinPw] = useState("")

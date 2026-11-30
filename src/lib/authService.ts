@@ -3,7 +3,7 @@
 import {
   browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider,
   GoogleAuthProvider, linkWithCredential, linkWithPopup, OAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, sendEmailVerification,
-  sendPasswordResetEmail, setPersistence, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, updatePassword, updateProfile,
+  sendPasswordResetEmail, setPersistence, getRedirectResult, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signInWithRedirect, signOut, updatePassword, updateProfile,
   type AuthCredential, type User, type UserCredential,
 } from "firebase/auth"
 import { auth } from "./firebase"
@@ -69,13 +69,38 @@ const testIdentity = (p: Provider): string | null => {
   return (window as unknown as { __kasaTestIdp?: Partial<Record<Provider, string>> }).__kasaTestIdp?.[p] ?? null
 }
 const testCredential = (p: Provider, json: string) => (p === "google" ? GoogleAuthProvider.credential(json) : new OAuthProvider("apple.com").credential({ idToken: json }))
+/** Installed to the Home Screen: pop-ups open outside the app there, so log in on the page itself instead. */
+const standalone = () => typeof window !== "undefined" && (window.matchMedia?.("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true)
 const popupOrTest = async (p: Provider, email?: string) => {
   const t = testIdentity(p)
-  if (!t) return signInWithPopup(auth, providerFor(p, email))
+  if (!t) {
+    if (standalone()) { await signInWithRedirect(auth, providerFor(p, email)); return new Promise<never>(() => {}) }
+    try {
+      return await signInWithPopup(auth, providerFor(p, email))
+    } catch (e) {
+      // Pop-up blocked: go to the provider's page and come back
+      if ((e as { code?: string }).code === "auth/popup-blocked") { await signInWithRedirect(auth, providerFor(p, email)); return new Promise<never>(() => {}) }
+      throw e
+    }
+  }
   // The emulator joins same-email logins by itself; real Firebase asks first. Tests can ask for the real behaviour.
   const conflict = (window as unknown as { __kasaTestIdp?: { conflict?: Provider } }).__kasaTestIdp?.conflict === p
   if (conflict) throw new AccountExists(JSON.parse(t).email, testCredential(p, t), p)
   return signInWithCredential(auth, testCredential(p, t))
+}
+/** After coming back from a full-page Google or Apple login: finish it (or report an existing account to join). */
+export async function finishRedirect() {
+  const r = await catchExisting("google", async () => (await getRedirectResult(auth)) as UserCredential).catch((e) => {
+    if (e instanceof AccountExists) throw e
+    // Work out which provider sent them back, for the join step
+    const pid = (e as { customData?: { _tokenResponse?: { providerId?: string } } })?.customData?._tokenResponse?.providerId
+    if ((e as { code?: string }).code === "auth/account-exists-with-different-credential" && pid === "apple.com") {
+      const pending = OAuthProvider.credentialFromError(e as never), email = (e as { customData?: { email?: string } }).customData?.email || ""
+      if (pending && email) throw new AccountExists(email, pending, "apple")
+    }
+    throw e
+  })
+  return r
 }
 export async function logInWith(p: Provider, keep: boolean) {
   await remember(keep)
@@ -84,7 +109,8 @@ export async function logInWith(p: Provider, keep: boolean) {
 /** Log in the way this account already uses, then add the new login (for example Apple) to it. */
 export async function joinAccount(x: AccountExists, how: { google: true } | { password: string }, keep: boolean) {
   await remember(keep)
-  const r = "google" in how ? await popupOrTest("google", x.email) : await signInWithEmailAndPassword(auth, x.email, how.password)
+  // Always a pop-up here: a full-page redirect would lose the login waiting to be joined
+  const r = "google" in how ? (testIdentity("google") ? await popupOrTest("google", x.email) : await signInWithPopup(auth, providerFor("google", x.email))) : await signInWithEmailAndPassword(auth, x.email, how.password)
   await linkWithCredential(r.user, x.pending)
   return r
 }
