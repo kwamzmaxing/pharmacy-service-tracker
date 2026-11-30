@@ -45,6 +45,18 @@ jobs:
         run: |
           test -f ios/App/App/GoogleService-Info.plist || { echo "::error::ios/App/App/GoogleService-Info.plist is missing (Firebase → Project settings → iOS app). See SETUP.md."; exit 1; }
           test -n "$ASC_KEY_P8" || { echo "::error::The App Store Connect API key secrets aren't set. See SETUP.md, 'iPhone app'."; exit 1; }
+      - name: Check the App Store Connect key looks right (values are never shown)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          ok=1
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::ASC_KEY_ID should be the 10-character Key ID (letters and numbers, no spaces). It's ${#ASC_KEY_ID} characters."; ok=0; }
+          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "::error::ASC_ISSUER_ID should be the Issuer ID, like 69a6de7e-xxxx-xxxx-xxxx-xxxxxxxxxxxx (shown above the keys list). It's ${#ASC_ISSUER_ID} characters."; ok=0; }
+          grep -q "BEGIN PRIVATE KEY" <<< "$ASC_KEY_P8" && grep -q "END PRIVATE KEY" <<< "$ASC_KEY_P8" || { echo "::error::ASC_KEY_P8 should be the whole .p8 file, including the BEGIN PRIVATE KEY and END PRIVATE KEY lines."; ok=0; }
+          [ "$ok" = 1 ] && echo "::notice::The three App Store Connect secrets have the right format. If Apple still says 401, the Key ID, Issuer ID and .p8 don't belong to the same Team key, or the key was revoked."
+          [ "$ok" = 1 ]
       - name: Google Sign-In return address
         run: |
           REV=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" ios/App/App/GoogleService-Info.plist)
