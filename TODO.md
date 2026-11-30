@@ -12,7 +12,7 @@ Last updated 25 November 2026. Tick items off as you go.
 ## 1. Finish the move to kasarx.co.uk (this week)
 - [ ] Check `www.kasarx.co.uk` is added in Firebase Hosting and redirects to kasarx.co.uk
 - [ ] On kasarx.co.uk: reconnect Gmail and Google Calendar in Settings, reinstall the app on your phone, and set up the app lock again
-- [ ] Retire the GitHub address: GitHub → Settings → Secrets and variables → Actions → Variables → add `MOVED_TO_DOMAIN` = `true`, then Actions → "Publish site (GitHub address)" → Run workflow
+- [x] Retire the GitHub address (now redirects to kasarx.co.uk): GitHub → Settings → Secrets and variables → Actions → Variables → add `MOVED_TO_DOMAIN` = `true`, then Actions → "Publish site (GitHub address)" → Run workflow
 - [ ] A few weeks later: remove `kwamzmaxing.github.io` from Firebase authorised domains and the Google client's JavaScript origins
 
 ## 2. Legal basics (this week)
