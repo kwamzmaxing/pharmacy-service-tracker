@@ -1,0 +1,67 @@
+name: iPhone app (TestFlight)
+
+# Builds the KASA.Rx iPhone app on GitHub's Mac machines and uploads it to App Store Connect, where it
+# appears in TestFlight. Run it from Actions → "iPhone app (TestFlight)" → Run workflow. Needs the
+# repository secrets ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 (an App Store Connect API key, Admin
+# role) and ios/App/App/GoogleService-Info.plist (see SETUP.md, "iPhone app").
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The same tests as the website, before anything is built
+      - run: pnpm test
+      - run: pnpm build
+        env:
+          BASE_PATH: /
+          VITE_BUILD: ${{ github.sha }}
+      - run: pnpm exec cap sync ios
+      - name: Check setup
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          test -f ios/App/App/GoogleService-Info.plist || { echo "::error::ios/App/App/GoogleService-Info.plist is missing (Firebase → Project settings → iOS app). See SETUP.md."; exit 1; }
+          test -n "$ASC_KEY_P8" || { echo "::error::The App Store Connect API key secrets aren't set. See SETUP.md, 'iPhone app'."; exit 1; }
+      - name: Google Sign-In return address
+        run: |
+          REV=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" ios/App/App/GoogleService-Info.plist)
+          sed -i '' "s/REVERSED_CLIENT_ID_PLACEHOLDER/$REV/" ios/App/App/Info.plist
+      - name: Build, sign and upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_KEY_P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} "${AUTH[@]}" archive | tail -n 60
+          test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; rm -f "$KEY"; exit 1; }
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist ios/ExportOptions.plist \
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          rm -f "$KEY"
+          echo "::notice::Build ${{ github.run_number }} uploaded. It appears in App Store Connect → TestFlight after Apple finishes processing (usually 5–30 minutes)."
