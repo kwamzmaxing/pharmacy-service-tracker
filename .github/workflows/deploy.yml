@@ -34,10 +34,10 @@ jobs:
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_BUILD: ${{ github.sha }}
       - run: cp dist/index.html dist/404.html
-      # Once the site is live on kasarx.co.uk, set the repository variable MOVED_TO_DOMAIN to "true":
-      # this address then only redirects there, and the old installed app clears itself.
+      # The site now lives on kasarx.co.uk: this address only redirects there, and the old installed app
+      # clears itself. To publish the full app here again, set the repository variable MOVED_TO_DOMAIN to "false".
       - name: Replace with a redirect to kasarx.co.uk
-        if: vars.MOVED_TO_DOMAIN == 'true'
+        if: vars.MOVED_TO_DOMAIN != 'false'
         run: |
           rm -rf dist && mkdir dist
           cp moved/index.html dist/index.html
