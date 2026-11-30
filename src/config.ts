@@ -5,7 +5,9 @@
 
 export const firebaseConfig = {
   apiKey: "AIzaSyB_QYvUECZZ39uk6jp3VyaB0BZBQmgK7tA",
-  authDomain: "service-tracker-invoice.firebaseapp.com",
+  // On kasarx.co.uk the Google/Apple login finishes on the same site (Firebase Hosting serves /__/auth/ there),
+  // so browsers that block cross-site storage (Safari, Brave, iPhone apps) can complete it. Elsewhere: Firebase's own.
+  authDomain: typeof location !== "undefined" && location.hostname === "kasarx.co.uk" ? "kasarx.co.uk" : "service-tracker-invoice.firebaseapp.com",
   projectId: "service-tracker-invoice",
   storageBucket: "service-tracker-invoice.firebasestorage.app",
   messagingSenderId: "1006803367671",

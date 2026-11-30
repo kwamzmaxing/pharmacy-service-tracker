@@ -115,3 +115,10 @@ Needs a paid Apple Developer Program membership. The button stays hidden until y
 6. **Turn it on.** In KASA.Rx: Admin → Admin settings → **Show “Continue with Apple”**.
 
 If an Apple ID's email matches an existing account, the person is asked to log in the usual way once and Apple is added to that account. People who hide their email can add Apple in Settings → Logged in → **Add Sign in with Apple**.
+
+## Logins finishing on kasarx.co.uk
+
+On kasarx.co.uk the Google and Apple logins finish at `https://kasarx.co.uk/__/auth/handler` (served by Firebase Hosting), so privacy-focused browsers don't block them. That address must be allowed:
+
+- **Google Cloud → Google Auth Platform → Clients → "Web client (auto created by Google Service)"**: add `https://kasarx.co.uk` under Authorized JavaScript origins and `https://kasarx.co.uk/__/auth/handler` under Authorized redirect URIs. Save.
+- **Apple → Identifiers → Services IDs → uk.co.kasarx.signin → Sign In with Apple → Configure**: add the domain `kasarx.co.uk` and the return URL `https://kasarx.co.uk/__/auth/handler` (keep the firebaseapp.com ones). Save.
