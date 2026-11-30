@@ -36,7 +36,8 @@ export default defineConfig({
         globIgnores: ["**/exceljs*.js", "**/html2canvas*.js"],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/privacy\.html$/, /changelog\.html$/],
+        // Firebase login pages (/__/auth/…) must reach the server, never the cached app
+        navigateFallbackDenylist: [/privacy\.html$/, /changelog\.html$/, /^\/__\//],
         runtimeCaching: [
           { urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\//, handler: "StaleWhileRevalidate", options: { cacheName: "fonts", expiration: { maxEntries: 20 } } },
           { urlPattern: /^https:\/\/tile\.openstreetmap\.org\//, handler: "CacheFirst", options: { cacheName: "map-tiles", expiration: { maxEntries: 300, maxAgeSeconds: 30 * 24 * 3600 } } },
