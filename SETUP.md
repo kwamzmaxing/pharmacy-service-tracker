@@ -102,3 +102,16 @@ The site moves from GitHub Pages to Firebase Hosting on your own domain. GitHub 
 7. **The GitHub address is retired** (done 30 November 2026): it only redirects to kasarx.co.uk, and the old installed app clears itself. To publish the full app there again, set the repository variable `MOVED_TO_DOMAIN` to `false` and run **Publish site (GitHub address)**. A few weeks after the move, remove `kwamzmaxing.github.io` from the Firebase authorised domains and the Google client's JavaScript origins.
 
 People's accounts and records are in the database, so nothing is lost by moving. They log in again on the new address, reinstall the app from it, and set the app lock up again (a passkey belongs to the address it was made on).
+
+## Sign in with Apple
+
+Needs a paid Apple Developer Program membership. The button stays hidden until you turn it on (Admin → Admin settings).
+
+1. **App ID.** [developer.apple.com/account](https://developer.apple.com/account) → **Certificates, Identifiers & Profiles → Identifiers → +** → **App IDs** → **App**. Description `KASA Rx` (letters, numbers and spaces only), Bundle ID (Explicit) `uk.co.kasarx.web`. Under Capabilities tick **Sign In with Apple**. Continue → Register.
+2. **Services ID** (the website). **Identifiers → +** → **Services IDs**. Description `KASA Rx web sign in`, Identifier `uk.co.kasarx.signin`. Register, then open it, tick **Sign In with Apple** → **Configure**: Primary App ID `uk.co.kasarx.web`; Domains and Subdomains `service-tracker-invoice.firebaseapp.com`; Return URLs `https://service-tracker-invoice.firebaseapp.com/__/auth/handler`. Next → Done → Continue → **Save**.
+3. **Key.** **Keys → +**. Name `KASA Rx Sign in with Apple`, tick **Sign in with Apple** → Configure → Primary App ID `uk.co.kasarx.web` → Save → Continue → Register. **Download** the `.p8` file (Apple only lets you download it once) and note the **Key ID**. Keep the file private; never commit it.
+4. **Team ID.** Shown under your name, top right of the developer site (or Membership details).
+5. **Firebase.** Authentication → Sign-in method → **Add new provider → Apple** → Enable. Services ID `uk.co.kasarx.signin`. Under OAuth code flow: Apple Team ID, Key ID, and the private key (open the `.p8` in a text editor and paste all of it). Save.
+6. **Turn it on.** In KASA.Rx: Admin → Admin settings → **Show “Continue with Apple”**.
+
+If an Apple ID's email matches an existing account, the person is asked to log in the usual way once and Apple is added to that account. People who hide their email can add Apple in Settings → Logged in → **Add Sign in with Apple**.
