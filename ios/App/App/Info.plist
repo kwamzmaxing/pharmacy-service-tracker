@@ -14,7 +14,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<!-- Google Sign-In returns to the app here: REVERSED_CLIENT_ID from GoogleService-Info.plist -->
-				<string>REVERSED_CLIENT_ID_PLACEHOLDER</string>
+				<string>com.googleusercontent.apps.1006803367671-ak6op9802m20h7fqo9ak1v28ko463jqv</string>
 			</array>
 		</dict>
 	</array>
