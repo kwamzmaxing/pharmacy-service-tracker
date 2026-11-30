@@ -2,9 +2,9 @@
 // (for example a native Google or Apple sign-in) by changing only this file.
 import {
   browserLocalPersistence, browserSessionPersistence, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider,
-  GoogleAuthProvider, linkWithPopup, OAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, sendEmailVerification,
+  GoogleAuthProvider, linkWithCredential, linkWithPopup, OAuthProvider, reauthenticateWithCredential, reauthenticateWithPopup, sendEmailVerification,
   sendPasswordResetEmail, setPersistence, signInWithCredential, signInWithEmailAndPassword, signInWithPopup, signOut, updatePassword, updateProfile,
-  type User,
+  type AuthCredential, type User, type UserCredential,
 } from "firebase/auth"
 import { auth } from "./firebase"
 import { emulator } from "@/config"
@@ -16,18 +16,87 @@ if (emulator && typeof window !== "undefined") {
     signInWithCredential(auth, GoogleAuthProvider.credential(json))
 }
 
-export type Provider = "google" | "microsoft"
-const providerFor = (p: Provider) => {
-  if (p === "google") return new GoogleAuthProvider()
+export type Provider = "google" | "microsoft" | "apple"
+const providerFor = (p: Provider, email?: string) => {
+  if (p === "google") {
+    const g = new GoogleAuthProvider()
+    if (email) g.setCustomParameters({ login_hint: email })
+    return g
+  }
+  if (p === "apple") {
+    const a = new OAuthProvider("apple.com")
+    a.addScope("email")
+    a.addScope("name")
+    a.setCustomParameters({ locale: "en_GB" })
+    return a
+  }
   const m = new OAuthProvider("microsoft.com")
   m.setCustomParameters({ prompt: "select_account" })
   return m
 }
 const remember = (keep: boolean) => setPersistence(auth, keep ? browserLocalPersistence : browserSessionPersistence)
 
+/**
+ * This email already has a KASA.Rx account that logs in another way (Google or a password). Logging in that
+ * way once, with joinAccount, adds the new login to the same account, so there's never a second account.
+ */
+export class AccountExists extends Error {
+  email: string
+  pending: AuthCredential
+  provider: Provider
+  constructor(email: string, pending: AuthCredential, provider: Provider) {
+    super("account-exists")
+    this.email = email; this.pending = pending; this.provider = provider
+  }
+}
+async function catchExisting(p: Provider, run: () => Promise<UserCredential>) {
+  try {
+    return await run()
+  } catch (e) {
+    const err = e as { code?: string; customData?: { email?: string } }
+    if (err.code === "auth/account-exists-with-different-credential") {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const pending = p === "google" ? GoogleAuthProvider.credentialFromError(e as any) : OAuthProvider.credentialFromError(e as any)
+      const email = err.customData?.email || ""
+      if (pending && email) throw new AccountExists(email, pending, p)
+    }
+    throw e
+  }
+}
+/** Local testing only: a fake identity to sign in with instead of the provider's window (emulator builds). */
+const testIdentity = (p: Provider): string | null => {
+  if (!emulator || typeof window === "undefined") return null
+  return (window as unknown as { __kasaTestIdp?: Partial<Record<Provider, string>> }).__kasaTestIdp?.[p] ?? null
+}
+const testCredential = (p: Provider, json: string) => (p === "google" ? GoogleAuthProvider.credential(json) : new OAuthProvider("apple.com").credential({ idToken: json }))
+const popupOrTest = async (p: Provider, email?: string) => {
+  const t = testIdentity(p)
+  if (!t) return signInWithPopup(auth, providerFor(p, email))
+  // The emulator joins same-email logins by itself; real Firebase asks first. Tests can ask for the real behaviour.
+  const conflict = (window as unknown as { __kasaTestIdp?: { conflict?: Provider } }).__kasaTestIdp?.conflict === p
+  if (conflict) throw new AccountExists(JSON.parse(t).email, testCredential(p, t), p)
+  return signInWithCredential(auth, testCredential(p, t))
+}
 export async function logInWith(p: Provider, keep: boolean) {
   await remember(keep)
-  return signInWithPopup(auth, providerFor(p))
+  return catchExisting(p, () => popupOrTest(p))
+}
+/** Log in the way this account already uses, then add the new login (for example Apple) to it. */
+export async function joinAccount(x: AccountExists, how: { google: true } | { password: string }, keep: boolean) {
+  await remember(keep)
+  const r = "google" in how ? await popupOrTest("google", x.email) : await signInWithEmailAndPassword(auth, x.email, how.password)
+  await linkWithCredential(r.user, x.pending)
+  return r
+}
+/** The ways this account can log in. */
+export const loginMethods = () => (auth.currentUser?.providerData || []).map((x) => x.providerId)
+/** Add Sign in with Apple to the account that's logged in (for Apple IDs that hide their email). */
+export async function addAppleLogin() {
+  const u = auth.currentUser
+  if (!u) throw new Error("Not logged in")
+  const t = testIdentity("apple")
+  if (t) await linkWithCredential(u, testCredential("apple", t))
+  else await linkWithPopup(u, providerFor("apple"))
 }
 export async function logInWithEmail(email: string, password: string, keep: boolean) {
   await remember(keep)
@@ -46,17 +115,17 @@ export const logOut = () => signOut(auth)
 
 const via = (u: User, id: string) => u.providerData.some((x) => x.providerId === id)
 /** How this person logs in, to know how to confirm it's them. */
-export function loginKind(): "google" | "microsoft" | "password" | null {
+export function loginKind(): "google" | "microsoft" | "apple" | "password" | null {
   const u = auth.currentUser
   if (!u) return null
-  return via(u, "google.com") ? "google" : via(u, "microsoft.com") ? "microsoft" : "password"
+  return via(u, "google.com") ? "google" : via(u, "microsoft.com") ? "microsoft" : via(u, "apple.com") ? "apple" : "password"
 }
 /** Confirm it's really them before something sensitive (Google/Microsoft window, or their password). */
 export async function confirmIdentity(password?: string) {
   const u = auth.currentUser
   if (!u) throw new Error("Not logged in")
   const k = loginKind()
-  if (k === "google" || k === "microsoft") await reauthenticateWithPopup(u, providerFor(k))
+  if (k === "google" || k === "microsoft" || k === "apple") await reauthenticateWithPopup(u, providerFor(k))
   else await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email || "", password || ""))
 }
 /**

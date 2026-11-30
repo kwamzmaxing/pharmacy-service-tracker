@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
-import { createAccount, logInWith, logInWithEmail, sendPasswordReset } from "@/lib/authService"
+import { AccountExists, createAccount, joinAccount, logInWith, logInWithEmail, sendPasswordReset, type Provider } from "@/lib/authService"
+import { getSettings } from "@/lib/cloud"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
@@ -12,8 +13,9 @@ function message(code: string) {
   if (/invalid-credential|wrong-password|user-not-found|invalid-login/.test(code)) return "That email and password don’t match. Try again, or reset your password."
   if (/too-many-requests/.test(code)) return "Too many tries. Wait a few minutes, or reset your password."
   if (/weak-password/.test(code)) return "Choose a stronger password: at least 8 characters."
-  if (/popup-closed|cancelled-popup/.test(code)) return "The Google window was closed before finishing."
-  if (/popup-blocked/.test(code)) return "Your browser blocked the Google window. Allow pop-ups for this site and try again."
+  if (/popup-closed|cancelled-popup/.test(code)) return "The sign-in window was closed before finishing."
+  if (/popup-blocked/.test(code)) return "Your browser blocked the sign-in window. Allow pop-ups for this site and try again."
+  if (/credential-already-in-use/.test(code)) return "That login is already used by a different KASA.Rx account."
   if (/network/.test(code)) return "The tracker can’t be reached right now. Check your connection and try again."
   if (/operation-not-allowed/.test(code)) return "This way of logging in isn’t switched on for the site yet."
   if (/configuration-not-found/.test(code)) return "Logins aren’t switched on for this site yet. The site owner needs to enable Authentication in Firebase."
@@ -35,6 +37,12 @@ export function AuthScreen({ notice }: { notice?: string }) {
   const [info, setInfo] = useState(notice || "")
   const [busy, setBusy] = useState(false)
   const fields = useRef<HTMLDivElement>(null)
+  // Sign in with Apple shows once the site owner has set it up (a switch on the admin page)
+  const [appleOn, setAppleOn] = useState(false)
+  useEffect(() => { getSettings().then((x) => setAppleOn(!!x?.apple)).catch(() => {}) }, [])
+  // This email already has an account that logs in another way: log in that way once to join them
+  const [exists, setExists] = useState<AccountExists | null>(null)
+  const [joinPw, setJoinPw] = useState("")
   useEffect(() => { setErr(""); fields.current?.querySelector("input")?.focus() }, [mode])
   useEffect(() => setInfo(notice || ""), [notice])
 
@@ -74,17 +82,31 @@ export function AuthScreen({ notice }: { notice?: string }) {
       setBusy(false)
     }
   }
-  async function google() {
+  async function sso(p: Provider) {
     setErr("")
     setBusy(true)
     try {
-      await logInWith("google", keep)
+      await logInWith(p, keep)
+    } catch (x) {
+      if (x instanceof AccountExists) { setExists(x); setJoinPw("") }
+      else setErr(message((x as { code?: string })?.code || ""))
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function join(how: { google: true } | { password: string }) {
+    if (!exists) return
+    setErr("")
+    setBusy(true)
+    try {
+      await joinAccount(exists, how, keep)
     } catch (x) {
       setErr(message((x as { code?: string })?.code || ""))
     } finally {
       setBusy(false)
     }
   }
+  const newWay = exists?.provider === "apple" ? "Sign in with Apple" : "Google"
 
   const label: Record<Mode, [string, string]> = { in: ["Log in", "Logging in…"], up: ["Create account", "Creating account…"], forgot: ["Email me a reset link", "Sending…"] }
   return (
@@ -116,12 +138,35 @@ export function AuthScreen({ notice }: { notice?: string }) {
           )}
           {info && <p className="mb-4 rounded-xl bg-ok-tint px-3 py-2.5 text-[13px] text-brand-ink">{info}</p>}
 
+          {exists ? (
+            <div className="grid gap-4" role="region" aria-labelledby="h-join">
+              <div>
+                <h2 id="h-join" className="font-display text-[20px] font-medium">You already have an account</h2>
+                <p className="mt-1 text-[13.5px] text-muted-foreground">There’s a KASA.Rx account for <b className="font-medium text-foreground">{exists.email}</b>. Log in to it the way you usually do, once, and {newWay} will be added to it. After that, {newWay} takes you straight to the same account.</p>
+              </div>
+              {exists.provider !== "google" && (
+                <Button type="button" variant="outline" className="h-11 w-full gap-2.5 text-[14.5px]" disabled={busy} onClick={() => join({ google: true })}>Continue with Google</Button>
+              )}
+              <form noValidate className="grid gap-3" onSubmit={(e) => { e.preventDefault(); if (joinPw) join({ password: joinPw }) }}>
+                <Field id="a-join-pw" label="Or your KASA.Rx password" type="password" autoComplete="current-password" value={joinPw} onChange={(e) => setJoinPw(e.target.value)} />
+                <Button type="submit" className="h-11" disabled={busy || !joinPw}>Log in and add {newWay}</Button>
+              </form>
+              {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
+              <button type="button" className="justify-self-start text-[13px] font-medium text-brand-ink hover:underline" onClick={() => { setExists(null); setErr("") }}>Cancel</button>
+            </div>
+          ) : <>
           {mode !== "forgot" && (
             <>
-              <Button type="button" variant="outline" className="h-11 w-full gap-2.5 text-[14.5px]" disabled={busy} onClick={google}>
+              <Button type="button" variant="outline" className="h-11 w-full gap-2.5 text-[14.5px]" disabled={busy} onClick={() => sso("google")}>
                 <svg viewBox="0 0 48 48" className="size-5" aria-hidden><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
                 Continue with Google
               </Button>
+              {appleOn && (
+                <Button type="button" className="mt-2 h-11 w-full gap-2.5 bg-black text-[14.5px] text-white hover:bg-black/85 dark:bg-white dark:text-black dark:hover:bg-white/90" disabled={busy} onClick={() => sso("apple")}>
+                  <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor" aria-hidden><path d="M16.37 12.79c-.02-2.13 1.74-3.15 1.82-3.2-.99-1.45-2.54-1.65-3.09-1.67-1.31-.13-2.57.78-3.23.78-.67 0-1.69-.76-2.78-.74-1.43.02-2.75.83-3.49 2.11-1.49 2.58-.38 6.4 1.07 8.49.71 1.03 1.55 2.18 2.65 2.14 1.07-.04 1.47-.69 2.76-.69 1.28 0 1.65.69 2.77.67 1.15-.02 1.87-1.04 2.57-2.07.81-1.19 1.14-2.34 1.16-2.4-.03-.01-2.22-.85-2.24-3.42zM14.28 6.53c.59-.71.98-1.7.87-2.69-.85.03-1.87.56-2.48 1.27-.54.63-1.02 1.64-.89 2.61.94.07 1.9-.48 2.5-1.19z"/></svg>
+                  Continue with Apple
+                </Button>
+              )}
               <div className="my-4 flex items-center gap-3 text-[12px] text-muted-foreground"><span className="h-px flex-1 bg-border" />or with email<span className="h-px flex-1 bg-border" /></div>
             </>
           )}
@@ -147,6 +192,7 @@ export function AuthScreen({ notice }: { notice?: string }) {
             {mode === "in" && <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => { setMode("forgot"); setInfo("") }}>Forgot password?</button>}
             {mode === "forgot" && <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setMode("in")}>Back to log in</button>}
           </div>
+          </>}
           <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">Your account works on any phone or computer. Only you can see your entries and invoices. <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-medium text-brand-ink hover:underline">Privacy policy and disclaimer</a></p>
         </div>
       </div>

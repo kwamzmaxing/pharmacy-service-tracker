@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { toast } from "sonner"
-import { changePassword, confirmIdentity, deleteLogin, loginKind, resendVerification, switchToGoogle } from "@/lib/authService"
+import { addAppleLogin, changePassword, confirmIdentity, deleteLogin, loginKind, loginMethods, resendVerification, switchToGoogle } from "@/lib/authService"
 import { CalendarDays, Copy, LogOut, Mail, MessageSquare, ShieldCheck } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -242,6 +242,7 @@ export function AccountTab() {
             placeholder={(p.fullName || me.name || "").trim().split(/\s+/)[0] || "e.g. Sam"} defaultValue={p.preferredName || ""}
             onBlur={(e) => { const v = e.target.value.trim().slice(0, 40); if (v !== (p.preferredName || "")) set("preferredName", v) }} />
         </div>
+        <LoginMethods />
         <p className="mt-2 max-w-[62ch] text-[12.5px] text-muted-foreground">Log out to switch to a different account. Your tracker is saved online: log in on any phone or computer to see it.</p>
         {!me.viaGoogle && !me.emailVerified && (
           <p className="mt-2 text-[12.5px] text-muted-foreground">Please confirm your email so password resets reach you. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={resendVerify}>Resend the confirmation email</button></p>
@@ -387,6 +388,37 @@ export function AccountTab() {
         <p className="mb-3 text-[13px] text-muted-foreground">Permanently removes this account and everything KASA.Rx stores about you: your tracker, receipt photos, profile, feedback, emails waiting to be sent through the admin, and crash reports. HMRC asks you to keep business records for 5 years, so download a back-up or Excel export first. Events already added to your own Google Calendar stay there.</p>
         <Button variant="outline" className="border-destructive/40 text-danger-ink hover:text-danger-ink" onClick={removeAccount}>Delete my account</Button>
       </Panel>
+    </div>
+  )
+}
+
+/** Which ways this account can log in, and adding Sign in with Apple to it. */
+function LoginMethods() {
+  const { settings } = useApp()
+  const [methods, setMethods] = useState(loginMethods())
+  const [busy, setBusy] = useState(false)
+  const has = (id: string) => methods.includes(id)
+  const names = [has("google.com") && "Google", has("apple.com") && "Apple", has("password") && "Email and password", has("microsoft.com") && "Microsoft"].filter(Boolean) as string[]
+  async function addApple() {
+    setBusy(true)
+    try {
+      await addAppleLogin()
+      setMethods(loginMethods())
+      toast.success("Sign in with Apple added: it now opens this account ✓")
+    } catch (x) {
+      const code = (x as { code?: string })?.code || ""
+      if (/credential-already-in-use|email-already-in-use/.test(code)) toast.error("That Apple ID is already used by a different KASA.Rx account. Log in with Apple and delete that account first if you don’t need it.")
+      else if (!/popup-closed|cancelled-popup/.test(code)) toast.error("Couldn’t add Sign in with Apple. Try again.")
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px]">
+      <span>Ways to log in: <b className="font-medium">{names.join(", ") || "Email and password"}</b></span>
+      {settings?.apple && !has("apple.com") && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={addApple}>Add Sign in with Apple</Button>
+      )}
     </div>
   )
 }

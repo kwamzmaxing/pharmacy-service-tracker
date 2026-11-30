@@ -253,6 +253,13 @@ export function AdminTab() {
             </label>
             <Switch id="adm-relay" checked={s?.relay ?? true} onCheckedChange={(v) => update({ relay: v })} />
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="adm-apple" className="text-[13px]">
+              <span className="font-semibold">Show “Continue with Apple”</span>
+              <span className="block text-muted-foreground">Turn on only after Sign in with Apple is set up in your Apple Developer account and in Firebase (see SETUP.md), or the button won’t work.</span>
+            </label>
+            <Switch id="adm-apple" checked={!!s?.apple} onCheckedChange={(v) => update({ apple: v })} />
+          </div>
           {s && <Field id="adm-name2" key={s.adminName} label="Name shown to account holders" defaultValue={s.adminName} className="max-w-sm"
             onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.adminName && update({ adminName: e.target.value.trim() })} />}
           <div className="text-[12.5px] text-muted-foreground">
