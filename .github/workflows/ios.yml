@@ -99,6 +99,14 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$KEY"
           trap 'rm -f "$KEY"' EXIT
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # 0. Download the Swift packages first. Xcode sometimes trips over its own download when several
+          # plugins share a package ("already exists in file system"), so clear its cache and try again.
+          for i in 1 2 3; do
+            (set -o pipefail; xcodebuild -project ios/App/App.xcodeproj -scheme App -resolvePackageDependencies | tail -n 15) && break
+            echo "Package download failed (try $i), clearing Xcode's package cache"
+            rm -rf ~/Library/Caches/org.swift.swiftpm/artifacts ~/Library/Developer/Xcode/DerivedData/App-*/SourcePackages/artifacts
+            sleep 10
+          done
           # 1. Build without signing: a development signature would need a registered iPhone, and TestFlight doesn't use one
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
