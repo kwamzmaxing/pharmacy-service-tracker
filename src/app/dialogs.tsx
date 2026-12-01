@@ -12,6 +12,7 @@ import {
   daysBetween, fmtDate, followUpsDue, invStatus, invoiceEmailText, isoOf, money, plural, reminderText, today, type Data, type Invoice,
 } from "@/lib/model"
 import { saveFile } from "@/lib/store"
+import { isNative } from "@/lib/native"
 import { OUTBOX_DAILY_LIMIT, QueueLimit, queueEmail, sendFeedback } from "@/lib/cloud"
 import { addCalendarEvent, calendarLink, GOOGLE_HELP, GoogleError, sendMail } from "@/lib/google"
 import { useApp, type AskOptions, type EmailKind } from "./ctx"
@@ -80,6 +81,7 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
   const st = inv ? invStatus(inv) : "unpaid"
   const [calBusy, setCalBusy] = useState(false)
   const [editing, setEditing] = useState(edit)
+  const app = isNative()
   useEffect(() => setEditing(edit), [id, edit])
 
   async function addToCalendar() {
@@ -97,11 +99,17 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
   async function download() {
     if (!inv) return
     const { invoicePdf, pdfBlob } = await import("@/lib/pdf")
-    saveFile(inv.number + ".pdf", pdfBlob(invoicePdf(inv, data.profile.logo)))
-    toast.success(`${inv.number}.pdf saved ✓`)
+    try {
+      await saveFile(inv.number + ".pdf", pdfBlob(invoicePdf(inv, data.profile.logo)))
+      if (!app) toast.success(`${inv.number}.pdf saved ✓`)
+    } catch {
+      toast.error("The PDF couldn’t be saved. Try again.")
+    }
   }
   async function print() {
     if (!inv) return
+    // The iPhone app can't open a print window: the share sheet has Print instead
+    if (app) return download()
     // Open the window straight from the click (so it isn't blocked), then fill it
     const w = window.open("", "_blank")
     if (!w) return toast.error("Allow pop-ups to print, or use Download instead.")
@@ -157,8 +165,8 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
             <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center">
               <Button variant="outline" onClick={onClose}>Close</Button>
               <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit</Button>
-              <Button variant="outline" onClick={download}><Download /> Download PDF</Button>
-              <Button variant="outline" onClick={print}><Printer /> Print</Button>
+              <Button variant="outline" onClick={download}><Download /> {app ? "Save or share PDF" : "Download PDF"}</Button>
+              {!app && <Button variant="outline" onClick={print}><Printer /> Print</Button>}
               {(!justCreated || emailed) && st !== "paid" && (
                 <Button onClick={() => email(inv.id, emailed && st === "overdue" ? "followup" : "invoice")}>
                   <Send /> {emailed && st === "overdue" ? "Send follow-up" : inv.sentAt ? "Email again" : "Email invoice"}

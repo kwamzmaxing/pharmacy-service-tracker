@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { categoryName, EXPENSE_CATEGORIES, fmtDate, money, monthLabel, plural, taxYear, taxYearsWithData, today, uid, taxSummary, tradingAllowance, type Expense, type ExpenseCategory } from "@/lib/model"
 import { deleteReceipt, getReceipt, saveReceipt } from "@/lib/cloud"
 import { shrinkImage } from "@/lib/images"
+import { saveFile } from "@/lib/store"
+import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
 import { Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { EXPENSE_TIPS, GPHC_TIP, GuideNote, Tips } from "./TaxGuide"
@@ -291,7 +293,10 @@ function ReceiptDialog({ expense, onClose }: { expense: Expense | null; onClose:
             {img === undefined ? <div className="h-64 animate-pulse rounded-lg bg-secondary" /> : img ? (
               <>
                 <img src={img} alt={`Receipt for ${expense.desc || categoryName(expense.category)}`} className="w-full rounded-lg border" />
-                <a href={img} download={`receipt-${expense.date}.jpg`} className="text-[13px] font-semibold text-brand-ink hover:underline">Download photo</a>
+                <button type="button" className="justify-self-start text-[13px] font-semibold text-brand-ink hover:underline"
+                  onClick={() => fetch(img).then((r) => r.blob()).then((b) => saveFile(`receipt-${expense.date}.jpg`, b)).catch(() => toast.error("The photo couldn’t be saved. Try again."))}>
+                  {isNative() ? "Save or share photo" : "Download photo"}
+                </button>
               </>
             ) : <p className="text-[13px] text-muted-foreground">The receipt photo couldn’t be loaded.</p>}
           </>
