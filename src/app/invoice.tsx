@@ -1,4 +1,4 @@
-import { feeText, fmtDate, invStatus, money, qtyText, termsText, type Invoice } from "@/lib/model"
+import { rateText, fmtDate, invStatus, money, qtyText, termsText, type Invoice } from "@/lib/model"
 
 const Lines = ({ text }: { text: string }) => (
   <>
@@ -56,7 +56,7 @@ export function InvoiceDoc({ inv, logo }: { inv: Invoice; logo?: string }) {
               <tr key={i}>
                 <td>{l.name}</td>
                 <td className="r num">{qtyText(l.qty, l.unit)}</td>
-                <td className="r num">{feeText(l.fee, l.unit)}</td>
+                <td className="r num">{rateText(l)}</td>
                 <td className="r num">{money(l.amt)}</td>
               </tr>
             ))}

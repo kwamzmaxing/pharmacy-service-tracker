@@ -1,6 +1,6 @@
 // Invoice and tax summary PDFs, drawn with jsPDF (real text, small files).
 import { jsPDF } from "jspdf"
-import { feeText, fmtDate, invStatus, money, qtyText, termsText, categoryName, type Invoice, type TaxSummary } from "./model"
+import { rateText, fmtDate, invStatus, money, qtyText, termsText, categoryName, type Invoice, type TaxSummary } from "./model"
 
 const INK: [number, number, number] = [22, 33, 29]
 const MUTED: [number, number, number] = [94, 110, 104]
@@ -89,7 +89,7 @@ export function invoicePdf(inv: Invoice, logo?: string) {
     if (y + name.length * 4.6 > 262) { doc.addPage(); y = 22 }
     doc.text(name, L + 2, y)
     doc.text(qtyText(l.qty, l.unit), col.qty, y, { align: "right" })
-    doc.text(feeText(l.fee, l.unit), col.rate, y, { align: "right" })
+    doc.text(rateText(l), col.rate, y, { align: "right" })
     doc.text(money(l.amt), col.amt - 2, y, { align: "right" })
     y += name.length * 4.6 + 2.4
     rule(doc, y - 3.4)

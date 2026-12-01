@@ -141,7 +141,7 @@ export default function App() {
     return () => document.removeEventListener("visibilitychange", on)
   }, [me])
   useEffect(() => { setErrorPage(tab) }, [tab])
-  const [invoiceView, setInvoiceView] = useState<{ id: string; justCreated: boolean } | null>(null)
+  const [invoiceView, setInvoiceView] = useState<{ id: string; justCreated: boolean; edit?: boolean } | null>(null)
   const [emailReq, setEmailReq] = useState<{ id: string; kind: EmailKind; fromFollowUps: boolean } | null>(null)
   const [followOpen, setFollowOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
@@ -390,6 +390,7 @@ export default function App() {
       data, me, commit, replaceAll, ask, askFor, go, google, connect, calendar, isAdmin: admin, adminNeedsGoogle, recheckAdmin, settings, setSettings, outbox, refreshOutbox, theme, setTheme, logMode,
       disconnectGoogle: () => { disconnect(); refreshGoogle(); toast("Google disconnected on this device") },
       viewInvoice: (id, justCreated = false) => setInvoiceView({ id, justCreated }),
+      editInvoice: (id) => setInvoiceView({ id, justCreated: false, edit: true }),
       openClient: (id) => { setClientView(id); setTab("clients"); window.scrollTo({ top: 0 }) },
       clientView,
       email: (id, kind) => { setInvoiceView(null); setEmailReq({ id, kind, fromFollowUps: false }) },
@@ -506,7 +507,7 @@ export default function App() {
       </div>
       <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} />
 
-      <InvoiceDialog id={invoiceView?.id ?? null} justCreated={!!invoiceView?.justCreated} onClose={() => setInvoiceView(null)} />
+      <InvoiceDialog id={invoiceView?.id ?? null} justCreated={!!invoiceView?.justCreated} edit={!!invoiceView?.edit} onClose={() => setInvoiceView(null)} />
       <EmailDialog req={emailReq} onClose={() => setEmailReq(null)} onBack={emailReq?.fromFollowUps ? () => { setEmailReq(null); setFollowOpen(true) } : undefined} />
       <FollowUpDialog open={followOpen} onClose={() => setFollowOpen(false)} onFollowUp={(id) => { setFollowOpen(false); setEmailReq({ id, kind: "followup", fromFollowUps: true }) }} onView={() => { setFollowOpen(false); go("invoices") }} />
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
