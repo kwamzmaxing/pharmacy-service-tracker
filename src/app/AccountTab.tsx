@@ -18,6 +18,7 @@ import type { ConnStatus } from "@/lib/google"
 import { CONTACT_EMAIL } from "./brand"
 import { useApp } from "./ctx"
 import { InstallApp } from "./InstallApp"
+import { isNative } from "@/lib/native"
 import { LockPanel, NotificationsPanel } from "./DevicePanels"
 import { AreaField, Chips, Field, Panel, Pill } from "./bits"
 import type { ThemePref } from "@/lib/theme"
@@ -219,7 +220,7 @@ export function AccountTab() {
         </Panel>
       )}
 
-      <InstallApp />
+      {!isNative() && <InstallApp />}
 
       <LockPanel />
 

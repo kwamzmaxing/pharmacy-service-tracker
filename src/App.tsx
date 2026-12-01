@@ -20,6 +20,7 @@ import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDial
 import { AuthScreen } from "@/app/AuthScreen"
 import { setErrorPage } from "@/lib/errors"
 import { lockSettings } from "@/lib/appLock"
+import { isNative } from "@/lib/native"
 import { buildReminders, notifyPrefs, syncReminders } from "@/lib/reminders"
 import { LockScreen } from "@/app/LockScreen"
 import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, Wordmark } from "@/app/brand"
@@ -337,6 +338,17 @@ export default function App() {
     if (message) toast(message)
   }, [])
   const go = useCallback((t: Tab, mode: LogMode = "service") => { setWelcome(false); setLogMode(mode); setTab(t); setClientView(null); window.scrollTo({ top: 0 }) }, [])
+  // iPhone app: tapping a reminder opens the right section
+  useEffect(() => {
+    if (phase !== "ready" || !isNative()) return
+    let off: (() => void) | undefined
+    import("@capacitor/local-notifications").then(({ LocalNotifications }) =>
+      LocalNotifications.addListener("localNotificationActionPerformed", (a) => {
+        const t = a.notification.extra?.tab
+        if (t === "shifts" || t === "invoices") go(t)
+      })).then((h) => { off = () => void h.remove() }).catch(() => {})
+    return () => off?.()
+  }, [phase, go])
   // Tapping a notification opens the right section
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return
@@ -400,6 +412,7 @@ export default function App() {
   if (phase !== "ready" || !api || !data || !me) return <Splash message={phase === "loading" ? "Opening your tracker…" : "Starting…"} />
   if (locked) return <><LockScreen uid={me.uid} onUnlocked={() => setLocked(false)} onLogOut={() => { setLocked(false); leave("You’ve logged out.") }} />{toaster}</>
 
+  const app = isNative()
   const name = data.profile.fullName || me.name || me.email
   const due = followUpsDue(data).length
   const TABS: [Tab, string][] = admin ? [...BASE_TABS, ["admin", "Admin"]] : BASE_TABS
@@ -407,11 +420,12 @@ export default function App() {
   return (
     <AppCtx.Provider value={api}>
       <div className="min-h-screen pb-28 sm:pb-12">
-        <header className="sticky top-[env(safe-area-inset-top,0px)] z-40 bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/75">
+        {/* Solid from the very top of the screen (behind the phone's status bar too), so nothing shows through while scrolling */}
+        <header className={cn("sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)]", app ? "border-b border-border/60 bg-background" : "bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/75")}>
           <div className="wrap">
-            <div className="flex items-center justify-between gap-3 pb-3 pt-4">
+            <div className={cn("flex items-center justify-between gap-3", app ? "py-2" : "pb-3 pt-4")}>
               <button type="button" onClick={() => go("home")} className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                <Wordmark tagline as="h1" />
+                <Wordmark tagline={!app} as="h1" />
                 <span className="sr-only">(home)</span>
               </button>
               <DropdownMenu>

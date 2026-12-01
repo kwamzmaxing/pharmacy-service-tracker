@@ -55,12 +55,13 @@ const setConnected = (areas: GoogleArea[]) => {
   try { localStorage.setItem(CONNECTED, JSON.stringify([...new Set(areas)])) } catch { /* ignore */ }
 }
 
-// Gmail and Calendar connect through Google's web sign-in, which doesn't run inside the iPhone app (yet)
-export const googleAvailable = () => !isNative() && (emulator || !!googleClientId)
+// On the web Gmail and Calendar connect through Google's web sign-in; in the iPhone app, through the phone's
+// own Google sign-in. Sheets (admin only) stays on the web.
+export const googleAvailable = (area?: GoogleArea) => (isNative() ? area !== "sheets" : emulator || !!googleClientId)
 /** A token for `area` from earlier in this visit, without asking Google again. */
 export const hasToken = (area: GoogleArea) => !!readToken()?.scopes.includes(SCOPES[area])
 /** Whether this person has connected an area on this device (the token itself may need refreshing). */
-export const status = (area: GoogleArea): ConnStatus => (!googleAvailable() ? "unavailable" : connectedAreas().includes(area) ? "ready" : "not_connected")
+export const status = (area: GoogleArea): ConnStatus => (!googleAvailable(area) ? "unavailable" : connectedAreas().includes(area) ? "ready" : "not_connected")
 export function disconnect() {
   try {
     const t = readToken()
@@ -85,7 +86,8 @@ export class GoogleError extends Error {
 export async function token(area: GoogleArea, hint?: string): Promise<string> {
   const have = readToken()
   if (have?.scopes.includes(SCOPES[area])) return have.token
-  if (!googleAvailable()) throw new GoogleError("unavailable")
+  if (!googleAvailable(area)) throw new GoogleError("unavailable")
+  if (isNative()) return nativeToken(area, have)
   await loadScript().catch(() => { throw new GoogleError("unavailable", "Google sign-in couldn’t load. Check your connection.") })
   const scopes = [...new Set([...(have?.scopes || []), ...connectedAreas().map((a) => SCOPES[a]), SCOPES[area]])]
   return new Promise<string>((resolve, reject) => {
@@ -98,14 +100,44 @@ export async function token(area: GoogleArea, hint?: string): Promise<string> {
         if (r.error) return reject(new GoogleError(r.error === "access_denied" ? "denied" : "failed", r.error_description || r.error))
         const granted: string[] = (r.scope || "").split(" ")
         if (!granted.includes(SCOPES[area])) return reject(new GoogleError("denied", "Access wasn’t allowed. Tick the box for it on Google’s screen."))
-        try { sessionStorage.setItem(KEY, JSON.stringify({ token: r.access_token, exp: Date.now() + (Number(r.expires_in) || 3600) * 1000, scopes: granted })) } catch { /* ignore */ }
-        setConnected([...connectedAreas(), ...(Object.keys(SCOPES) as GoogleArea[]).filter((a) => granted.includes(SCOPES[a]))])
+        saveToken(r.access_token, Number(r.expires_in) || 3600, granted)
         resolve(r.access_token)
       },
       error_callback: (e: any) => reject(new GoogleError(e?.type === "popup_closed" ? "cancelled" : "failed", e?.message)),
     })
     client.requestAccessToken({ prompt: "" })
   })
+}
+
+const saveToken = (token: string, secs: number, granted: string[]) => {
+  try { sessionStorage.setItem(KEY, JSON.stringify({ token, exp: Date.now() + secs * 1000, scopes: granted })) } catch { /* ignore */ }
+  setConnected([...connectedAreas(), ...(Object.keys(SCOPES) as GoogleArea[]).filter((a) => granted.includes(SCOPES[a]))])
+}
+/** iPhone app: the phone's Google sign-in, asking for Gmail and Calendar access as well. */
+async function nativeToken(area: GoogleArea, have: Token | null): Promise<string> {
+  const scopes = [...new Set([...(have?.scopes || []), ...connectedAreas().filter((a) => a !== "sheets").map((a) => SCOPES[a]), SCOPES[area]])]
+  try {
+    const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication")
+    const r = await FirebaseAuthentication.signInWithGoogle({ scopes })
+    const t = r.credential?.accessToken
+    if (!t) throw new GoogleError("failed", "Google didn’t give access. Try again.")
+    // The phone doesn't say which boxes were ticked, so check with Google
+    let granted = scopes
+    try {
+      const info = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(t)}`).then((x) => x.json())
+      if (typeof info.scope === "string") granted = info.scope.split(" ")
+      if (!granted.includes(SCOPES[area])) throw new GoogleError("denied", "Access wasn’t allowed. Tick the box for it on Google’s screen.")
+      saveToken(t, Number(info.expires_in) || 3600, granted)
+    } catch (e) {
+      if (e instanceof GoogleError) throw e
+      saveToken(t, 3000, granted)
+    }
+    return t
+  } catch (e) {
+    if (e instanceof GoogleError) throw e
+    const m = String((e as { message?: string })?.message || e)
+    throw new GoogleError(/cancel/i.test(m) ? "cancelled" : "failed", m)
+  }
 }
 
 async function api(area: GoogleArea, url: string, init: RequestInit & { json?: unknown }, hint?: string) {
