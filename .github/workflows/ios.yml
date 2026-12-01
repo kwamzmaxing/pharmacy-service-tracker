@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-15
+    # Intel Macs: GitHub's Apple Silicon Macs often have long queues for free builds
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +45,44 @@ jobs:
         run: |
           test -f ios/App/App/GoogleService-Info.plist || { echo "::error::ios/App/App/GoogleService-Info.plist is missing (Firebase → Project settings → iOS app). See SETUP.md."; exit 1; }
           test -n "$ASC_KEY_P8" || { echo "::error::The App Store Connect API key secrets aren't set. See SETUP.md, 'iPhone app'."; exit 1; }
+      - name: Check the App Store Connect key looks right (values are never shown)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          ok=1
+          [[ "$ASC_KEY_ID" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::ASC_KEY_ID should be the 10-character Key ID (letters and numbers, no spaces). It's ${#ASC_KEY_ID} characters."; ok=0; }
+          [[ "$ASC_ISSUER_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || { echo "::error::ASC_ISSUER_ID should be the Issuer ID, like 69a6de7e-xxxx-xxxx-xxxx-xxxxxxxxxxxx (shown above the keys list). It's ${#ASC_ISSUER_ID} characters."; ok=0; }
+          grep -q "BEGIN PRIVATE KEY" <<< "$ASC_KEY_P8" && grep -q "END PRIVATE KEY" <<< "$ASC_KEY_P8" || { echo "::error::ASC_KEY_P8 should be the whole .p8 file, including the BEGIN PRIVATE KEY and END PRIVATE KEY lines."; ok=0; }
+          [ "$ok" = 1 ] && echo "::notice::The three App Store Connect secrets have the right format. If Apple still says 401, the Key ID, Issuer ID and .p8 don't belong to the same Team key, or the key was revoked."
+          [ "$ok" = 1 ]
+      - name: Ask Apple whether it accepts the key (shows Apple's reason, never the key)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages "pyjwt[crypto]" 2>/dev/null || python3 -m pip install --quiet "pyjwt[crypto]"
+          python3 - <<'PY'
+          import json, os, time, urllib.request, urllib.error, jwt
+          token = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 600, "aud": "appstoreconnect-v1"},
+                             os.environ["ASC_KEY_P8"], algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          req = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=uk.co.kasarx.web&fields[apps]=name,bundleId", headers={"Authorization": "Bearer " + token})
+          try:
+              with urllib.request.urlopen(req) as r:
+                  apps = json.load(r).get("data", [])
+                  print("::notice::Apple accepted the key." + (f" App found: {apps[0]['attributes']['name']}." if apps else " But no app with bundle ID uk.co.kasarx.web is visible to it."))
+          except urllib.error.HTTPError as e:
+              body = e.read().decode()
+              try:
+                  errs = json.loads(body).get("errors", [])
+                  why = "; ".join(f"{x.get('code')}: {x.get('detail') or x.get('title')}" for x in errs)
+              except Exception:
+                  why = body[:300]
+              print(f"::error::Apple refused the key (HTTP {e.code}): {why}")
+              raise SystemExit(1)
+          PY
       - name: Google Sign-In return address
         run: |
           REV=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" ios/App/App/GoogleService-Info.plist)
@@ -54,14 +93,29 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
-          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          # The key also goes where Apple's upload tool looks for it
+          mkdir -p ~/.appstoreconnect/private_keys
+          KEY=~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8
           printf '%s' "$ASC_KEY_P8" > "$KEY"
+          trap 'rm -f "$KEY"' EXIT
           AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          # 1. Build without signing: a development signature would need a registered iPhone, and TestFlight doesn't use one
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/App.xcarchive" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} "${AUTH[@]}" archive | tail -n 60
-          test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; rm -f "$KEY"; exit 1; }
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO archive | tail -n 40
+          test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; exit 1; }
+          # The unsigned build carries no permissions: give it a temporary local signature that includes them
+          # (Sign in with Apple), so the distribution signing below keeps them
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          # 2. Sign for App Store distribution (Apple's cloud signing, using the Admin key) and package it
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist ios/ExportOptions.plist \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
-          rm -f "$KEY"
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
+          # 3. Check the signed app still has Sign in with Apple before anything is uploaded
+          mkdir -p "$RUNNER_TEMP/check" && unzip -q -o "$IPA" -d "$RUNNER_TEMP/check"
+          codesign -d --entitlements :- "$RUNNER_TEMP"/check/Payload/*.app 2>/dev/null > "$RUNNER_TEMP/ent.plist" || true
+          grep -q "com.apple.developer.applesignin" "$RUNNER_TEMP/ent.plist" || { echo "::error::The signed app is missing the Sign in with Apple permission, so it wasn't uploaded."; cat "$RUNNER_TEMP/ent.plist"; exit 1; }
+          echo "::notice::Signed for distribution, with Sign in with Apple."
+          # 4. Upload to App Store Connect
+          xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo "::notice::Build ${{ github.run_number }} uploaded. It appears in App Store Connect → TestFlight after Apple finishes processing (usually 5–30 minutes)."
