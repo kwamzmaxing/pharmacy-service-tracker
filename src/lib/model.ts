@@ -349,6 +349,25 @@ export function qtyText(qty: number, unit?: Unit) {
   return v
 }
 export const feeText = (fee: number, unit?: Unit) => money(fee) + (unit === "mile" ? "/mile" : unit === "hour" ? "/hr" : "")
+/**
+ * The lines as they appear on the invoice (preview, PDF, print and email): rows with the same name
+ * become one row, adding up the quantities and amounts. The saved lines stay as they are, so they
+ * can still be edited separately.
+ */
+export function shownLines(inv: Pick<Invoice, "lines">): InvoiceLine[] {
+  const out: InvoiceLine[] = []
+  const at: Record<string, number> = {}
+  for (const l of inv.lines) {
+    const k = l.name.trim().toLowerCase() + "|" + (l.unit || "")
+    if (at[k] === undefined) { at[k] = out.length; out.push({ ...l }); continue }
+    const m = out[at[k]]
+    const mixed = m.mixed || l.mixed || m.fee !== l.fee
+    m.qty = Math.round((m.qty + l.qty) * 100) / 100
+    m.amt = pence(m.amt + l.amt)
+    if (mixed) Object.assign(m, { mixed: true, fee: m.qty ? pence(m.amt / m.qty) : 0 })
+  }
+  return out
+}
 /** The rate shown on an invoice line: "Various" when it merges different fees. */
 export const rateText = (l: InvoiceLine) => (l.mixed ? "Various" : feeText(l.fee, l.unit))
 /** Totals after editing: each line's amount (quantity × rate, unless it's a merged line), and the invoice total, in whole pence. */
@@ -495,7 +514,7 @@ export function invoiceEmailText(inv: Invoice, p: Profile) {
     "",
     `Please find below invoice ${inv.number} for services in ${inv.period}.`,
     "",
-    ...inv.lines.map((l) => `• ${l.name}: ${l.mixed ? `${qtyText(l.qty, l.unit)}, various fees` : `${qtyText(l.qty, l.unit)} × ${feeText(l.fee, l.unit)}`} = ${money(l.amt)}`),
+    ...shownLines(inv).map((l) => `• ${l.name}: ${l.mixed ? `${qtyText(l.qty, l.unit)}, various fees` : `${qtyText(l.qty, l.unit)} × ${feeText(l.fee, l.unit)}`} = ${money(l.amt)}`),
     "",
     `Total due: ${money(inv.total)}`,
     `Invoice date: ${fmtDate(inv.issued)}`,

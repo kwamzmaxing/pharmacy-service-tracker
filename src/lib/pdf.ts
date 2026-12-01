@@ -1,6 +1,6 @@
 // Invoice and tax summary PDFs, drawn with jsPDF (real text, small files).
 import { jsPDF } from "jspdf"
-import { rateText, fmtDate, invStatus, money, qtyText, termsText, categoryName, type Invoice, type TaxSummary } from "./model"
+import { rateText, shownLines, fmtDate, invStatus, money, qtyText, termsText, categoryName, type Invoice, type TaxSummary } from "./model"
 
 const INK: [number, number, number] = [22, 33, 29]
 const MUTED: [number, number, number] = [94, 110, 104]
@@ -84,7 +84,7 @@ export function invoicePdf(inv: Invoice, logo?: string) {
   doc.setFillColor(243, 246, 244); doc.rect(L, y - 5, R - L, 8, "F")
   label(doc, "Service", L + 2, y); label(doc, "Qty", col.qty, y, "right"); label(doc, "Rate", col.rate, y, "right"); label(doc, "Amount", col.amt - 2, y, "right")
   y += 8
-  for (const l of inv.lines) {
+  for (const l of shownLines(inv)) {
     const name = doc.splitTextToSize(l.name, 92) as string[]
     if (y + name.length * 4.6 > 262) { doc.addPage(); y = 22 }
     doc.text(name, L + 2, y)

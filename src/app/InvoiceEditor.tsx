@@ -105,7 +105,7 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
           ))}
         </ul>
         <div><Button type="button" variant="outline" size="sm" onClick={() => setLines([...lines, { name: "", qty: "1", fee: "", amt: "" }])}><Plus /> Add a line</Button></div>
-        <p className="text-[12px] text-muted-foreground">This changes the invoice only. The work you logged stays as it is.</p>
+        <p className="text-[12px] text-muted-foreground">Lines with the same description show as one row on the invoice. This changes the invoice only: the work you logged stays as it is.</p>
       </section>
 
       <section className="grid gap-3">
