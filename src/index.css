@@ -110,6 +110,17 @@
   h1, h2, h3 { text-wrap: balance; }
   .num { font-variant-numeric: tabular-nums; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  /* Phones zoom in on any text box under 16px and stay zoomed (then the page slides sideways): keep them at 16px */
+  @media (max-width: 767px) { input, select, textarea { font-size: 16px !important; } }
+
+  /* The iPhone app: feel like an app, not a web page */
+  html.native, html.native body { overflow-x: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+  html.native body { touch-action: manipulation; }
+  html.native * { -webkit-tap-highlight-color: transparent; }
+  html.native button, html.native a, html.native nav, html.native header, html.native [role="tab"], html.native [role="menuitem"], html.native label {
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  }
+  html.native img { -webkit-touch-callout: none; -webkit-user-drag: none; }
 }
 
 /* Centered column with the side gutter; used inside every full-width band. */
