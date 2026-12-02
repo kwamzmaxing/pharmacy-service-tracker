@@ -135,6 +135,8 @@ export type Invoice = {
   calendarAt?: string | null
   /** When it was last changed after being made. */
   editedAt?: string
+  /** The private link the pharmacy can open (kasarx.co.uk/i/<shareId>). */
+  shareId?: string
 }
 /* ---------- budget (Accounting tab) ---------- */
 export type SaverStyle = "heavy" | "balanced" | "light" | "debt"

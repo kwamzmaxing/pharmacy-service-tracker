@@ -11,6 +11,7 @@ import { ActivityList, LineChart, StatCard, type Activity } from "./dashCharts"
 import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
 import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
+import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
 
 function greeting() {
   const h = new Date().getHours()
@@ -32,7 +33,8 @@ function Action({ icon, label, sub, onClick }: { icon: ReactNode; label: string;
 }
 
 export function HomeTab() {
-  const { data, me, go, google, showFollowUps, calendar } = useApp()
+  const { data, me, go, google, showFollowUps, calendar, commit, viewInvoice } = useApp()
+  const linkEvents = useLinkEvents()
   const p = data.profile
   const first = callName(p, me.name)
   const months = monthly(data, 12)
@@ -53,6 +55,14 @@ export function HomeTab() {
 
   // Other things worth doing (payments and invoicing are handled by "What to do next")
   const todo: Extra[] = []
+  // Pharmacies that said, on the invoice link, that they've paid
+  for (const inv of data.invoices) {
+    if (inv.status === "paid" || !inv.shareId) continue
+    const st = linkStatus(linkEvents[inv.id])
+    const on = st.paid?.date
+    if (on) todo.push({ tone: "info", text: `${inv.to.name || "The pharmacy"} says ${inv.number} (${money(inv.total)}) was paid on ${fmtDate(on)}. Check it’s arrived.`, cta: "Mark paid", act: () => commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x) { x.status = "paid"; x.paidDate = on } }, `${inv.number} marked as paid ✓`) })
+    if (st.queries.length) todo.push({ tone: "warn", text: `${inv.to.name || "The pharmacy"} asked a question about ${inv.number}.`, cta: "Read it", act: () => viewInvoice(inv.id) })
+  }
   const shiftsDone = toLog(data)
   // The next shift if it starts within a day (also sent as a reminder notification where possible)
   const soon = upcoming(data).find((s) => { const ms = new Date(`${s.date}T${s.start}:00`).getTime() - Date.now(); return ms > 0 && ms < 86_400_000 })
@@ -64,7 +74,7 @@ export function HomeTab() {
   }
   // Shift changes queued for Google Calendar while its permission has run out (they send by themselves otherwise)
   if (data.shiftCal.sync && calendar.waiting > 0 && !calendar.live) todo.push({ tone: "info", text: `${plural(calendar.waiting, "shift change")} waiting to go into Google Calendar.`, cta: "Update calendar", act: () => void calendar.sync(true) })
-  if (shiftsDone.length) todo.push({ tone: "warn", text: `${plural(shiftsDone.length, "finished shift")} not in your log yet.`, cta: "Review shifts", act: () => go("shifts") })
+  if (shiftsDone.length) todo.push({ tone: "warn", text: `${plural(shiftsDone.length, "finished shift")} to check: confirm the hours so your pay is right.`, cta: "Check hours", act: () => go("shifts") })
   const missing = [!p.fullName && "your name", !(p.sortCode && p.accountNumber) && "bank details"].filter(Boolean)
   if (missing.length) todo.push({ tone: "info", text: `Your invoices are missing ${missing.join(" and ")}.`, cta: "Add details", act: () => go("account") })
   if (!data.clients.length) todo.push({ tone: "info", text: "Save the pharmacies you work for so their details fill in on invoices.", cta: "Add a pharmacy", act: () => go("clients") })

@@ -201,3 +201,17 @@ export function expectedThisMonth(d: Data, t = today()) {
   const overdue = open.filter((i) => i.due < t)
   return { received, expected: sum(coming.map((i) => i.total)), expectedCount: coming.length, overdue: sum(overdue.map((i) => i.total)), overdueCount: overdue.length, total: received + sum(coming.map((i) => i.total)) }
 }
+
+/** Unpaid invoices by how long ago they were sent (invoice date): 0–14, 15–30, 31–60 and over 60 days. */
+export const AGE_BANDS = [["0–14 days", 0, 14], ["15–30 days", 15, 30], ["31–60 days", 31, 60], ["Over 60 days", 61, Infinity]] as const
+export function unpaidByAge(d: Data, on = today()) {
+  const bands = AGE_BANDS.map(([label, from, to]) => ({ label, from, to, amount: 0, count: 0 }))
+  for (const i of d.invoices) {
+    if (i.status === "paid") continue
+    const age = Math.max(0, daysBetween(i.issued, on))
+    const b = bands.find((x) => age >= x.from && age <= x.to)!
+    b.amount = Math.round((b.amount + (Number(i.total) || 0)) * 100) / 100
+    b.count++
+  }
+  return bands
+}

@@ -121,6 +121,30 @@ service cloud.firestore {
       allow delete: if me(uid) || isAdmin();
     }
 
+    // Invoice links (kasarx.co.uk/i/<token>): a copy of one invoice the locum shares with a pharmacy.
+    // Anyone with the exact, unguessable link can read that one invoice; nobody can list them except
+    // the locum's own. The pharmacy can only add notes ("opened", "paid", a question) underneath.
+    match /invoiceLinks/{token} {
+      allow get: if token.size() >= 20;
+      allow list: if signedIn() && resource.data.owner == request.auth.uid;
+      allow create: if signedIn() && token.size() >= 20 && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'invoiceId', 'snap', 'logo', 'updatedAt']);
+      allow update: if signedIn() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid
+        && request.resource.data.keys().hasOnly(['owner', 'invoiceId', 'snap', 'logo', 'updatedAt']);
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /events/{eventId} {
+        allow create: if exists(/databases/$(database)/documents/invoiceLinks/$(token))
+          && request.resource.data.keys().hasOnly(['type', 'at', 'date', 'text', 'name'])
+          && request.resource.data.type in ['viewed', 'paid', 'query']
+          && request.resource.data.at == request.time
+          && (request.resource.data.type != 'paid' || (str(request.resource.data.date, 10) && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+          && (request.resource.data.type != 'query' || (str(request.resource.data.text, 1000) && request.resource.data.text.size() > 0))
+          && (!('name' in request.resource.data) || str(request.resource.data.name, 80));
+        allow read, delete: if signedIn() && get(/databases/$(database)/documents/invoiceLinks/$(token)).data.owner == request.auth.uid;
+      }
+    }
+
     // receiptReads/{uid}: how many receipts each person has had read today. Only the server function
     // (which bypasses these rules) reads and writes it; there's no rule here, so the app can't.
 

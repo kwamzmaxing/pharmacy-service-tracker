@@ -18,6 +18,7 @@ import { useApp } from "./ctx"
 import { Callout, Empty, Ledger, Panel } from "./bits"
 import { ShiftDialog, type ShiftDraft } from "./ShiftDialog"
 import { GettingTherePanel, useTravel } from "./GettingThere"
+import { CheckHours } from "./CheckHours"
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const dayLabel = (iso: string) => parseISO(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
@@ -28,6 +29,7 @@ export function ShiftsTab() {
   const [month, setMonth] = useState(thisMonth())
   const [day, setDay] = useState(today())
   const [draft, setDraft] = useState<ShiftDraft | null>(null)
+  const [checking, setChecking] = useState<Shift | null>(null)
   const [showGoogle, setShowGoogle] = useState(false)
   const [gEvents, setGEvents] = useState<GoogleEvent[]>([])
 
@@ -89,10 +91,10 @@ export function ShiftsTab() {
 
       {pending.length > 0 && (
         <Callout>
-          <span><b>{plural(pending.length, "finished shift")}</b> not in your log yet. Add {pending.length === 1 ? "it" : "them"} so {pending.length === 1 ? "it" : "they"} can be invoiced.</span>
+          <span><b>{plural(pending.length, "finished shift")}</b> to check. Confirm the hours you worked so your pay and invoices are right.</span>
           <span className="flex flex-wrap gap-2">
-            {pending.length > 1 && <Button size="sm" variant="outline" className="border-current bg-transparent" onClick={() => addToLog(pending.map((s) => s.id))}>Add all {pending.length}</Button>}
-            <Button size="sm" variant="outline" className="border-current bg-transparent" onClick={() => { setMonth(pending[0].date.slice(0, 7)); setDay(pending[0].date) }}>Review</Button>
+            <Button size="sm" variant="outline" className="border-current bg-transparent" onClick={() => setChecking(pending[0])}>Check {pending.length > 1 ? "the first" : "hours"}</Button>
+            {pending.length > 1 && <Button size="sm" variant="ghost" className="text-current" onClick={() => addToLog(pending.map((s) => s.id))}>Add all {pending.length} as booked</Button>}
           </span>
         </Callout>
       )}
@@ -167,7 +169,7 @@ export function ShiftsTab() {
           </div>
           {!selected.length && !eventsOn(day).length && <p className="py-3 text-[13.5px] text-muted-foreground">Nothing booked.</p>}
           <ul className="divide-y">
-            {selected.map((s) => <ShiftRow key={s.id} s={s} onEdit={() => setDraft({ ...s })} onLog={() => addToLog([s.id])} />)}
+            {selected.map((s) => <ShiftRow key={s.id} s={s} onEdit={() => setDraft({ ...s })} onLog={() => setChecking(s)} />)}
             {eventsOn(day).map((e) => (
               <li key={e.id} className="flex flex-wrap items-center gap-3 py-2.5">
                 <span className="w-[88px] flex-none text-[13px] text-muted-foreground">{e.allDay ? "All day" : `${e.start}–${e.end}`}</span>
@@ -187,7 +189,7 @@ export function ShiftsTab() {
           </Empty>
         ) : (
           <ul className="divide-y">
-            {next.slice(0, 12).map((s) => <ShiftRow key={s.id} s={s} withDate onEdit={() => setDraft({ ...s })} onLog={() => addToLog([s.id])} />)}
+            {next.slice(0, 12).map((s) => <ShiftRow key={s.id} s={s} withDate onEdit={() => setDraft({ ...s })} onLog={() => setChecking(s)} />)}
           </ul>
         )}
         {next.length > 12 && <p className="mt-3 text-[12.5px] text-muted-foreground">And {plural(next.length - 12, "more shift")}: see them on the calendar.</p>}
@@ -232,6 +234,7 @@ export function ShiftsTab() {
       </p>
 
       <ShiftDialog draft={draft} onClose={() => setDraft(null)} />
+      <CheckHours shift={checking} onClose={() => setChecking(null)} />
     </div>
   )
 }
@@ -260,7 +263,7 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
         </span>
         <span className="num whitespace-nowrap text-[14.5px]">{money(shiftPay(s))}</span>
       </button>
-      {done && !s.entryId && <Button size="sm" variant="outline" onClick={onLog}><NotebookPen /> Add to log</Button>}
+      {done && !s.entryId && <Button size="sm" variant="outline" onClick={onLog}><NotebookPen /> Check hours</Button>}
       {s.entryId && <Button size="sm" variant="ghost" className="text-ok-ink" onClick={() => go("log")}>In log</Button>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8 text-muted-foreground" aria-label={`More for ${placeName(data, s)} on ${fmtDate(s.date)}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
