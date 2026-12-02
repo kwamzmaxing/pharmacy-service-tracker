@@ -18,7 +18,7 @@ import { useTrips } from "@/app/useTrips"
 import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, type Me, type Tab } from "@/app/ctx"
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
 import { AuthScreen } from "@/app/AuthScreen"
-import { Landing } from "@/app/Landing"
+import { Site, sitePageFor } from "@/app/site/Site"
 import { setErrorPage } from "@/lib/errors"
 import { lockSettings } from "@/lib/appLock"
 import { isNative } from "@/lib/native"
@@ -128,12 +128,20 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState("")
   // Logged-out visitors to the website see the front page first; #login and #signup open the log-in screen.
   // The iPhone app and the installed web app go straight to logging in.
-  const [hash, setHash] = useState(() => (typeof location !== "undefined" ? location.hash : ""))
+  // The public pages (About, FAQ, Blog, Contact) are real addresses on the website.
+  const [loc, setLoc] = useState(() => (typeof location !== "undefined" ? { path: location.pathname, hash: location.hash } : { path: "/", hash: "" }))
+  const hash = loc.hash
+  const syncLoc = useCallback(() => setLoc({ path: location.pathname, hash: location.hash }), [])
   useEffect(() => {
-    const on = () => setHash(location.hash)
-    window.addEventListener("hashchange", on)
-    return () => window.removeEventListener("hashchange", on)
-  }, [])
+    window.addEventListener("hashchange", syncLoc)
+    window.addEventListener("popstate", syncLoc)
+    return () => { window.removeEventListener("hashchange", syncLoc); window.removeEventListener("popstate", syncLoc) }
+  }, [syncLoc])
+  const navTo = useCallback((to: string) => {
+    history.pushState(null, "", to)
+    syncLoc()
+    if (!to.includes("#")) window.scrollTo(0, 0)
+  }, [syncLoc])
   const [tab, setTab] = useState<Tab>("home")
   const [logMode, setLogMode] = useState<LogMode>("service")
   const [welcome, setWelcome] = useState(false)
@@ -237,7 +245,7 @@ export default function App() {
     setLocked(!!lockSettings(u.uid))
     setPhase("ready")
     // Logged in from #login or #signup: tidy the address so a later log-out shows the front page
-    if (location.hash === "#login" || location.hash === "#signup") { history.replaceState(null, "", location.pathname + location.search); setHash("") }
+    if (location.hash === "#login" || location.hash === "#signup") { history.replaceState(null, "", location.pathname + location.search); setLoc({ path: location.pathname, hash: "" }) }
     // Once a day per device at most: after that, overdue invoices wait in Home's "What to do next"
     if (followUpsDue(d).length) {
       let seen = ""
@@ -420,11 +428,17 @@ export default function App() {
     return <Splash message="This copy of the tracker isn’t connected to Firebase yet. Fill in src/config.ts with your Firebase project’s web settings (see SETUP.md), then rebuild." />
   if (phase === "error")
     return <><Splash message="Your tracker can’t be reached right now. Check your connection and try again."><div><Button onClick={() => auth.currentUser && openUser(auth.currentUser)}>Try again</Button></div></Splash>{toaster}</>
+  // Website only: the public pages, and the front page for visitors who aren't logged in
+  const installed = isNative() || window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true
+  const sitePage = installed ? null : sitePageFor(loc.path)
+  const toLogin = (mode: "login" | "signup") => navTo(`${import.meta.env.BASE_URL}#${mode}`)
+  const site = (page: NonNullable<typeof sitePage>) => (
+    <><Site page={page} nav={navTo} signedIn={phase === "ready"} onLogin={() => toLogin("login")} onSignup={() => toLogin("signup")} onOpenApp={() => navTo(import.meta.env.BASE_URL)} />{toaster}</>
+  )
+  if (sitePage && sitePage !== "home") return site(sitePage)
   if (phase === "auth") {
-    const installed = isNative() || window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true
-    if (!installed && !authNotice && hash !== "#login" && hash !== "#signup")
-      return <Landing onLogin={() => { location.hash = "login" }} onSignup={() => { location.hash = "signup" }} />
-    return <><AuthScreen key={hash} notice={authNotice} startMode={hash === "#signup" ? "up" : "in"} onHome={installed ? undefined : () => { setAuthNotice(""); history.pushState(null, "", location.pathname + location.search); setHash(""); window.scrollTo(0, 0) }} />{toaster}</>
+    if (!installed && !authNotice && hash !== "#login" && hash !== "#signup") return site("home")
+    return <><AuthScreen key={hash} notice={authNotice} startMode={hash === "#signup" ? "up" : "in"} onHome={installed ? undefined : () => { setAuthNotice(""); navTo(import.meta.env.BASE_URL) }} />{toaster}</>
   }
   if (phase !== "ready" || !api || !data || !me) return <Splash message={phase === "loading" ? "Opening your tracker…" : "Starting…"} />
   if (locked) return <><LockScreen uid={me.uid} onUnlocked={() => setLocked(false)} onLogOut={() => { setLocked(false); leave("You’ve logged out.") }} />{toaster}</>

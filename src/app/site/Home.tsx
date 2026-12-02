@@ -1,14 +1,14 @@
-// The public front page of kasarx.co.uk, shown to visitors who aren't logged in (website only:
-// the iPhone app and the installed web app go straight to the log-in screen).
+// The public front page of kasarx.co.uk (website only: the iPhone app and the installed web app
+// go straight to the log-in screen). The top bar and footer come from Site.tsx.
 // Everything here describes what KASA.Rx really does. The pictures are real screens with example data.
 import { ArrowRight, BadgeCheck, CalendarClock, Car, EyeOff, FileText, Fingerprint, Landmark, LineChart, PieChart, Receipt, ShieldCheck, Smartphone, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { BRAND, PRIVACY_URL, TAGLINE, Wordmark } from "./brand"
+import { BRAND, PRIVACY_URL, TAGLINE } from "../brand"
 
 const img = (n: string) => `${import.meta.env.BASE_URL}landing/${n}.webp`
 
-function Phone({ src, alt, className, eager }: { src: string; alt: string; className?: string; eager?: boolean }) {
+export function Phone({ src, alt, className, eager }: { src: string; alt: string; className?: string; eager?: boolean }) {
   return (
     <div className={cn("overflow-hidden rounded-[2.2rem] border-[7px] border-[#2a2a33] bg-[#171721] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55)]", className)}>
       <img src={src} alt={alt} width={390} height={844} loading={eager ? "eager" : "lazy"} decoding="async" className="block h-auto w-full" />
@@ -82,29 +82,14 @@ const TRUST = [
   { icon: Fingerprint, title: "Lock it on your phone", text: "Add Face ID, fingerprint or your device PIN as an extra lock." },
 ]
 
-export function Landing({ onLogin, onSignup }: { onLogin: () => void; onSignup: () => void }) {
+export function HomePage({ onLogin, onSignup }: { onLogin: () => void; onSignup: () => void }) {
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <a href="#top" className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Wordmark /></a>
-          <nav aria-label="Page" className="hidden items-center gap-6 text-[14px] text-muted-foreground md:flex">
-            <a href="#features" className="hover:text-foreground">Features</a>
-            <a href="#privacy" className="hover:text-foreground">Privacy</a>
-            <a href={`${import.meta.env.BASE_URL}changelog.html`} className="hover:text-foreground">What’s new</a>
-          </nav>
-          <div className="flex items-center gap-1.5">
-            <Button variant="ghost" onClick={onLogin}>Log in</Button>
-            <Button onClick={onSignup}>Sign up</Button>
-          </div>
-        </div>
-      </header>
-
+    <>
       <main id="top">
         {/* Hero */}
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-10 sm:px-6 md:grid-cols-[1.1fr_1fr] md:pt-16">
           <div className="grid gap-6">
-            <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brand-teal">For UK locum pharmacists</p>
+            <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brand-teal">For UK pharmacists</p>
             <h1 className="font-display text-[38px] font-medium leading-[1.05] sm:text-[54px]">Your locum work and money, in one place.</h1>
             <p className="max-w-xl text-[17px] leading-relaxed text-muted-foreground">
               {BRAND} is {TAGLINE[0].toLowerCase() + TAGLINE.slice(1)}. Log your services and shifts, invoice pharmacies, chase late payments and know what to put aside for tax.
@@ -188,17 +173,6 @@ export function Landing({ onLogin, onSignup }: { onLogin: () => void; onSignup: 
           </div>
         </section>
       </main>
-
-      <footer className="border-t border-border/60">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-[13px] text-muted-foreground sm:px-6">
-          <Wordmark />
-          <nav aria-label="Footer" className="flex flex-wrap gap-5">
-            <a href={PRIVACY_URL} className="hover:text-foreground">Privacy policy</a>
-            <a href={`${import.meta.env.BASE_URL}changelog.html`} className="hover:text-foreground">What’s new</a>
-          </nav>
-          <p className="w-full text-[12px]">Tax and money figures in KASA.Rx are estimates to help you plan: a guide, not financial advice.</p>
-        </div>
-      </footer>
-    </div>
+    </>
   )
 }
