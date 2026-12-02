@@ -15,7 +15,7 @@ type Sort = "issued-desc" | "issued-asc" | "due"
 const LABEL: Record<Status, string> = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" }
 
 export function InvoicesTab() {
-  const { data, commit, ask, go, viewInvoice, email, showFollowUps, openClient } = useApp()
+  const { data, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
   const [filter, setFilter] = useState<Filter>("all")
   const [sort, setSort] = useState<Sort>("issued-desc")
 
@@ -157,7 +157,8 @@ export function InvoicesTab() {
                   {sort === "due" ? "Due " : ""}{monthLabel(g.key)}
                 </p>
                 <ul className="divide-y">
-                  {g.items.map(({ i, s }) => <Row key={i.id} i={i} s={s} p={data.profile} expected={s === "paid" ? null : expectedPayment(data, i)} late={!!i.clientId && lateIds.has(i.clientId)} onView={() => viewInvoice(i.id)} onEmail={(k) => email(i.id, k)} onDelete={() => remove(i)} onPaid={(p) => markPaid(commit, i.id, p)} />)}
+                  {g.items.map(({ i, s }) => <Row key={i.id} i={i} s={s} p={data.profile} expected={s === "paid" ? null : expectedPayment(data, i)} late={!!i.clientId && lateIds.has(i.clientId)} onView={() => viewInvoice(i.id)} onEdit={() => editInvoice(i.id)} onEmail={(k) => email(i.id, k)} onDelete={() => remove(i)}
+                    onPaid={(p) => markPaid(commit, i.id, p, { askFor, inv: i })} onPaidDate={() => markPaid(commit, i.id, true, { askFor, inv: i, change: true })} />)}
                 </ul>
               </div>
             ))}
@@ -168,7 +169,7 @@ export function InvoicesTab() {
   )
 }
 
-function Row({ i, s, p, expected, late, onView, onEmail, onDelete, onPaid }: { i: Invoice; s: Status; p: Profile; expected: ReturnType<typeof expectedPayment> | null; late: boolean; onView: () => void; onEmail: (k: "invoice" | "followup") => void; onDelete: () => void; onPaid: (p: boolean) => void }) {
+function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPaid, onPaidDate }: { i: Invoice; s: Status; p: Profile; expected: ReturnType<typeof expectedPayment> | null; late: boolean; onView: () => void; onEdit: () => void; onEmail: (k: "invoice" | "followup") => void; onDelete: () => void; onPaid: (p: boolean) => void; onPaidDate: () => void }) {
   const next = nextFollowUp(i, p)
   const followDue = next !== null && today() >= next
   const dTo = daysBetween(today(), i.due)
@@ -198,6 +199,8 @@ function Row({ i, s, p, expected, late, onView, onEmail, onDelete, onPaid }: { i
         </div>
         <div className="mt-1 flex flex-wrap gap-1">
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onView}>View</Button>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onEdit}>Edit</Button>
+          {s === "paid" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onPaidDate}>Change paid date</Button>}
           {s !== "paid" && !i.sentAt && i.sentVia !== "admin" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs font-semibold text-brand-ink" onClick={() => onEmail("invoice")}>Email invoice</Button>}
           {s !== "paid" && (i.sentAt || i.sentVia === "admin" || s === "overdue") && <Button variant="ghost" size="sm" className={cn("h-7 px-2 text-xs text-brand-ink", followDue && "font-semibold")} onClick={() => onEmail("followup")}>Send {s === "overdue" ? REMINDER_STAGE[reminderStage(i)].toLowerCase() : "follow-up"}</Button>}
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground hover:text-danger-ink" onClick={onDelete}>Delete</Button>

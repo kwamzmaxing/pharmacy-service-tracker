@@ -25,7 +25,7 @@ export type AskOptions = {
   /** Ask the viewer to type this exact word before the confirm button works. */
   typeToConfirm?: string
   /** Ask for a value (for example a password); askFor resolves with it. */
-  input?: { label: string; type?: "password" | "text"; autoComplete?: string }
+  input?: { label: string; type?: "password" | "text" | "date"; autoComplete?: string; value?: string; max?: string }
 }
 
 export type AppApi = {
@@ -41,6 +41,8 @@ export type AppApi = {
   go: (t: Tab, logMode?: LogMode) => void
   logMode: LogMode
   viewInvoice: (id: string, justCreated?: boolean) => void
+  /** Open the invoice ready to edit. */
+  editInvoice: (id: string) => void
   /** Open a pharmacy's profile on the Pharmacies tab. */
   openClient: (id: string) => void
   /** The pharmacy whose profile is open, if any. */

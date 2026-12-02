@@ -2,20 +2,25 @@
 // The page works out the reminders and hands them to the service worker (public/reminders-sw.js),
 // which shows each one once when it's due: straight away while the app is open, and in the background
 // where the browser allows it (installed app on Android or a computer, via periodic background sync).
+// In the iPhone app they're scheduled on the phone itself (local notifications), so they arrive even when it's closed.
+import { isNative } from "./native"
 import { earlyOf, hhmm, journeyMins, leaveBy, minsText } from "./trip"
 import { followUpsDue, money, nextFollowUp, type Data } from "./model"
 import { placeName, shiftTimes, upcoming } from "./shifts"
 
 export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" }
-export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean }
+/** leaveBefore: minutes before the leave-by time for the "time to leave" reminder (0 = at the leave-by time). */
+export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean; leave: boolean; leaveBefore: number }
 const PREFS = "pst_notify"
+const DEFAULTS: NotifyPrefs = { on: false, invoices: true, shifts: true, leave: true, leaveBefore: 20 }
+export const LEAVE_OPTIONS: [string, string][] = [["0", "At leave time"], ["10", "10 min before"], ["20", "20 min before"], ["30", "30 min before"]]
 export function notifyPrefs(): NotifyPrefs {
-  try { return { on: false, invoices: true, shifts: true, ...JSON.parse(localStorage.getItem(PREFS) || "{}") } } catch { return { on: false, invoices: true, shifts: true } }
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) || "{}") } } catch { return { ...DEFAULTS } }
 }
 export function saveNotifyPrefs(p: NotifyPrefs) {
   try { localStorage.setItem(PREFS, JSON.stringify(p)) } catch { /* ignore */ }
 }
-export const notificationsSupported = () => typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator
+export const notificationsSupported = () => isNative() || (typeof window !== "undefined" && "Notification" in window && "serviceWorker" in navigator)
 
 const at = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00`).getTime()
 
@@ -49,6 +54,21 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
       })
     }
   }
+  if (p.leave) {
+    // Time to leave: a set number of minutes before the leave-by time (needs the journey time)
+    for (const s of upcoming(d, now)) {
+      const m = journeyMins(d, s)
+      if (m === null) continue
+      const leave = leaveBy(s, m, earlyOf(d))
+      const when = leave.getTime() - p.leaveBefore * 60_000
+      if (when < now.getTime() - 60_000) continue
+      out.push({
+        id: `leave-${s.id}-${s.date}-${s.start}-${p.leaveBefore}`, at: when,
+        title: p.leaveBefore ? `Leave in ${p.leaveBefore} min for ${placeName(d, s)}` : `Time to leave for ${placeName(d, s)}`,
+        body: `Leave by ${hhmm(leave)} for your ${s.start} shift (${minsText(m)} journey, ${earlyOf(d)} min early). Tap for directions.`, tab: "shifts",
+      })
+    }
+  }
   const horizon = now.getTime() + 14 * 86_400_000
   return out.filter((r) => r.at <= horizon).sort((a, b) => a.at - b.at)
 }
@@ -56,6 +76,7 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
 const storeKey = () => `${location.origin}${import.meta.env.BASE_URL}__kasa/reminders.json`
 /** Hand the reminders to the service worker and ask it to show any that are due. */
 export async function syncReminders(list: Reminder[], enabled: boolean) {
+  if (isNative()) return syncNative(list, enabled)
   if (!notificationsSupported() || !("caches" in window)) return
   try {
     const cache = await caches.open("kasa-reminders")
@@ -69,6 +90,11 @@ export async function syncReminders(list: Reminder[], enabled: boolean) {
 
 /** Ask for permission and, where supported, background checks (installed app on Android and computers). */
 export async function turnOnNotifications() {
+  if (isNative()) {
+    const { LocalNotifications } = await import("@capacitor/local-notifications")
+    const r = await LocalNotifications.requestPermissions()
+    return r.display === "granted" ? ("granted" as const) : r.display === "denied" ? ("denied" as const) : ("default" as const)
+  }
   if (!notificationsSupported()) return "unsupported" as const
   const perm = await Notification.requestPermission()
   if (perm !== "granted") return perm
@@ -81,4 +107,42 @@ export async function turnOnNotifications() {
     }
   } catch { /* background checks not available: reminders show when the app is open */ }
   return "granted" as const
+}
+
+/** Whether notifications are allowed: "granted", "denied", "default" (not asked yet) or "unsupported". */
+export async function notifyPermission(): Promise<NotificationPermission | "unsupported"> {
+  if (isNative()) {
+    try {
+      const { LocalNotifications } = await import("@capacitor/local-notifications")
+      const r = await LocalNotifications.checkPermissions()
+      return r.display === "granted" ? "granted" : r.display === "denied" ? "denied" : "default"
+    } catch { return "unsupported" }
+  }
+  return notificationsSupported() ? Notification.permission : "unsupported"
+}
+
+/* ---------- iPhone app: scheduled on the phone ---------- */
+const SHOWN = "pst_native_shown"
+/** A stable number for each reminder (the phone needs whole-number ids). */
+export const numId = (id: string) => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h) || 1 }
+async function syncNative(list: Reminder[], enabled: boolean) {
+  try {
+    const { LocalNotifications } = await import("@capacitor/local-notifications")
+    const pending = await LocalNotifications.getPending()
+    if (pending.notifications.length) await LocalNotifications.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) })
+    if (!enabled || (await LocalNotifications.checkPermissions()).display !== "granted") return
+    const now = Date.now()
+    let shown: string[] = []
+    try { shown = JSON.parse(localStorage.getItem(SHOWN) || "[]") } catch { /* ignore */ }
+    // Already due (an overdue invoice): show once, straight away. Later ones: scheduled (iPhones keep up to 64)
+    const dueNow = list.filter((r) => r.at <= now && !shown.includes(r.id))
+    const later = list.filter((r) => r.at > now).slice(0, 60 - dueNow.length)
+    const all = [...dueNow.map((r) => ({ r, at: now + 2000 })), ...later.map((r) => ({ r, at: r.at }))]
+    if (all.length) {
+      await LocalNotifications.schedule({
+        notifications: all.map(({ r, at }) => ({ id: numId(r.id), title: r.title, body: r.body, schedule: { at: new Date(at), allowWhileIdle: true }, extra: { tab: r.tab } })),
+      })
+    }
+    if (dueNow.length) localStorage.setItem(SHOWN, JSON.stringify([...shown, ...dueNow.map((r) => r.id)].slice(-300)))
+  } catch { /* notifications not available: reminders still show on the Home page */ }
 }

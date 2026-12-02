@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, CalendarDays, Copy, Download, Inbox, Mail, Printer, Send, Star } from "lucide-react"
+import { AlertTriangle, CalendarDays, Copy, Download, Inbox, Mail, Pencil, Printer, Send, Star } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -12,10 +12,12 @@ import {
   daysBetween, fmtDate, followUpsDue, invStatus, invoiceEmailText, isoOf, money, plural, reminderText, today, type Data, type Invoice,
 } from "@/lib/model"
 import { saveFile } from "@/lib/store"
+import { isNative } from "@/lib/native"
 import { OUTBOX_DAILY_LIMIT, QueueLimit, queueEmail, sendFeedback } from "@/lib/cloud"
 import { addCalendarEvent, calendarLink, GOOGLE_HELP, GoogleError, sendMail } from "@/lib/google"
 import { useApp, type AskOptions, type EmailKind } from "./ctx"
 import { InvoiceDoc } from "./invoice"
+import { InvoiceEditor } from "./InvoiceEditor"
 import { Pill } from "./bits"
 
 const STATUS_LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" } as const
@@ -27,7 +29,7 @@ export function ConfirmDialog({ req: live, onDone }: { req: AskOptions | null; o
   const [shown, setShown] = useState<AskOptions | null>(live)
   useEffect(() => {
     if (live) setShown(live)
-    setTyped("")
+    setTyped(live?.input?.value || "")
   }, [live])
   const req = shown
   const ready = req?.input ? typed.length > 0 : !req?.typeToConfirm || typed.trim() === req.typeToConfirm
@@ -48,7 +50,7 @@ export function ConfirmDialog({ req: live, onDone }: { req: AskOptions | null; o
         {req?.input && (
           <div className="grid gap-1.5">
             <Label htmlFor="confirm-input" className="text-[12.5px] font-normal text-muted-foreground">{req.input.label}</Label>
-            <Input id="confirm-input" type={req.input.type || "text"} autoComplete={req.input.autoComplete || "off"} autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ready && done(true)} />
+            <Input id="confirm-input" type={req.input.type || "text"} max={req.input.max} autoComplete={req.input.autoComplete || "off"} autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && ready && done(true)} />
           </div>
         )}
         <DialogFooter className="gap-2">
@@ -73,11 +75,14 @@ const googleMsg = (e: unknown) => {
   return GOOGLE_HELP[k] + (e instanceof Error && e.message && e.message !== k ? ` ${e.message}` : "")
 }
 
-export function InvoiceDialog({ id, justCreated, onClose }: { id: string | null; justCreated: boolean; onClose: () => void }) {
+export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: string | null; justCreated: boolean; edit?: boolean; onClose: () => void }) {
   const { data, me, email, google, commit } = useApp()
   const inv = id ? data.invoices.find((i) => i.id === id) : null
   const st = inv ? invStatus(inv) : "unpaid"
   const [calBusy, setCalBusy] = useState(false)
+  const [editing, setEditing] = useState(edit)
+  const app = isNative()
+  useEffect(() => setEditing(edit), [id, edit])
 
   async function addToCalendar() {
     if (!inv) return
@@ -94,11 +99,17 @@ export function InvoiceDialog({ id, justCreated, onClose }: { id: string | null;
   async function download() {
     if (!inv) return
     const { invoicePdf, pdfBlob } = await import("@/lib/pdf")
-    saveFile(inv.number + ".pdf", pdfBlob(invoicePdf(inv, data.profile.logo)))
-    toast.success(`${inv.number}.pdf saved ✓`)
+    try {
+      await saveFile(inv.number + ".pdf", pdfBlob(invoicePdf(inv, data.profile.logo)))
+      if (!app) toast.success(`${inv.number}.pdf saved ✓`)
+    } catch {
+      toast.error("The PDF couldn’t be saved. Try again.")
+    }
   }
   async function print() {
     if (!inv) return
+    // The iPhone app can't open a print window: the share sheet has Print instead
+    if (app) return download()
     // Open the window straight from the click (so it isn't blocked), then fill it
     const w = window.open("", "_blank")
     if (!w) return toast.error("Allow pop-ups to print, or use Download instead.")
@@ -111,7 +122,16 @@ export function InvoiceDialog({ id, justCreated, onClose }: { id: string | null;
   return (
     <Dialog open={!!inv} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-[720px] overflow-y-auto rounded-2xl p-5">
-        {inv && (
+        {inv && editing && (
+          <>
+            <DialogHeader>
+              <DialogTitle className="font-display">Edit {inv.number}</DialogTitle>
+              <DialogDescription>Change anything on the invoice, then save. The total updates as you go.</DialogDescription>
+            </DialogHeader>
+            <InvoiceEditor inv={inv} onDone={() => (edit ? onClose() : setEditing(false))} />
+          </>
+        )}
+        {inv && !editing && (
           <>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2.5 font-display">
@@ -144,8 +164,9 @@ export function InvoiceDialog({ id, justCreated, onClose }: { id: string | null;
             </div>
             <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center">
               <Button variant="outline" onClick={onClose}>Close</Button>
-              <Button variant="outline" onClick={download}><Download /> Download PDF</Button>
-              <Button variant="outline" onClick={print}><Printer /> Print</Button>
+              <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit</Button>
+              <Button variant="outline" onClick={download}><Download /> {app ? "Save or share PDF" : "Download PDF"}</Button>
+              {!app && <Button variant="outline" onClick={print}><Printer /> Print</Button>}
               {(!justCreated || emailed) && st !== "paid" && (
                 <Button onClick={() => email(inv.id, emailed && st === "overdue" ? "followup" : "invoice")}>
                   <Send /> {emailed && st === "overdue" ? "Send follow-up" : inv.sentAt ? "Email again" : "Email invoice"}
@@ -390,7 +411,7 @@ export function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () =
 
 /* ---------- follow-ups due ---------- */
 export function FollowUpDialog({ open, onClose, onFollowUp, onView }: { open: boolean; onClose: () => void; onFollowUp: (id: string) => void; onView: () => void }) {
-  const { data, commit } = useApp()
+  const { data, commit, askFor } = useApp()
   const list = followUpsDue(data)
   const sum = list.reduce((a, i) => a + (Number(i.total) || 0), 0)
   useEffect(() => {
@@ -421,7 +442,7 @@ export function FollowUpDialog({ open, onClose, onFollowUp, onView }: { open: bo
                 </div>
                 <div className="flex gap-1.5">
                   <Button size="sm" onClick={() => onFollowUp(i.id)}><Send /> Follow up</Button>
-                  <Button size="sm" variant="outline" onClick={() => markPaid(commit, i.id)}>Mark paid</Button>
+                  <Button size="sm" variant="outline" onClick={() => markPaid(commit, i.id, true, { askFor, inv: i })}>Mark paid</Button>
                 </div>
               </li>
             )
@@ -436,11 +457,30 @@ export function FollowUpDialog({ open, onClose, onFollowUp, onView }: { open: bo
   )
 }
 
-export function markPaid(commit: (fn: (d: Data) => void, m?: string) => void, id: string, paid = true) {
+type AskFor = (o: AskOptions & { input: NonNullable<AskOptions["input"]> }) => Promise<string | null>
+/** Ask which day the money arrived (today unless changed). Null if cancelled. */
+export async function askPaidDate(askFor: AskFor, inv: Invoice, change = false) {
+  const v = await askFor({
+    title: change ? `Change the date ${inv.number} was paid` : `Mark ${inv.number} as paid`,
+    message: `${money(inv.total)} from ${inv.to.name || "the pharmacy"}. Which day did the payment arrive? It’s set to ${change ? "the date you gave before" : "today"}; change it if it came in earlier.`,
+    input: { label: "Date paid", type: "date", value: (change && inv.paidDate) || today(), max: today() },
+    ok: change ? "Save date" : "Mark paid",
+  })
+  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null
+}
+/** Mark paid (asking which day, when askFor is given) or unpaid. */
+export async function markPaid(commit: (fn: (d: Data) => void, m?: string) => void, id: string, paid = true, ask?: { askFor: AskFor; inv: Invoice; change?: boolean }) {
+  let date = today()
+  const change = !!ask?.change
+  if (paid && ask) {
+    const v = await askPaidDate(ask.askFor, ask.inv, change)
+    if (!v) return
+    date = v
+  }
   commit((d) => {
     const i = d.invoices.find((x) => x.id === id)
     if (!i) return
     i.status = paid ? "paid" : "unpaid"
-    i.paidDate = paid ? today() : null
-  }, paid ? "Marked as paid ✓" : "Marked as unpaid")
+    i.paidDate = paid ? date : null
+  }, !paid ? "Marked as unpaid" : change ? `Paid date changed to ${fmtDate(date)} ✓` : `Marked as paid on ${fmtDate(date)} ✓`)
 }

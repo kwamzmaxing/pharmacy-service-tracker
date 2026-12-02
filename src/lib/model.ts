@@ -108,7 +108,8 @@ export type Expense = {
   /** A receipt photo stored separately (users/{uid}/receipts/{id}). */
   receiptId?: string
 }
-export type InvoiceLine = { name: string; fee: number; qty: number; amt: number; unit?: Unit }
+/** mixed: the line merges work charged at different fees, so the rate shows as "Various". */
+export type InvoiceLine = { name: string; fee: number; qty: number; amt: number; unit?: Unit; mixed?: boolean }
 export type Invoice = {
   id: string
   number: string
@@ -132,6 +133,8 @@ export type Invoice = {
   sentVia?: "gmail" | "draft" | "admin" | "copied" | "email-app" | "marked"
   /** When a calendar reminder was added for the due date. */
   calendarAt?: string | null
+  /** When it was last changed after being made. */
+  editedAt?: string
 }
 /* ---------- budget (Accounting tab) ---------- */
 export type SaverStyle = "heavy" | "balanced" | "light" | "debt"
@@ -346,6 +349,33 @@ export function qtyText(qty: number, unit?: Unit) {
   return v
 }
 export const feeText = (fee: number, unit?: Unit) => money(fee) + (unit === "mile" ? "/mile" : unit === "hour" ? "/hr" : "")
+/**
+ * The lines as they appear on the invoice (preview, PDF, print and email): rows with the same name
+ * become one row, adding up the quantities and amounts. The saved lines stay as they are, so they
+ * can still be edited separately.
+ */
+export function shownLines(inv: Pick<Invoice, "lines">): InvoiceLine[] {
+  const out: InvoiceLine[] = []
+  const at: Record<string, number> = {}
+  for (const l of inv.lines) {
+    const k = l.name.trim().toLowerCase() + "|" + (l.unit || "")
+    if (at[k] === undefined) { at[k] = out.length; out.push({ ...l }); continue }
+    const m = out[at[k]]
+    const mixed = m.mixed || l.mixed || m.fee !== l.fee
+    m.qty = Math.round((m.qty + l.qty) * 100) / 100
+    m.amt = pence(m.amt + l.amt)
+    if (mixed) Object.assign(m, { mixed: true, fee: m.qty ? pence(m.amt / m.qty) : 0 })
+  }
+  return out
+}
+/** The rate shown on an invoice line: "Various" when it merges different fees. */
+export const rateText = (l: InvoiceLine) => (l.mixed ? "Various" : feeText(l.fee, l.unit))
+/** Totals after editing: each line's amount (quantity × rate, unless it's a merged line), and the invoice total, in whole pence. */
+export function retotal(inv: Invoice) {
+  inv.lines = inv.lines.map((l) => ({ ...l, qty: Number(l.qty) || 0, fee: Number(l.fee) || 0, amt: pence(l.mixed ? Number(l.amt) || 0 : (Number(l.qty) || 0) * (Number(l.fee) || 0)) }))
+  inv.total = pence(inv.lines.reduce((a, l) => a + l.amt, 0))
+  return inv
+}
 export const defaultProfile = (): Profile => ({
   fullName: "", tradingName: "", gphc: "", phone: "", email: "", address: "",
   billToName: "", billToEmail: "", billToAddress: "",
@@ -484,7 +514,7 @@ export function invoiceEmailText(inv: Invoice, p: Profile) {
     "",
     `Please find below invoice ${inv.number} for services in ${inv.period}.`,
     "",
-    ...inv.lines.map((l) => `• ${l.name}: ${qtyText(l.qty, l.unit)} × ${feeText(l.fee, l.unit)} = ${money(l.amt)}`),
+    ...shownLines(inv).map((l) => `• ${l.name}: ${l.mixed ? `${qtyText(l.qty, l.unit)}, various fees` : `${qtyText(l.qty, l.unit)} × ${feeText(l.fee, l.unit)}`} = ${money(l.amt)}`),
     "",
     `Total due: ${money(inv.total)}`,
     `Invoice date: ${fmtDate(inv.issued)}`,
@@ -518,18 +548,24 @@ export function draftInvoice(d: Data, r: Range, fallbackName: string, clientId?:
   const pend = pendingFor(d, r, clientId).filter((e) => !opts.strict || (e.clientId === clientId && e.date <= t))
   if (!pend.length) return null
   const svc = (id: string) => d.services.find((s) => s.id === id)
+  // One line per kind of work (for example all private fees together), even when the fee varied
   const groups: Record<string, InvoiceLine> = {}
   for (const e of pend) {
     const s = svc(e.serviceId)
     const name = s?.name ?? "—"
     const fee = Number(e.fee) || 0
-    const k = name + "|" + fee
+    const k = name.trim().toLowerCase() + "|" + (unitOf(s) || "")
     groups[k] ??= { name, fee, qty: 0, amt: 0, unit: unitOf(s) }
+    if (groups[k].fee !== fee) groups[k].mixed = true
     groups[k].qty += Number(e.qty) || 0
     groups[k].amt += entryAmt(e)
   }
   // Whole pence, so lines always add up to the total exactly (no floating-point leftovers)
-  const lines = Object.values(groups).map((l) => ({ ...l, qty: Math.round(l.qty * 100) / 100, amt: pence(l.amt) })).sort((a, b) => b.amt - a.amt)
+  const lines = Object.values(groups).map((l) => {
+    const qty = Math.round(l.qty * 100) / 100, amt = pence(l.amt)
+    // A merged line's fee is the average (kept for the record; the invoice shows "Various")
+    return l.mixed ? { ...l, qty, amt, fee: qty ? pence(amt / qty) : 0 } : { ...l, qty, amt }
+  }).sort((a, b) => b.amt - a.amt)
   const total = pence(lines.reduce((s, l) => s + l.amt, 0))
   const dates = pend.map((e) => e.date).sort()
   const first = dates[0], last = dates[dates.length - 1]
