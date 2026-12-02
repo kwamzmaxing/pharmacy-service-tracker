@@ -1,0 +1,1021 @@
+WEBVTT
+
+00:00:03.850 --> 00:00:07.150
+Hi, I just want to say thank
+you for testing KASA.Rx.
+
+00:00:07.670 --> 00:00:11.170
+It's a platform built for pharmacists to
+manage their work and their money,
+
+00:00:11.390 --> 00:00:16.050
+all in one place. So hopefully your help
+with logging services, booking shifts,
+
+00:00:16.370 --> 00:00:19.350
+invoicing pharmacies and just
+generally planning for tax.
+
+00:00:19.760 --> 00:00:23.660
+I'll split into different steps but stay
+tuned as we go through the features
+
+00:00:23.660 --> 00:00:24.460
+of it.
+
+00:00:24.302 --> 00:00:27.842
+So this is our initial login page,
+obviously you can create your account
+
+00:00:27.842 --> 00:00:33.082
+how much properly you've done and then
+just in general, logging in, for
+
+00:00:33.082 --> 00:00:37.322
+example you can have a login of your
+Google, Apple or your email this is
+
+00:00:37.322 --> 00:00:39.002
+a demo account that we're using
+
+00:00:40.102 --> 00:00:43.282
+so, just to quickly show you our settings
+
+00:00:44.323 --> 00:00:48.543
+So again, on our settings page, one of the
+things that you can do is customize
+
+00:00:48.543 --> 00:00:50.683
+your services and your rates.
+
+00:00:51.323 --> 00:00:55.483
+I understand that everyone might have
+their separate rates that they're
+
+00:00:55.483 --> 00:01:02.363
+invoicing. So I have pre-built in
+certain services and certain rates, as
+
+00:01:02.363 --> 00:01:07.823
+you can see here below. So each
+person can edit their own rates.
+
+00:01:08.383 --> 00:01:11.983
+You can also add your own service if
+there's something more or different
+
+00:01:11.983 --> 00:01:15.383
+to what has been listed that you're
+going to be getting paid for.
+
+00:01:17.143 --> 00:01:22.243
+So for example, I can say
+private consultation fee.
+
+00:01:24.023 --> 00:01:26.943
+I'm going to say I charge
+five pounds for that.
+
+00:01:28.043 --> 00:01:32.283
+Type each service and this becomes one
+of your services that you can now
+
+00:01:32.283 --> 00:01:33.083
+invoice.
+
+00:01:33.577 --> 00:01:36.437
+So, more on our settings page.
+
+00:01:37.037 --> 00:01:41.037
+We obviously have an app lock for your
+security or passcode where you can
+
+00:01:41.037 --> 00:01:43.817
+lock your device to your biometrics.
+
+00:01:44.357 --> 00:01:47.437
+You can set reminders in terms of when
+you have a shift which you've booked
+
+00:01:47.437 --> 00:01:51.317
+in on the app, which you've logged in on
+the app, whether you want to be
+
+00:01:51.317 --> 00:01:56.977
+reminded on the time to leave, how long
+before the shift, and also settings
+
+00:01:56.977 --> 00:01:58.337
+reminders, you can just turn them off.
+
+00:01:58.741 --> 00:02:03.101
+So now a few features: you can
+change the appearance of the app,
+
+00:02:03.401 --> 00:02:05.841
+you can prefer light, dark or
+to match your device.
+
+00:02:06.941 --> 00:02:11.381
+You can also log out in the settings of
+course, verify your email, you can
+
+00:02:11.381 --> 00:02:14.661
+sign in with your Apple ID if you want
+to connect your Apple ID or your
+
+00:02:14.661 --> 00:02:18.661
+Gmail as well to your main account.
+
+00:02:18.661 --> 00:02:23.541
+This is our demo account, you can
+change the name which is used in your
+
+00:02:23.541 --> 00:02:26.901
+greeting if you prefer to go by
+another name, just a nice touch.
+
+00:02:27.541 --> 00:02:31.161
+Your user ID which you can keep if you
+have any problems, it will help us
+
+00:02:31.161 --> 00:02:32.141
+locate your account.
+
+00:02:33.241 --> 00:02:38.181
+So in terms of email, one of the
+features of KASA.Rx is that it allows us
+
+00:02:38.181 --> 00:02:42.121
+to send emails following up on
+invoices which have not yet been paid.
+
+00:02:42.121 --> 00:02:47.441
+So you can either do that by your own
+Gmail account or through the company's
+
+00:02:47.441 --> 00:02:49.381
+Gmail account, whichever one you prefer.
+
+00:02:50.281 --> 00:02:54.721
+But either way it will draft the email and
+schedule that send, it will either
+
+00:02:54.721 --> 00:02:58.781
+allow you to send that or allow us to
+send that through that side.
+
+00:02:59.881 --> 00:03:05.941
+You can also connect your calendar to the
+email, to your account so in case
+
+00:03:05.941 --> 00:03:08.861
+of booking shifts, if you want to book a
+shift for a certain date, the calendar
+
+00:03:08.861 --> 00:03:12.641
+allows you to kind of see what shifts
+you had booked in which will match
+
+00:03:12.641 --> 00:03:14.901
+with the calendar inside of the app.
+
+00:03:15.801 --> 00:03:19.501
+You can customize your own invoice
+details in case you want to add a logo,
+
+00:03:19.901 --> 00:03:22.001
+if that's something that you want
+to do with your invoicing.
+
+00:03:22.001 --> 00:03:28.221
+Your name, trading business, if you
+registered as an LTD, the email shown
+
+00:03:28.221 --> 00:03:33.301
+on invoices, phone number, your GPhC
+registration, which will also show
+
+00:03:33.301 --> 00:03:38.501
+on the invoice if you'd like and your
+address, getting paid, you can have
+
+00:03:38.501 --> 00:03:41.901
+your bank details. Again, all of these
+go on the invoice which I'll show
+
+00:03:41.901 --> 00:03:46.081
+later, changing your
+password for security.
+
+00:03:46.821 --> 00:03:51.581
+Again, you can back up your data and
+export it all in case you wanted to
+
+00:03:51.581 --> 00:03:55.081
+close your account for whatever
+reason, feel free to do that.
+
+00:03:56.181 --> 00:04:00.801
+And then feedback, we're always open to
+feedback in case you have any problems,
+
+00:04:01.321 --> 00:04:05.701
+queries, concerns, advice, feedback,
+please send them on this link.
+
+00:04:06.381 --> 00:04:08.441
+And then delete your account, as I
+said, for whatever reason.
+
+00:04:08.541 --> 00:04:10.481
+If you want to delete your
+account, feel free to do
+
+00:04:10.996 --> 00:04:14.276
+So I'm going to welcome you to our
+homepage, which is kind of an overview
+
+00:04:14.276 --> 00:04:15.896
+of everything the app contains.
+
+00:04:16.616 --> 00:04:20.816
+You can log your services in case
+you've done a separate service within
+
+00:04:20.816 --> 00:04:24.736
+the shift, which you're getting paid
+for, which are going to later, log
+
+00:04:24.736 --> 00:04:27.056
+hours, work out a journey.
+
+00:04:27.596 --> 00:04:31.076
+So one of the features of our app is
+that, I mean, in case you're traveling
+
+00:04:31.076 --> 00:04:35.156
+from one location to another, you can
+see what miles that can help with
+
+00:04:35.156 --> 00:04:38.096
+invoicing or a journey planning,
+which are going to later as well.
+
+00:04:38.716 --> 00:04:41.136
+And then overall, just
+creating invoices for work.
+
+00:04:42.116 --> 00:04:45.616
+We also have an overview of what your
+expected income for this month is
+
+00:04:45.616 --> 00:04:47.776
+projected on what you've done so far.
+
+00:04:48.536 --> 00:04:52.856
+Work done, which you have not yet
+invoiced, payments, which are overdue,
+
+00:04:53.636 --> 00:04:57.536
+and how much you should have
+approximately, again, this is just the estimate
+
+00:04:57.896 --> 00:05:02.956
+of how much you should have saved for
+tax for the year so far, based on
+
+00:05:02.956 --> 00:05:04.236
+the invoices that you've sent us.
+
+00:05:05.336 --> 00:05:12.136
+So again, here we can see, I guess, what to
+do next in terms of the information
+
+00:05:12.136 --> 00:05:13.296
+that you provided with us.
+
+00:05:13.936 --> 00:05:15.896
+So for the first one, payment is overdue.
+
+00:05:16.596 --> 00:05:22.756
+So this might be the case where we've
+invoiced someone, they haven't not
+
+00:05:22.756 --> 00:05:24.976
+paid. We've sent a reminder.
+
+00:05:26.836 --> 00:05:29.396
+This gives you the chance to
+send a second reminder.
+
+00:05:31.096 --> 00:05:34.236
+Again, if you want to copy it,
+we'll send it from your email.
+
+00:05:35.976 --> 00:05:38.216
+The options are always there for you.
+
+00:05:40.216 --> 00:05:45.096
+Similarly, for work done, which you've
+not yet invoiced, you're able to
+
+00:05:45.096 --> 00:05:47.176
+create an invoice based on that.
+
+00:05:48.276 --> 00:05:52.916
+This tab will summarize all of your work
+or have all your details there.
+
+00:05:53.176 --> 00:05:58.336
+You can either edit the invoice in case
+there's a discrepancy or there's
+
+00:05:58.336 --> 00:06:02.876
+something that you want to change, save
+or share the invoice or email it
+
+00:06:02.876 --> 00:06:03.716
+straight away.
+
+00:06:04.816 --> 00:06:06.276
+And it's similar for the options.
+
+00:06:07.356 --> 00:06:10.976
+So there's also a note for what
+it's worth doing at the moment.
+
+00:06:11.316 --> 00:06:15.616
+So in case you haven't updated your
+calendar, normally there's a feature
+
+00:06:15.616 --> 00:06:19.796
+which allows you to automatically sync
+this or at least sync it after a
+
+00:06:19.796 --> 00:06:23.656
+certain period of time. If we've
+realized that shifts haven't been synced
+
+00:06:23.656 --> 00:06:27.056
+with your calendar, we'll
+prompt you to update that.
+
+00:06:28.016 --> 00:06:31.476
+Again, statistics showing what you've
+earned so far and how much you've
+
+00:06:31.476 --> 00:06:34.356
+also been paid. You can show that
+as a table or as a graph.
+
+00:06:35.876 --> 00:06:39.996
+A summary of the work you've done, how
+much you've earned during this tax
+
+00:06:39.996 --> 00:06:43.076
+year and then a summary of
+your recent activities.
+
+00:06:44.376 --> 00:06:47.776
+And then again, we have kind of a
+overview of the different features in
+
+00:06:47.776 --> 00:06:49.876
+case you want to go into
+one of those areas.
+
+00:06:51.050 --> 00:06:52.650
+So now we're going to the shifts tab.
+
+00:06:53.570 --> 00:06:55.550
+The first thing I guess
+is booking a shift.
+
+00:06:56.610 --> 00:06:58.710
+Pretty easy. There's
+different ways you can do it.
+
+00:06:58.810 --> 00:07:01.630
+You can manually do it. Book a
+shift for a certain day.
+
+00:07:02.470 --> 00:07:05.610
+I prefer personally having my calendar.
+
+00:07:06.070 --> 00:07:10.310
+I can click a date and setting all the
+details and clicking the shift.
+
+00:07:10.970 --> 00:07:14.370
+Start date, end date. If
+your break is paid,
+
+00:07:15.470 --> 00:07:17.430
+you write that. You write
+what rate you're getting.
+
+00:07:18.390 --> 00:07:24.530
+This function is very useful in terms of,
+I guess, calculating your journey.
+
+00:07:25.090 --> 00:07:28.470
+This helps us give you a reminder of how
+early you should leave, whether
+
+00:07:28.470 --> 00:07:32.290
+you're going by car, public
+transport and whatnot.
+
+00:07:33.390 --> 00:07:36.870
+Again, and then you'll get something
+like this which tells you leave by
+
+00:07:36.870 --> 00:07:41.210
+this time, journey time, how long
+you like to arrive early by.
+
+00:07:41.910 --> 00:07:43.430
+I'm an early arriving person.
+
+00:07:43.670 --> 00:07:47.510
+I prefer to be. So I'll put 15 minutes
+early and I'll adjust it based on
+
+00:07:47.510 --> 00:07:49.390
+what time. We feel like you should leave.
+
+00:07:50.490 --> 00:07:51.290
+Again,
+
+00:07:52.030 --> 00:07:54.910
+my calendar just shows. Make sure you
+have nothing booked in on this day.
+
+00:07:55.170 --> 00:07:58.030
+And then I'll show you upcoming shifts,
+how much you're projected to earn
+
+00:07:58.030 --> 00:08:01.690
+for those shifts. Again,
+which you can sync
+
+00:08:02.371 --> 00:08:08.771
+So this function will be for my locums
+who are earning commissions based
+
+00:08:08.771 --> 00:08:11.151
+on different services or different
+things that they provide.
+
+00:08:11.831 --> 00:08:15.931
+So the first thing is, I mean quite
+simply, our services where you can select
+
+00:08:15.931 --> 00:08:20.791
+the pharmacy that you worked out to add
+this onto an invoice, so Riverside,
+
+00:08:20.951 --> 00:08:23.011
+High Street, Parkway,
+whatever pharmacy that is.
+
+00:08:23.951 --> 00:08:25.131
+Select what the service is.
+
+00:08:25.251 --> 00:08:28.031
+So earlier, I think, you remember that we
+talked about private consultation
+
+00:08:28.031 --> 00:08:31.731
+fee, adding another private
+consultation fee to that service.
+
+00:08:32.891 --> 00:08:38.391
+What date you did this service on, how
+many of that service you did fee.
+
+00:08:38.771 --> 00:08:41.691
+If you want to add a note, you can add
+the note and then you can add the
+
+00:08:41.691 --> 00:08:46.311
+entry. As you can see, that will add us
+a written entry and it will also
+
+00:08:46.311 --> 00:08:48.971
+go onto your invoice template to
+add that to your invoice.
+
+00:08:49.331 --> 00:08:55.031
+So some example of some of the services
+that we've added and they all get
+
+00:08:55.031 --> 00:08:56.511
+added onto our invoice template.
+
+00:08:56.511 --> 00:09:08.671
+And this function you can also, in case
+you invoice your pharmacy, in case
+
+00:09:08.671 --> 00:09:18.251
+you invoice your pharmacy for mileage,
+you can select what the journey is,
+
+00:09:18.251 --> 00:09:28.111
+calculate the miles and then see what
+you'll be paid for that based on that
+
+00:09:28.111 --> 00:09:29.111
+and add that to your log.
+
+00:09:30.126 --> 00:09:32.806
+So now we look at our invoicing page.
+
+00:09:33.826 --> 00:09:38.386
+So owed to you, what hasn't been paid, what
+has been paid, the average time it takes
+
+00:09:38.386 --> 00:09:42.646
+to get your pay. I guess this just
+helps with planning in case you have
+
+00:09:42.646 --> 00:09:46.826
+a purchase coming up, knowing when
+approximately you should invoice to get
+
+00:09:46.826 --> 00:09:47.626
+paid.
+
+00:09:48.113 --> 00:09:52.793
+So again, we've got overview, invoices,
+you will receive a prompt to send
+
+00:09:52.793 --> 00:09:56.513
+a follow-up. At KASA.Rx, we like
+to make sure that our locums
+
+00:09:56.513 --> 00:10:01.593
+are paid, so we will kind of highlight that
+you haven't been paid for something
+
+00:10:01.593 --> 00:10:07.053
+so that you do get paid. Again, there's
+a kind of overview of what needs
+
+00:10:07.053 --> 00:10:09.693
+to be done and what stands out, whether
+you need to create invoices, whether
+
+00:10:09.693 --> 00:10:14.093
+you haven't been paid, in terms of
+mileage that you've claimed, whatnot.
+
+00:10:14.993 --> 00:10:18.853
+We get a table, again, showing what work
+you've done, what you've been paid
+
+00:10:18.853 --> 00:10:24.673
+for. We can see here in September, we
+did, I guess, over 2.5k of work, but
+
+00:10:24.673 --> 00:10:26.413
+we have not been paid matching that.
+
+00:10:26.993 --> 00:10:30.153
+So I guess seeing that allows you to,
+again, follow up on what you need
+
+00:10:30.153 --> 00:10:33.893
+to follow up in one month, based
+on what has been added.
+
+00:10:34.073 --> 00:10:38.213
+So we see a lot of that comes from
+our Riverside and whatnot.
+
+00:10:40.073 --> 00:10:44.773
+So we get an overview which shows all the
+invoices that you have, all unpaid,
+
+00:10:45.593 --> 00:10:47.993
+overdue invoices, the ones
+that have been paid.
+
+00:10:49.013 --> 00:10:53.913
+Once you have been paid, you can mark it
+as paid, simply what day you were
+
+00:10:53.913 --> 00:10:56.333
+paid. So I was paid on today.
+
+00:10:58.193 --> 00:11:02.873
+Mark as paid. We can see that that
+gets adjusted to being paid.
+
+00:11:04.693 --> 00:11:06.473
+I can mark this one as paid.
+
+00:11:06.933 --> 00:11:08.513
+I say I was paid yesterday.
+
+00:11:09.293 --> 00:11:17.193
+We can see that that kind of on
+greens, on reds are in space.
+
+00:11:18.473 --> 00:11:20.633
+And yeah, that's our invoices section.
+
+00:11:21.529 --> 00:11:26.409
+So, on the more section, there's a few
+more things which we can go through.
+
+00:11:26.729 --> 00:11:31.129
+First is our insights. So, this is just a
+nice little overview of the year,
+
+00:11:31.269 --> 00:11:36.069
+what you've done, what's outstanding, the
+average that you've been working
+
+00:11:36.069 --> 00:11:37.329
+at.
+
+00:11:38.429 --> 00:11:42.069
+Yeah, just thinking about nature, where
+you're getting most of your money
+
+00:11:42.069 --> 00:11:47.189
+from. So, obviously, most of our money
+comes from hours worked, followed
+
+00:11:47.189 --> 00:11:49.869
+by mileage, followed by
+private service fees.
+
+00:11:51.429 --> 00:11:53.109
+It's just a nice little overview.
+
+00:11:53.816 --> 00:12:00.136
+So, being a locum, expenses are a
+key part of, I guess, the money
+
+00:12:00.136 --> 00:12:04.916
+that we get. So, in this expenses
+section, you're able to add your expenses
+
+00:12:04.916 --> 00:12:10.516
+for this tax year, for example,
+indemnity insurance, training and CPDs,
+
+00:12:10.716 --> 00:12:15.076
+or that's vaccination training, or travel
+health training, things like that.
+
+00:12:15.816 --> 00:12:18.956
+Travel, phone and internet,
+depending on what you're doing.
+
+00:12:19.696 --> 00:12:23.656
+If you are curious, we've pulled this
+from the GOV.UK, but it shows you
+
+00:12:23.656 --> 00:12:30.716
+a view of things that you can claim,
+where you claim for these things, and
+
+00:12:30.716 --> 00:12:33.896
+just a whole lot of questions there,
+which we have to pay an answer.
+
+00:12:34.996 --> 00:12:40.716
+There's also the expenses, just showing
+what I kind of claimed for, and
+
+00:12:40.716 --> 00:12:41.896
+that's my expenses for the year.
+
+00:12:43.656 --> 00:12:48.376
+So, you can add your expense, in case you
+want to add your expense, whatever
+
+00:12:48.376 --> 00:12:54.216
+it is. You can also take receipts in case
+you want to capture your receipts,
+
+00:12:54.776 --> 00:13:00.456
+so you can take a picture of, I don't
+really have a receipt to hand, but
+
+00:13:00.456 --> 00:13:01.656
+let's see.
+
+00:13:02.371 --> 00:13:05.511
+So following on from the section,
+another important part is our tax.
+
+00:13:07.051 --> 00:13:12.791
+Based on what you've earned, this tax year
+will show you how much you potentially
+
+00:13:12.791 --> 00:13:15.991
+should have put aside. Again, it's not
+financial advice, but it's a good
+
+00:13:15.991 --> 00:13:20.371
+guide and estimate everything should be
+spoken with an accountant on that
+
+00:13:20.371 --> 00:13:27.131
+topic. We do have an accountant in our
+company, so this feature allows you
+
+00:13:27.131 --> 00:13:31.431
+to talk to an accountant, write your
+details down, where you prefer to be
+
+00:13:31.431 --> 00:13:35.111
+contacted, and I guess what your query is
+required to do, you can register
+
+00:13:35.111 --> 00:13:38.771
+your interest and we will match you with
+one of our accountants who will
+
+00:13:38.771 --> 00:13:44.851
+be in contact with you. Currently, this is
+a paid feature and it will remain
+
+00:13:44.851 --> 00:13:50.111
+a paid feature. So if it's something
+that you want to try in the beta, we
+
+00:13:50.111 --> 00:13:53.551
+will kind of get back to you with a
+quote on how much that consultation
+
+00:13:53.551 --> 00:14:01.971
+will charge or will cost. So it shows
+how much you've earned, what your
+
+00:14:01.971 --> 00:14:07.151
+take home is. So let's say all my
+income comes from locuming, obviously
+
+00:14:07.151 --> 00:14:13.971
+the first XYZ is tax free, and then
+your take home currently, what your
+
+00:14:13.971 --> 00:14:17.611
+4 year estimate is in terms of tax, how
+much to put aside, if it carries
+
+00:14:17.611 --> 00:14:21.051
+on as is, what to set aside
+each month, approximately.
+
+00:14:22.391 --> 00:14:26.991
+It shows you how this worked out in
+terms of tax, what you should save.
+
+00:14:28.671 --> 00:14:32.031
+There's also comparison because a lot of
+people get confused whether they
+
+00:14:32.031 --> 00:14:37.051
+should claim for expenses and mileage or
+whether they should use the tax
+
+00:14:37.051 --> 00:14:40.351
+allowance. So that's why it's also
+important to write your expenses as you
+
+00:14:40.351 --> 00:14:43.751
+go along so that it can help you kind of
+have a good guide of what you're
+
+00:14:43.751 --> 00:14:49.951
+earning. So in terms of my expenses and
+mileage, I've earned 2K or I've
+
+00:14:49.951 --> 00:14:54.831
+claimed 2K against that. So for me, it's
+more profitable to claim for that
+
+00:14:54.831 --> 00:15:00.151
+in comparison to the tax free allowance,
+the 1K tax free allowance currently,
+
+00:15:00.491 --> 00:15:02.571
+which is due to change to 3K next year.
+
+00:15:02.751 --> 00:15:10.011
+But as it stands, that mileage and
+expenses is more profitable for me.
+
+00:15:11.871 --> 00:15:16.691
+Again, sole trader or locum, it tells me
+which one is I guess better for
+
+00:15:16.691 --> 00:15:21.651
+me, how much I'm earning in the year,
+which one I'll keep more money with
+
+00:15:21.651 --> 00:15:28.391
+basically. As you can see, if this is my
+income, £28,682, I earn more as
+
+00:15:28.391 --> 00:15:30.091
+a sole trader, let's say it was 50K.
+
+00:15:31.191 --> 00:15:32.991
+Again, sole trader, you keep more.
+
+00:15:33.811 --> 00:15:38.311
+So it's not a financial advice, but
+again, it's a good guide which you can
+
+00:15:38.311 --> 00:15:39.691
+talk to your accountant about.
+
+00:15:39.811 --> 00:15:41.411
+You can bring this information to them.
+
+00:15:43.331 --> 00:15:47.231
+So making tax digital is another feature
+which I'd recommend that you look
+
+00:15:47.231 --> 00:15:51.891
+into. And again, all the information is
+there, so I'm not going to go through
+
+00:15:51.891 --> 00:15:59.671
+that. But it's a good record which
+you can export to HMRC if that's
+
+00:16:00.258 --> 00:16:06.298
+The penultimate feature is accounting but
+that's essentially budgeting where
+
+00:16:06.298 --> 00:16:09.678
+you can budget basically about this
+month whether you're on a budget for
+
+00:16:09.678 --> 00:16:13.838
+the future whether you want to see how
+you budgeted last month three month
+
+00:16:13.838 --> 00:16:17.278
+february or anything like this but you
+can budget let's say this is the
+
+00:16:17.278 --> 00:16:21.858
+one that i go in for my invoice if you
+have other incomes you can add that
+
+00:16:21.858 --> 00:16:22.658
+there
+
+00:16:23.218 --> 00:16:27.378
+saving an interesting investing story if
+you want to add that there as well
+
+00:16:27.378 --> 00:16:32.098
+but you can type in the things that you
+typically pay for you can add your
+
+00:16:32.098 --> 00:16:34.978
+own things like i say that
+i want to add call
+
+00:16:36.078 --> 00:16:41.038
+transport car is the kind of overview
+the title of this is petrol let's
+
+00:16:41.038 --> 00:16:47.878
+say i pay 280 a month for petrol it will
+be added and then it gives us a
+
+00:16:47.878 --> 00:16:51.138
+pie based on how you i guess want to
+spend the month so if i want to be
+
+00:16:51.138 --> 00:16:56.338
+a heavy saver this month this was my
+what came in my tax on what caused
+
+00:16:56.338 --> 00:17:02.178
+blah blah blah so you see petrol has
+been added to this kind of pie now
+
+00:17:02.178 --> 00:17:06.998
+but it will split the pie based on
+everything how how it would recommend
+
+00:17:06.998 --> 00:17:11.658
+that you budget which again anything can
+be i guess glossed over with your
+
+00:17:11.658 --> 00:17:16.958
+financial advice it also tells me how
+balanced my pie is um or that i should
+
+00:17:16.958 --> 00:17:21.538
+adjust it how how you should adjust it
+and then suggestions on where to
+
+00:17:21.538 --> 00:17:23.458
+cut back if that's
+something that you do want
+
+00:17:24.558 --> 00:17:27.678
+for example petrol
+
+00:17:28.778 --> 00:17:37.098
+um income so let's say i work as a tutor
+and monthly i'm earning 300 pounds
+
+00:17:38.638 --> 00:17:45.938
+i can add that to my income and that
+will adjust in my pie so for score
+
+00:17:45.938 --> 00:17:50.958
+up our income has been added below for
+300 so now i'm earning a little bit
+
+00:17:50.958 --> 00:17:54.698
+more monthly which is i guess always good
+
+00:17:55.879 --> 00:18:01.199
+So a lot of helpful features, savings, a
+lot of I guess pharmacist are not
+
+00:18:01.199 --> 00:18:05.079
+really knowledgeable in terms of
+savings, so it's just a helpful overview
+
+00:18:05.079 --> 00:18:08.419
+of the different types of saving
+accounts that you can have, cash ISAs,
+
+00:18:08.639 --> 00:18:12.399
+lifetime ISAs, types of
+interest and what not.
+
+00:18:13.499 --> 00:18:18.119
+Money saved based on a certain
+percentage AER, if you want to search of
+
+00:18:18.119 --> 00:18:22.199
+what that actually looks like in terms of
+just, instead of just having numbers
+
+00:18:22.199 --> 00:18:23.879
+there, that's a helpful feature.
+
+00:18:24.537 --> 00:18:29.737
+And then finally our pharmacies So we can
+see the different pharmacies how
+
+00:18:29.737 --> 00:18:33.537
+many invoices we've sent them if any of
+them owe us money So I can see high
+
+00:18:33.537 --> 00:18:39.337
+street pharmacy. They owe me 995 pounds
+From this one, which has not been
+
+00:18:39.337 --> 00:18:41.587
+paid yet. It's my voice for that
+
+00:18:42.687 --> 00:18:43.487
+So
+
+00:18:44.187 --> 00:18:48.047
+When you're working at a new pharmacy I
+feel like it's easier to just write
+
+00:18:48.047 --> 00:18:51.487
+the pharmacy write their details down
+what we're going to invoice Save that
+
+00:18:51.487 --> 00:18:55.047
+pharmacy and that just helps you keep a
+track of everything the different
+
+00:18:55.047 --> 00:18:58.927
+pharmacies We worked out how much each
+of them are you so you can fill in
+
+00:18:58.927 --> 00:19:02.787
+from there. But yeah, that's
+KASA.Rx Thank you so much.
+
+00:19:03.047 --> 00:19:08.427
+I hope you have a fun time testing that
+again any Feedback for free and
+
+00:19:08.427 --> 00:19:10.647
+I would really appreciate
+that you send that over
+
