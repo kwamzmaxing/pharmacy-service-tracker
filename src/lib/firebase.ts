@@ -4,7 +4,7 @@ import { connectFirestoreEmulator, initializeFirestore, persistentLocalCache, pe
 import { emulator, firebaseConfig } from "@/config"
 import { isNative } from "./native"
 
-const app = initializeApp(
+export const app = initializeApp(
   emulator ? { apiKey: "demo-key", authDomain: "localhost", projectId: "demo-tracker", appId: "demo" } : firebaseConfig,
 )
 // In the iPhone app, sign-in happens on the iPhone's own screens, so skip the web pop-up machinery

@@ -1,0 +1,50 @@
+name: Publish receipt reader
+
+# Publishes the server function that reads receipt photos with Claude (functions/), separately from the
+# website, so a problem here never stops the site publishing. Needs two repository secrets:
+#   FIREBASE_SERVICE_ACCOUNT  (the same one the website uses, with the extra roles in SETUP.md)
+#   ANTHROPIC_API_KEY         (from platform.claude.com → API keys; saved into Google Secret Manager here)
+on:
+  push:
+    branches: [main]
+    paths: ["functions/**", ".github/workflows/functions.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: functions
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+      HAS_ANTHROPIC: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: functions
+      - run: npm run build
+        working-directory: functions
+      - name: Not ready to publish
+        if: env.HAS_FIREBASE != 'true' || env.HAS_ANTHROPIC != 'true'
+        run: echo "::warning::Add the FIREBASE_SERVICE_ACCOUNT and ANTHROPIC_API_KEY repository secrets to publish the receipt reader. See SETUP.md, 'Reading receipts with AI'."
+      - name: Publish
+        if: env.HAS_FIREBASE == 'true' && env.HAS_ANTHROPIC == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          key="$RUNNER_TEMP/firebase-key.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
+          export GOOGLE_APPLICATION_CREDENTIALS="$key"
+          trap 'rm -f "$key"' EXIT
+          # Keep the Anthropic key in Google Secret Manager (never in the code or the app)
+          printf '%s' "$ANTHROPIC_API_KEY" | npx --yes firebase-tools@15 functions:secrets:set ANTHROPIC_API_KEY --data-file=- --project service-tracker-invoice --non-interactive --force
+          npx --yes firebase-tools@15 deploy --only functions --project service-tracker-invoice --non-interactive --force

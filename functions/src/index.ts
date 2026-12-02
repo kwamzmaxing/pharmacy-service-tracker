@@ -1,0 +1,67 @@
+// KASA.Rx server functions. readReceipt: a logged-in user sends a receipt photo; Claude reads the amount,
+// date, shop and category so the app can fill in the expense. The photo isn't stored here.
+import Anthropic from "@anthropic-ai/sdk"
+import { initializeApp } from "firebase-admin/app"
+import { getFirestore } from "firebase-admin/firestore"
+import { defineSecret } from "firebase-functions/params"
+import { HttpsError, onCall } from "firebase-functions/v2/https"
+import { logger } from "firebase-functions"
+import { SCHEMA, SYSTEM, cleanReading } from "./receipt.js"
+
+initializeApp()
+const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
+const DAILY_LIMIT = 30
+const MAX_BYTES = 1_500_000
+
+export const readReceipt = onCall(
+  { region: "europe-west2", secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 90, memory: "512MiB", maxInstances: 10 },
+  async (req) => {
+    if (!req.auth) throw new HttpsError("unauthenticated", "Log in to read receipts.")
+    const image = (req.data as { image?: unknown } | null)?.image
+    const m = typeof image === "string" ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(image) : null
+    if (!m) throw new HttpsError("invalid-argument", "Send a JPEG, PNG or WebP photo.")
+    if (m[2].length > MAX_BYTES * 1.37) throw new HttpsError("invalid-argument", "That photo is too large.")
+
+    // A daily allowance per person, so the service can't be run up by mistake or misuse
+    const today = new Date().toISOString().slice(0, 10)
+    const quota = getFirestore().doc(`receiptReads/${req.auth.uid}`)
+    await getFirestore().runTransaction(async (t) => {
+      const q = (await t.get(quota)).data() as { day?: string; n?: number } | undefined
+      const n = q?.day === today ? (q.n ?? 0) : 0
+      if (n >= DAILY_LIMIT) throw new HttpsError("resource-exhausted", `You can read up to ${DAILY_LIMIT} receipts a day. Fill this one in yourself, or try again tomorrow.`)
+      t.set(quota, { day: today, n: n + 1 })
+    })
+
+    const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() })
+    try {
+      const res = await client.beta.messages.create({
+        model: "claude-opus-5-5",
+        max_tokens: 4000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+        system: SYSTEM,
+        messages: [{
+          role: "user",
+          content: [
+            { type: "image", source: { type: "base64", media_type: m[1] as "image/jpeg" | "image/png" | "image/webp", data: m[2] } },
+            { type: "text", text: "Read this receipt." },
+          ],
+        }],
+      })
+      if (res.stop_reason === "refusal") throw new HttpsError("failed-precondition", "This receipt couldn’t be read. Fill it in yourself.")
+      const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("")
+      let json: unknown
+      try { json = JSON.parse(text) } catch { throw new HttpsError("internal", "The receipt reader gave an answer the app couldn’t use. Try again.") }
+      logger.info("receipt read", { uid: req.auth.uid, model: res.model, input: res.usage.input_tokens, output: res.usage.output_tokens })
+      return cleanReading(json, today)
+    } catch (e) {
+      if (e instanceof HttpsError) throw e
+      if (e instanceof Anthropic.RateLimitError) throw new HttpsError("resource-exhausted", "The receipt reader is busy. Try again in a minute.")
+      if (e instanceof Anthropic.AuthenticationError) { logger.error("Anthropic key rejected"); throw new HttpsError("unavailable", "Receipt reading isn’t set up yet.") }
+      if (e instanceof Anthropic.APIError) { logger.error("Anthropic error", { status: e.status, message: e.message }); throw new HttpsError("unavailable", "The receipt reader isn’t available right now. Try again later.") }
+      logger.error("readReceipt failed", e)
+      throw new HttpsError("internal", "Something went wrong reading the receipt. Try again.")
+    }
+  },
+)

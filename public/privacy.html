@@ -49,7 +49,7 @@
   </header>
 
   <h1>Privacy policy and disclaimer</h1>
-  <p class="updated">Last updated 30 November 2026</p>
+  <p class="updated">Last updated 2 December 2026</p>
 
   <section>
     <p class="summary"><strong>In short:</strong> your entries, invoices and expenses belong to you. Only you can see them. We use them only to run the tracker for you, we never sell them, and you can download or delete everything at any time.</p>
@@ -126,6 +126,7 @@
       <li><strong>Apple</strong> handles Sign in with Apple, if you use it.</li>
       <li><strong>Google Firebase Hosting</strong> hosts the website at kasarx.co.uk. While we move, the old address on <strong>GitHub Pages</strong> stays up and then only redirects to kasarx.co.uk.</li>
       <li>When you work out a journey, or see travel times for your upcoming shifts, the starting point (for example your home postcode) and the pharmacy’s postcode or address are sent to <strong>postcodes.io</strong> and <strong>OpenStreetMap Nominatim</strong> to find them, and to <strong>OSRM</strong> to measure the driving route. Directions buttons open <strong>Google Maps</strong>, <strong>Waze</strong> or <strong>Apple Maps</strong> with the same two places, under those services’ own privacy policies. Map images come from <strong>OpenStreetMap</strong>. These services do not receive your name or account details.</li>
+      <li><strong>Reading receipts:</strong> only when you tap “Read receipt” on an expense, that receipt photo is sent through our server (<strong>Google Cloud Functions</strong>, London) to <strong>Anthropic</strong>, which makes the Claude AI, to read the amount, date, shop and category. Your name and other tracker data aren’t sent with it. Our server doesn’t keep the photo; it only counts how many receipts you’ve had read that day. Anthropic processes the photo for us under its commercial terms and data processing addendum, which don’t allow it to train its AI on it. A receipt can show other details, such as the last digits of a card, so you can choose not to use “Read receipt” and fill the expense in yourself.</li>
       <li><strong>Google Fonts</strong> supplies the typefaces.</li>
     </ul>
     <p>Some of these providers may process data outside the UK. Where they do, they use safeguards recognised under UK data protection law.</p>
@@ -155,6 +156,7 @@
       <tr><th>Information</th><th>How long</th></tr>
       <tr><td>Your account and tracker (entries, invoices, pharmacies, shifts, journeys, expenses, receipt photos, budget, settings, bank and invoice details)</td><td>Until you delete them or your account. We don’t delete inactive accounts automatically, because you may need your records for HMRC (see below)</td></tr>
       <tr><td>Crash reports</td><td>90 days</td></tr>
+      <tr><td>How many receipts you’ve had read today</td><td>A single count, replaced the next day you use it</td></tr>
       <tr><td>Emails sent through the administrator for you</td><td>The invoice PDF is removed as soon as the email is sent; the rest is deleted 30 days after it’s sent or marked not sent</td></tr>
       <tr><td>“Talk to an accountant” requests</td><td>Until you withdraw it, or 12 months after we’ve passed it on</td></tr>
       <tr><td>Copies of requests in our business inbox</td><td>Deleted within 12 months, or sooner if you ask</td></tr>

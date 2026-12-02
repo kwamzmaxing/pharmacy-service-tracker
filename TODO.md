@@ -43,6 +43,13 @@ Last updated 25 November 2026. Tick items off as you go.
 - [ ] Optional: Cyber Essentials
 - [ ] Ongoing: delete accountant-request emails older than 12 months from KASA.Scripts@gmail.com (the privacy policy promises this)
 
+## 5b. Turn on AI receipt reading (SETUP.md, "Reading receipts with AI")
+- [ ] Create an Anthropic API key at platform.claude.com, add billing and a monthly spend limit
+- [ ] Add it to GitHub as the `ANTHROPIC_API_KEY` repository secret
+- [ ] Add the publishing roles to the Firebase service account in Google Cloud IAM
+- [ ] Run "Publish receipt reader" in GitHub Actions, then turn on "Show Read receipt (AI)" on the Admin page
+- [ ] Ask a solicitor to check the privacy policy's new Anthropic paragraph (with the other documents)
+
 ## 6. Future features
 - [x] Google Calendar sync from any page, not just Shifts
 - [x] Accounting: monthly outgoings by category, smarter split, 5-star balance score and cut-back ideas

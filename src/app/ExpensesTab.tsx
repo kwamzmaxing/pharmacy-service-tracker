@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { Camera, Download, Image as ImageIcon, Plus, Receipt, Trash2, X } from "lucide-react"
+import { Camera, Download, Image as ImageIcon, Plus, Receipt, Sparkles, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { categoryName, EXPENSE_CATEGORIES, fmtDate, money, monthLabel, plural, taxYear, taxYearsWithData, today, uid, taxSummary, tradingAllowance, type Expense, type ExpenseCategory } from "@/lib/model"
-import { deleteReceipt, getReceipt, saveReceipt } from "@/lib/cloud"
+import { deleteReceipt, getReceipt, getSettings, saveReceipt } from "@/lib/cloud"
 import { shrinkImage } from "@/lib/images"
+import { readReceipt } from "@/lib/receiptReader"
 import { saveFile } from "@/lib/store"
 import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
@@ -186,6 +187,11 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
   const [clientId, setClientId] = useState(shiftClient(today()))
   const [photo, setPhoto] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [readNote, setReadNote] = useState("")
+  // "Read receipt" shows once the site owner has published the reader (a switch on the admin page)
+  const [aiOn, setAiOn] = useState(false)
+  useEffect(() => { getSettings().then((x) => setAiOn(!!x?.receiptAi)).catch(() => {}) }, [])
   const fileRef = useRef<HTMLInputElement>(null)
   const libraryRef = useRef<HTMLInputElement>(null)
   // Link to the shift that day: pick the pharmacy you logged work for on that date
@@ -196,8 +202,30 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
     if (!f) return
     try {
       setPhoto(await shrinkImage(f))
+      setReadNote("")
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn’t read that photo.")
+    }
+  }
+  // Claude reads the photo and fills in what it can; the person checks it before saving
+  async function read() {
+    if (!photo) return
+    setReading(true)
+    setReadNote("")
+    try {
+      const r = await readReceipt(photo)
+      if (!r.isReceipt) { setReadNote("That doesn’t look like a receipt. Check the photo, or fill the details in yourself."); return }
+      const filled: string[] = []
+      if (r.total !== null) { setAmount(r.total.toFixed(2)); filled.push("amount") }
+      if (r.date) { setDate(r.date); filled.push("date") }
+      if (r.category) { setCategory(r.category); filled.push("category") }
+      const what = [r.description, r.merchant && r.description && !r.description.toLowerCase().includes(r.merchant.toLowerCase()) ? `(${r.merchant})` : r.description ? "" : r.merchant].filter(Boolean).join(" ")
+      if (what) { setDesc(what.slice(0, 100)); filled.push("description") }
+      setReadNote(filled.length ? `Filled in the ${filled.join(", ")}. Check them before saving: the reader can make mistakes.` : "Nothing could be read from this photo. Fill the details in yourself.")
+    } catch (e) {
+      setReadNote(e instanceof Error ? e.message : "The receipt couldn’t be read.")
+    } finally {
+      setReading(false)
     }
   }
   async function save(e: React.FormEvent) {
@@ -256,7 +284,8 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
           {photo ? (
             <div className="flex items-center gap-3">
               <img src={photo} alt="Receipt preview" className="h-16 w-12 rounded border object-cover" />
-              <Button type="button" variant="ghost" size="sm" onClick={() => setPhoto(null)}>Remove photo</Button>
+              {aiOn && <Button type="button" variant="outline" size="sm" disabled={reading} onClick={read}><Sparkles /> {reading ? "Reading…" : "Read receipt"}</Button>}
+              <Button type="button" variant="ghost" size="sm" onClick={() => { setPhoto(null); setReadNote("") }}>Remove photo</Button>
             </div>
           ) : (
             <>
@@ -265,6 +294,11 @@ function ExpenseForm({ onDone }: { onDone: () => void }) {
             </>
           )}
         </div>
+        {photo && aiOn && (
+          <p role="status" className="text-[12.5px] text-muted-foreground">
+            {readNote || "“Read receipt” sends this photo to Claude, Anthropic’s AI, to fill in the amount, date and category. It isn’t used to train AI."}
+          </p>
+        )}
         <div className="flex gap-2 pt-1">
           <Button type="submit" className="h-11 px-6" disabled={busy}>{busy ? "Saving…" : "Save expense"}</Button>
           <Button type="button" variant="ghost" className="h-11" onClick={onDone}>Cancel</Button>

@@ -121,6 +121,9 @@ service cloud.firestore {
       allow delete: if me(uid) || isAdmin();
     }
 
+    // receiptReads/{uid}: how many receipts each person has had read today. Only the server function
+    // (which bypasses these rules) reads and writes it; there's no rule here, so the app can't.
+
     match /admins/{uid} {
       allow read: if me(uid);
       allow write: if false;

@@ -139,3 +139,24 @@ The iPhone app is the same KASA.Rx, packaged with Capacitor (`capacitor.config.t
 
 - GitHub → **Actions → iPhone app (TestFlight) → Run workflow**. About 15–25 minutes, then Apple processes it (usually 5–30 minutes).
 - **App Store Connect → your app → TestFlight**: add yourself (and up to 100 people with App Store Connect access) to an **Internal Testing** group; they install it with Apple's **TestFlight** app. Testers outside your team go in an **External Testing** group, which Apple reviews first (Beta App Review).
+
+## Reading receipts with AI (Claude)
+
+The “Read receipt” button sends a receipt photo to a small server function (`functions/`, Google Cloud, London),
+which asks Claude (Anthropic) for the amount, date, shop and category. Your Anthropic key stays in Google Secret
+Manager; it is never in the app. Each person can read up to 30 receipts a day. Roughly 1–2p per receipt on your
+Anthropic account (Claude Opus 5.5 at $4 / $20 per million input / output tokens; a receipt photo is a few thousand tokens).
+
+1. **Anthropic key:** sign up at platform.claude.com, add billing, then **API keys → Create key** (name it `kasarx-receipts`).
+   Set a monthly spend limit under **Limits** so costs can't run away.
+2. **GitHub secret:** repository **Settings → Secrets and variables → Actions → New repository secret**:
+   name `ANTHROPIC_API_KEY`, value the key. (Never paste the key anywhere else.)
+3. **Permissions for the publishing account:** Google Cloud console → **IAM & Admin → IAM**, find the service account
+   used for `FIREBASE_SERVICE_ACCOUNT` (…@service-tracker-invoice.iam.gserviceaccount.com), **Edit** and add these roles:
+   Cloud Functions Admin, Cloud Run Admin, Service Account User, Secret Manager Admin, Cloud Build Editor,
+   Artifact Registry Administrator, Service Usage Admin.
+4. **Publish:** after the code is merged, GitHub → **Actions → Publish receipt reader → Run workflow**
+   (it also runs by itself whenever `functions/` changes).
+5. **Switch it on:** KASA.Rx → Admin → turn on **Show “Read receipt” (AI)**.
+
+If a read fails, Google Cloud console → **Logging** (or Firebase → Functions → Logs) shows the reason.
