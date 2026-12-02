@@ -52,7 +52,16 @@
         ]
       },
       {
-        "source": "!/assets/**",
+        "source": "/media/**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=86400"
+          }
+        ]
+      },
+      {
+        "source": "!/@(assets|media)/**",
         "headers": [
           {
             "key": "Cache-Control",
