@@ -110,7 +110,7 @@ export async function isAdmin(uid: string) {
     return false
   }
 }
-export type PublicSettings = { adminName: string; relay: boolean; sheetId?: string; sheetUrl?: string; sheetUpdatedAt?: string; /** Sign in with Apple is set up in Firebase. */ apple?: boolean }
+export type PublicSettings = { adminName: string; relay: boolean; sheetId?: string; sheetUrl?: string; sheetUpdatedAt?: string; /** Sign in with Apple is set up in Firebase. */ apple?: boolean; /** The receipt reader (Claude) is published and has its key. */ receiptAi?: boolean }
 export async function getSettings(): Promise<PublicSettings | null> {
   try {
     const s = await getDoc(doc(db, "settings", "public"))

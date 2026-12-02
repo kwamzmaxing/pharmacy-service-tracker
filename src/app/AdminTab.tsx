@@ -260,6 +260,13 @@ export function AdminTab() {
             </label>
             <Switch id="adm-apple" checked={!!s?.apple} onCheckedChange={(v) => update({ apple: v })} />
           </div>
+          <div className="flex items-center justify-between gap-3">
+            <label htmlFor="adm-receipt" className="text-[13px]">
+              <span className="font-semibold">Show “Read receipt” (AI)</span>
+              <span className="block text-muted-foreground">Turn on only after the receipt reader is published with your Anthropic key (see SETUP.md). Each read costs a little on your Anthropic account.</span>
+            </label>
+            <Switch id="adm-receipt" checked={!!s?.receiptAi} onCheckedChange={(v) => update({ receiptAi: v })} />
+          </div>
           {s && <Field id="adm-name2" key={s.adminName} label="Name shown to account holders" defaultValue={s.adminName} className="max-w-sm"
             onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.adminName && update({ adminName: e.target.value.trim() })} />}
           <div className="text-[12.5px] text-muted-foreground">
