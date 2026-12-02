@@ -18,6 +18,7 @@ import { useTrips } from "@/app/useTrips"
 import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, type Me, type Tab } from "@/app/ctx"
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
 import { AuthScreen } from "@/app/AuthScreen"
+import { Landing } from "@/app/Landing"
 import { setErrorPage } from "@/lib/errors"
 import { lockSettings } from "@/lib/appLock"
 import { isNative } from "@/lib/native"
@@ -125,6 +126,14 @@ export default function App() {
   const [data, setData] = useState<Data | null>(null)
   const [phase, setPhase] = useState<"starting" | "auth" | "loading" | "ready" | "error">("starting")
   const [authNotice, setAuthNotice] = useState("")
+  // Logged-out visitors to the website see the front page first; #login and #signup open the log-in screen.
+  // The iPhone app and the installed web app go straight to logging in.
+  const [hash, setHash] = useState(() => (typeof location !== "undefined" ? location.hash : ""))
+  useEffect(() => {
+    const on = () => setHash(location.hash)
+    window.addEventListener("hashchange", on)
+    return () => window.removeEventListener("hashchange", on)
+  }, [])
   const [tab, setTab] = useState<Tab>("home")
   const [logMode, setLogMode] = useState<LogMode>("service")
   const [welcome, setWelcome] = useState(false)
@@ -227,6 +236,8 @@ export default function App() {
     setWelcome(isNew)
     setLocked(!!lockSettings(u.uid))
     setPhase("ready")
+    // Logged in from #login or #signup: tidy the address so a later log-out shows the front page
+    if (location.hash === "#login" || location.hash === "#signup") { history.replaceState(null, "", location.pathname + location.search); setHash("") }
     // Once a day per device at most: after that, overdue invoices wait in Home's "What to do next"
     if (followUpsDue(d).length) {
       let seen = ""
@@ -409,7 +420,12 @@ export default function App() {
     return <Splash message="This copy of the tracker isn’t connected to Firebase yet. Fill in src/config.ts with your Firebase project’s web settings (see SETUP.md), then rebuild." />
   if (phase === "error")
     return <><Splash message="Your tracker can’t be reached right now. Check your connection and try again."><div><Button onClick={() => auth.currentUser && openUser(auth.currentUser)}>Try again</Button></div></Splash>{toaster}</>
-  if (phase === "auth") return <><AuthScreen notice={authNotice} />{toaster}</>
+  if (phase === "auth") {
+    const installed = isNative() || window.matchMedia?.("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true
+    if (!installed && !authNotice && hash !== "#login" && hash !== "#signup")
+      return <Landing onLogin={() => { location.hash = "login" }} onSignup={() => { location.hash = "signup" }} />
+    return <><AuthScreen key={hash} notice={authNotice} startMode={hash === "#signup" ? "up" : "in"} onHome={installed ? undefined : () => { setAuthNotice(""); history.pushState(null, "", location.pathname + location.search); setHash(""); window.scrollTo(0, 0) }} />{toaster}</>
+  }
   if (phase !== "ready" || !api || !data || !me) return <Splash message={phase === "loading" ? "Opening your tracker…" : "Starting…"} />
   if (locked) return <><LockScreen uid={me.uid} onUnlocked={() => setLocked(false)} onLogOut={() => { setLocked(false); leave("You’ve logged out.") }} />{toaster}</>
 
