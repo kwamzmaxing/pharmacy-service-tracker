@@ -18,6 +18,8 @@ import { addCalendarEvent, calendarLink, GOOGLE_HELP, GoogleError, sendMail } fr
 import { useApp, type AskOptions, type EmailKind } from "./ctx"
 import { InvoiceDoc } from "./invoice"
 import { InvoiceEditor } from "./InvoiceEditor"
+import { linkUrl, newToken } from "@/lib/invoiceLinks"
+import { InvoiceLinkPanel } from "./InvoiceLinkPanel"
 import { Pill } from "./bits"
 
 const STATUS_LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" } as const
@@ -151,6 +153,7 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
             <div data-theme="light" className="min-w-0 rounded-xl bg-white p-5 sm:p-7">
               <InvoiceDoc inv={inv} logo={data.profile.logo} />
             </div>
+            <InvoiceLinkPanel inv={inv} />
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
               <CalendarDays className="size-4" />
               {inv.calendarAt ? <>Payment date is in your Google Calendar.</> : <>Payment expected {fmtDate(inv.due)}.</>}
@@ -208,6 +211,10 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
   useEffect(() => {
     if (!inv) return
     const t = kind === "invoice" ? invoiceEmailText(inv, data.profile) : reminderText(inv, data.profile)
+    // Every emailed invoice gets its private link, so the pharmacy can view it, say it's paid or ask a question
+    let token = inv.shareId
+    if (!token) { const fresh = (token = newToken()); commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x && !x.shareId) x.shareId = fresh }) }
+    t.body = t.body.replace(/\n\nKind regards,/, `\n\nView or download this invoice, and let me know when it’s paid, here:\n${linkUrl(token)}\n\nKind regards,`)
     setTo(inv.to.email || data.clients.find((c) => c.id === inv.clientId)?.email || data.profile.billToEmail || "")
     setSubject(t.subject)
     setBody(t.body)

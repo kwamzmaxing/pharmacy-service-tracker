@@ -11,8 +11,9 @@ import { cn } from "@/lib/utils"
 import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, Wordmark } from "../brand"
 import { HomePage } from "./Home"
 import { POSTS } from "./posts"
+import { InvoiceLinkPage } from "./InvoiceLink"
 
-export type SitePage = "home" | "about" | "guide" | "faq" | "contact" | "blog" | `blog/${string}`
+export type SitePage = "home" | "about" | "guide" | "faq" | "contact" | "blog" | `blog/${string}` | `i/${string}`
 const BASE = import.meta.env.BASE_URL
 
 /** The page for an address, or null when it isn't part of the public site. */
@@ -22,6 +23,7 @@ export function sitePageFor(pathname: string): SitePage | null {
   if (clean === "") return "home"
   if (clean === "about" || clean === "guide" || clean === "faq" || clean === "contact" || clean === "blog") return clean
   if (/^blog\/[a-z0-9-]+$/.test(clean)) return clean as SitePage
+  if (/^i\/[A-Za-z0-9_-]{20,64}$/.test(clean)) return clean as SitePage
   return null
 }
 const href = (page: SitePage) => BASE + (page === "home" ? "" : page)
@@ -41,8 +43,9 @@ export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
   const [menu, setMenu] = useState(false)
   const post = page.startsWith("blog/") ? POSTS.find((p) => `blog/${p.slug}` === page) : undefined
   useEffect(() => {
-    document.title = post ? `${post.title} · ${BRAND}` : TITLES[page] || TITLES.home
     setMenu(false)
+    if (page.startsWith("i/")) return // the invoice page sets its own title
+    document.title = post ? `${post.title} · ${BRAND}` : TITLES[page] || TITLES.home
   }, [page, post])
   const section = page.startsWith("blog") ? "blog" : page
   const go = (to: string) => { setMenu(false); nav(to) }
@@ -86,6 +89,7 @@ export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
           : page === "faq" ? <Faq nav={go} />
           : page === "contact" ? <Contact />
           : page === "blog" ? <Blog nav={go} />
+          : page.startsWith("i/") ? <InvoiceLinkPage token={page.slice(2)} />
           : post ? <PostPage post={post} nav={go} />
           : <NotFound nav={go} />}
       </div>

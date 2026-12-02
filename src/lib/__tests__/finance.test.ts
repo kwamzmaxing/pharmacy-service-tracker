@@ -114,3 +114,15 @@ describe("What to do next", () => {
     expect(reminderText(inv, d.profile).body).toContain("within 7 days")
   })
 })
+
+import { unpaidByAge } from "../finance"
+describe("Unpaid invoices by age", () => {
+  it("bands unpaid invoices by days since the invoice date; paid ones don't count", () => {
+    const d = newData("T")
+    const inv = (id: string, issued: string, total: number, status: "paid" | "unpaid" = "unpaid") =>
+      ({ id, number: id, issued, due: issued, terms: "14th", period: "", status, paidDate: status === "paid" ? issued : null, total, from: {}, to: { name: "", address: "", email: "" }, pay: {}, lines: [], entryIds: [], reminders: [], created: "" }) as unknown as Invoice
+    d.invoices.push(inv("a", "2026-12-01", 100), inv("b", "2026-11-18", 50), inv("c", "2026-11-02", 25.5), inv("d", "2026-11-01", 10), inv("e", "2026-09-01", 7), inv("p", "2026-12-01", 999, "paid"))
+    const b = unpaidByAge(d, "2026-12-02")
+    expect(b.map((x) => [x.amount, x.count])).toEqual([[150, 2], [25.5, 1], [10, 1], [7, 1]]) // 1 and 14 days, 30 days, 31 days, 92 days
+  })
+})

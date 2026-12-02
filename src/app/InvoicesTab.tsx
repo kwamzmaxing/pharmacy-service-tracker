@@ -8,7 +8,8 @@ import { MonthlyBars } from "./charts"
 import { useApp } from "./ctx"
 import { Callout, Chips, Empty, Ledger, Panel, Pill } from "./bits"
 import { markPaid } from "./dialogs"
-import { expectedPayment, repeatLatePayers } from "@/lib/finance"
+import { expectedPayment, repeatLatePayers, unpaidByAge } from "@/lib/finance"
+import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
 
 type Filter = "all" | "unpaid" | "overdue" | "paid"
 type Sort = "issued-desc" | "issued-asc" | "due"
@@ -42,6 +43,8 @@ export function InvoicesTab() {
   }
   const lateIds = new Set(repeatLatePayers(data).map((r) => r.clientId))
   const owedBy = Object.values(owedMap).sort((a, b) => b.amount - a.amount)
+  const ages = unpaidByAge(data)
+  const ageMax = Math.max(...ages.map((a) => a.amount), 0)
 
   const rows = all
     .filter((x) => filter === "all" || (filter === "unpaid" ? x.s !== "paid" : x.s === filter))
@@ -80,6 +83,23 @@ export function InvoicesTab() {
           { label: "Average time to pay", value: avgDays === null ? "—" : plural(avgDays, "day"), sub: avgDays === null ? "Shows once invoices are paid" : "From invoice to payment" },
         ]}
       />
+
+      {out.length > 0 && (
+        <Panel title="Unpaid, by how long ago you invoiced" aside={money(sum(out))}>
+          <ul className="grid gap-2.5" aria-label="Unpaid invoices by age">
+            {ages.map((a, k) => (
+              <li key={a.label} className="grid grid-cols-[92px_1fr_auto] items-center gap-3 text-[13.5px]">
+                <span className="text-muted-foreground">{a.label}</span>
+                <span className="h-2.5 overflow-hidden rounded-full bg-secondary" aria-hidden>
+                  <span className={cn("block h-full rounded-full", k < 2 ? "bg-primary" : k === 2 ? "bg-warn" : "bg-destructive")} style={{ width: ageMax ? `${Math.max(a.amount ? 3 : 0, (a.amount / ageMax) * 100)}%` : 0 }} />
+                </span>
+                <span className="num text-right"><b className="font-semibold">{money(a.amount)}</b><span className="ml-1.5 text-[12px] text-muted-foreground">{a.count ? plural(a.count, "invoice") : ""}</span></span>
+              </li>
+            ))}
+          </ul>
+          {ages[3].count > 0 && <p className="mt-3 text-[12.5px] text-danger-ink">{money(ages[3].amount)} has been unpaid for over 60 days. Consider a firm final reminder, or a call to the pharmacy.</p>}
+        </Panel>
+      )}
 
       {due.length > 0 && (
         <Callout tone="danger">
@@ -170,6 +190,7 @@ export function InvoicesTab() {
 }
 
 function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPaid, onPaidDate }: { i: Invoice; s: Status; p: Profile; expected: ReturnType<typeof expectedPayment> | null; late: boolean; onView: () => void; onEdit: () => void; onEmail: (k: "invoice" | "followup") => void; onDelete: () => void; onPaid: (p: boolean) => void; onPaidDate: () => void }) {
+  const link = linkStatus(useLinkEvents()[i.id])
   const next = nextFollowUp(i, p)
   const followDue = next !== null && today() >= next
   const dTo = daysBetween(today(), i.due)
@@ -197,6 +218,13 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
           {last && <> · {plural(i.reminders.length, "follow-up")}, last {fmtDate(isoOf(new Date(last)))}</>}
           {s !== "paid" && next && (followDue ? <> · <span className="font-semibold text-danger-ink">follow-up due</span></> : <> · next follow-up {fmtDate(next)}</>)}
         </div>
+        {i.shareId && (link.viewed || link.paid || link.queries.length > 0) && (
+          <div className="text-[12.5px]">
+            {link.paid && s !== "paid" ? <span className="font-semibold text-ok-ink">Pharmacy says paid {fmtDate(link.paid.date || "")}</span>
+              : link.viewed ? <span className="text-muted-foreground">Pharmacy opened it {link.viewed.at ? fmtDate(isoOf(link.viewed.at)) : ""}</span> : null}
+            {link.queries.length > 0 && <> · <button type="button" onClick={onView} className="font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
+          </div>
+        )}
         <div className="mt-1 flex flex-wrap gap-1">
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onView}>View</Button>
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onEdit}>Edit</Button>
