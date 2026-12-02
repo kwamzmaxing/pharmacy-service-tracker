@@ -7,7 +7,7 @@ const config: CapacitorConfig = {
   appId: "uk.co.kasarx.web",
   appName: "KASA.Rx",
   webDir: "dist",
-  ios: { contentInset: "never", backgroundColor: "#171721", scheme: "KASA.Rx" },
+  ios: { contentInset: "never", backgroundColor: "#171721", scheme: "KASA.Rx", allowsLinkPreview: false },
   plugins: {
     FirebaseAuthentication: { skipNativeAuth: true, providers: ["google.com", "apple.com"] },
   },
