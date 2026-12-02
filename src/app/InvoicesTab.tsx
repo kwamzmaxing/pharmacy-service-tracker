@@ -1,6 +1,6 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Plus } from "lucide-react"
+import { Eye, EyeOff, Plus } from "lucide-react"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, monthly, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
@@ -9,15 +9,21 @@ import { useApp } from "./ctx"
 import { Callout, Chips, Empty, Ledger, Panel, Pill } from "./bits"
 import { markPaid } from "./dialogs"
 import { expectedPayment, repeatLatePayers, unpaidByAge } from "@/lib/finance"
-import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
+import { linkStatus, refreshLinkEvents, useLinkEvents } from "./useInvoiceLinks"
 
 type Filter = "all" | "unpaid" | "overdue" | "paid"
 type Sort = "issued-desc" | "issued-asc" | "due"
 const LABEL: Record<Status, string> = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" }
 
 export function InvoicesTab() {
-  const { data, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
+  const { data, me, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
   const [filter, setFilter] = useState<Filter>("all")
+  // Whether pharmacies have opened their links: checked now, then every minute while this page is open
+  useEffect(() => {
+    refreshLinkEvents(me.uid)
+    const t = setInterval(() => refreshLinkEvents(me.uid), 60_000)
+    return () => clearInterval(t)
+  }, [me.uid])
   const [sort, setSort] = useState<Sort>("issued-desc")
 
   const all = data.invoices.map((i) => ({ i, s: invStatus(i) }))
@@ -218,11 +224,11 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
           {last && <> · {plural(i.reminders.length, "follow-up")}, last {fmtDate(isoOf(new Date(last)))}</>}
           {s !== "paid" && next && (followDue ? <> · <span className="font-semibold text-danger-ink">follow-up due</span></> : <> · next follow-up {fmtDate(next)}</>)}
         </div>
-        {i.shareId && (link.viewed || link.paid || link.queries.length > 0) && (
+        {i.shareId && ((link.paid && s !== "paid") || link.queries.length > 0) && (
           <div className="text-[12.5px]">
-            {link.paid && s !== "paid" ? <span className="font-semibold text-ok-ink">Pharmacy says paid {fmtDate(link.paid.date || "")}</span>
-              : link.viewed ? <span className="text-muted-foreground">Pharmacy opened it {link.viewed.at ? fmtDate(isoOf(link.viewed.at)) : ""}</span> : null}
-            {link.queries.length > 0 && <> · <button type="button" onClick={onView} className="font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
+            {link.paid && s !== "paid" && <span className="font-semibold text-ok-ink">Pharmacy says paid {fmtDate(link.paid.date || "")}</span>}
+            {link.paid && s !== "paid" && link.queries.length > 0 && " · "}
+            {link.queries.length > 0 && <><button type="button" onClick={onView} className="font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
           </div>
         )}
         <div className="mt-1 flex flex-wrap gap-1">
@@ -256,6 +262,13 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
             Paid
           </button>
         </div>
+        {i.shareId && (
+          <span className={cn("flex items-center gap-1 text-[11.5px]", link.viewed ? "font-semibold text-ok-ink" : "text-muted-foreground")}
+            title={link.viewed ? "The pharmacy has opened the invoice link" : "The pharmacy hasn’t opened the invoice link yet"}>
+            {link.viewed ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
+            {link.viewed ? `Opened${link.viewed.at ? ` ${fmtDate(isoOf(link.viewed.at))}` : ""}` : "Not opened"}
+          </span>
+        )}
       </div>
     </li>
   )

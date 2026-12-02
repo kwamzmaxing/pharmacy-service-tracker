@@ -30,7 +30,10 @@ export function useInvoiceLinks(owner: string | undefined, data: Data | null, lo
     if (!owner) return
     refreshLinkEvents(owner)
     const t = setInterval(() => refreshLinkEvents(owner), 5 * 60_000)
-    return () => clearInterval(t)
+    // Back in the app (or the tab): check again straight away
+    const onShow = () => { if (document.visibilityState === "visible") refreshLinkEvents(owner) }
+    document.addEventListener("visibilitychange", onShow)
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow) }
   }, [owner])
   useEffect(() => {
     if (!owner || !data) return
