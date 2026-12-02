@@ -12,7 +12,7 @@ import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, Wordmark } from "../brand"
 import { HomePage } from "./Home"
 import { POSTS } from "./posts"
 
-export type SitePage = "home" | "about" | "faq" | "contact" | "blog" | `blog/${string}`
+export type SitePage = "home" | "about" | "guide" | "faq" | "contact" | "blog" | `blog/${string}`
 const BASE = import.meta.env.BASE_URL
 
 /** The page for an address, or null when it isn't part of the public site. */
@@ -20,7 +20,7 @@ export function sitePageFor(pathname: string): SitePage | null {
   const p = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname.replace(/^\//, "")
   const clean = p.replace(/\/+$/, "")
   if (clean === "") return "home"
-  if (clean === "about" || clean === "faq" || clean === "contact" || clean === "blog") return clean
+  if (clean === "about" || clean === "guide" || clean === "faq" || clean === "contact" || clean === "blog") return clean
   if (/^blog\/[a-z0-9-]+$/.test(clean)) return clean as SitePage
   return null
 }
@@ -32,8 +32,8 @@ function A({ to, nav, className, children, ...rest }: { to: string; nav: Nav; cl
   return <a href={to} className={className} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); nav(to) }} {...rest}>{children}</a>
 }
 
-const LINKS: [SitePage, string][] = [["about", "About"], ["faq", "FAQ"], ["blog", "Blog"], ["contact", "Contact"]]
-const TITLES: Record<string, string> = { home: `${BRAND} · Pharmacy services, run and managed`, about: `About · ${BRAND}`, faq: `FAQ · ${BRAND}`, contact: `Contact · ${BRAND}`, blog: `Blog · ${BRAND}` }
+const LINKS: [SitePage, string][] = [["about", "About"], ["guide", "How to use"], ["faq", "FAQ"], ["blog", "Blog"], ["contact", "Contact"]]
+const TITLES: Record<string, string> = { home: `${BRAND} · Pharmacy services, run and managed`, about: `About · ${BRAND}`, guide: `How to use ${BRAND}`, faq: `FAQ · ${BRAND}`, contact: `Contact · ${BRAND}`, blog: `Blog · ${BRAND}` }
 
 export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
   page: SitePage; nav: Nav; signedIn: boolean; onLogin: () => void; onSignup: () => void; onOpenApp: () => void
@@ -82,6 +82,7 @@ export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
       <div className="flex-1">
         {page === "home" ? <HomePage onLogin={onLogin} onSignup={onSignup} />
           : page === "about" ? <About nav={go} onSignup={onSignup} />
+          : page === "guide" ? <Guide />
           : page === "faq" ? <Faq nav={go} />
           : page === "contact" ? <Contact />
           : page === "blog" ? <Blog nav={go} />
@@ -148,6 +149,54 @@ function About({ nav, onSignup }: { nav: Nav; onSignup: () => void }) {
   )
 }
 
+/* ---------- How to use (walkthrough video) ---------- */
+const GUIDE_CHAPTERS: [number, string][] = [
+  [3.5, "Welcome"], [24, "Logging in"], [44, "Services and rates"], [93.2, "App lock and reminders"], [118.4, "Your account"],
+  [250.6, "Home"], [410.7, "Shifts"], [482, "Logging work"], [569.8, "Invoices"], [681.2, "Insights"], [713.5, "Expenses"],
+  [782, "Tax"], [959.9, "Accounting"], [1075.5, "Savings"], [1104.2, "Pharmacies"],
+]
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`
+function Guide() {
+  const [now, setNow] = useState(0)
+  const jump = (t: number) => {
+    const v = document.getElementById("guide-video") as HTMLVideoElement | null
+    if (!v) return
+    v.currentTime = t
+    v.play().catch(() => {})
+    v.scrollIntoView({ behavior: "smooth", block: "nearest" })
+  }
+  const current = GUIDE_CHAPTERS.reduce((a, c, i) => (now >= c[0] ? i : a), 0)
+  return (
+    <Wrap>
+      <PageHead eyebrow="How to use" title={`A walkthrough of ${BRAND}`}>
+        <p>Every part of the app, step by step: about 19 minutes. Jump to any chapter below, and turn on subtitles with the CC button.</p>
+      </PageHead>
+      <div className="grid gap-6 lg:grid-cols-[1fr_300px] lg:items-start">
+        <video id="guide-video" controls playsInline preload="metadata" poster={`${BASE}media/kasarx-walkthrough.webp`} width={1920} height={1080}
+          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)} className="aspect-video w-full rounded-2xl bg-black" aria-label={`${BRAND} walkthrough video`}>
+          <source src={`${BASE}media/kasarx-walkthrough.mp4`} type="video/mp4" />
+          <track kind="subtitles" srcLang="en" label="English" src={`${BASE}media/kasarx-walkthrough.vtt`} />
+          Your browser can’t play this video.
+        </video>
+        <nav aria-label="Chapters" className="rounded-2xl bg-card p-3">
+          <h2 className="px-2 pb-2 pt-1 text-[13px] font-semibold uppercase tracking-[0.12em] text-brand-teal">Chapters</h2>
+          <ol className="grid">
+            {GUIDE_CHAPTERS.map(([t, title], i) => (
+              <li key={title}>
+                <button type="button" onClick={() => jump(t)} aria-current={i === current && now > 0 ? "true" : undefined}
+                  className={cn("flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-[14.5px] hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", i === current && now > 0 && "bg-secondary font-semibold")}>
+                  <span className="num w-11 flex-none text-[13px] text-muted-foreground">{mmss(t)}</span>{title}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </nav>
+      </div>
+      <p className="text-[13px] text-muted-foreground">Recorded in the beta with example data, so some screens may have changed a little since. Questions? Use the contact page or “Send feedback” in the app.</p>
+    </Wrap>
+  )
+}
+
 /* ---------- FAQ ---------- */
 function Faq({ nav }: { nav: Nav }) {
   const qs: [string, ReactNode][] = [
@@ -166,7 +215,9 @@ function Faq({ nav }: { nav: Nav }) {
   ]
   return (
     <Wrap narrow>
-      <PageHead eyebrow="FAQ" title="Questions and answers" />
+      <PageHead eyebrow="FAQ" title="Questions and answers">
+        <p>New to {BRAND}? <A to={href("guide")} nav={nav} className="font-semibold text-brand-ink hover:underline">Watch the walkthrough video</A> to see every part of the app.</p>
+      </PageHead>
       <div className="divide-y rounded-2xl border">
         {qs.map(([q, a]) => (
           <details key={q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
