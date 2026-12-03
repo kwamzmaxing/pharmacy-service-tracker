@@ -8,7 +8,7 @@ Read only what the message says. Use null for anything it doesn't state; never g
 - date: YYYY-MM-DD. Work out weekday-only or relative dates ("this Saturday", "tomorrow") from today's date, given below. UK dates are day first.
 - start, end: 24-hour HH:MM.
 - rate: the pay as a number in pounds. rate_type "hourly" for a rate per hour, "day" for a fixed amount for the shift.
-- pharmacy_name: the pharmacy's name as written. address: the street address as written. postcode: the UK postcode if given.
+- pharmacy_name: the pharmacy's name as written. address: the street address as written. postcode: the UK postcode if given, or just its first half (for example "BR5") if that is all the message gives.
 - pmr: the pharmacy's computer (PMR) system if mentioned, as one of: ${PMRS.join(", ")}. Use "Other" for any other named system.
 - notes: short practical details for a locum (for example "ACT on site", "flu vaccinations", "parking available"), at most 20 words. No names or phone numbers.
 - contact: who to contact about the shift and how (a name, phone number or email) if the message gives it. This stays private.`

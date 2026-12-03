@@ -47,7 +47,7 @@ const ShiftsTab = named(() => import("@/app/ShiftsTab"), "ShiftsTab")
 const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "Shifts"], ["board", "Shift board"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["account", "Settings"]]
 /** Pages without their own tab light up the tab they belong to. */
 const SECTION: Partial<Record<Tab, Tab>> = { summary: "invoices", services: "account" }
 const PROBLEM_TEXT: Record<SaveProblem, string> = {
@@ -85,7 +85,7 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
 }
 
 /** Phones: the four most-used sections and "More" in a bar at the bottom, within thumb reach. */
-const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "Shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
+const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "My shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
 function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean }) {
   const more: [Tab, string, React.ReactNode][] = [["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Accounting", <ChartPie />], ["clients", "Pharmacies", <Store />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
   const inMore = more.some(([k]) => k === tab)

@@ -14,7 +14,7 @@ import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/fire
 import { logger } from "firebase-functions"
 import nodemailer from "nodemailer"
 import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, rateProblem, type ShiftDraft } from "./boardParse.js"
-import { districtOf, km, nameScore, odsRecord, pharmaciesAt, postcodeGeo, tidyPostcode, type Pharmacy } from "./pharmacies.js"
+import { districtOf, km, nameScore, odsRecord, outcodeGeo, pharmaciesAt, pharmaciesIn, postcodeGeo, tidyOutcode, tidyPostcode, type Pharmacy } from "./pharmacies.js"
 
 export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
 /** A Gmail app password for KASA.Scripts@gmail.com, to send notification emails ("unset" turns emails off). */
@@ -37,7 +37,7 @@ const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:0
 const ukDate = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 
 function signedIn(req: CallableRequest) {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Log in to use the shift board.")
+  if (!req.auth) throw new HttpsError("unauthenticated", "Log in to find a shift.")
   return req.auth
 }
 /** Same test as the database rules: an admin record, and signed in with Google. */
@@ -50,7 +50,7 @@ async function requireVerified(auth: NonNullable<CallableRequest["auth"]>): Prom
   const v = (await db().doc(`verifications/${auth.uid}`).get()).data() as { status?: string; role?: string } | undefined
   if (v?.status === "verified") return (v.role as "pharmacist" | "pharmacy" | "agency") || "pharmacist"
   if (await isAdmin(auth)) return "admin"
-  throw new HttpsError("permission-denied", "The shift board is for verified accounts. Add your GPhC number on the shift board and we’ll check it against the register.")
+  throw new HttpsError("permission-denied", "Find a shift is for verified accounts. Add your GPhC number in Find a shift and we’ll check it against the register.")
 }
 /** A daily allowance per person for anything that calls Claude. */
 async function allowance(name: string, uid: string, limit: number) {
@@ -155,6 +155,30 @@ async function matchPharmacy(postedAs: string | null, address: string | null, po
   return { ...p, note: note || "Not found on the NHS pharmacy register at this postcode. Check the name and postcode." }
 }
 
+/** A shift advertised with only the first half of the postcode ("BR5"): listed by area, at the middle of it. */
+export type Area = { outcode: string; town: string; lat: number; lng: number; name: string | null; note: string }
+type Place = { pharmacy: Pharmacy & { note: string }; area: null } | { pharmacy: null; area: Area }
+/** The pharmacy for a full postcode; for just the area, the pharmacy if the name fits only one there, otherwise the area. */
+async function matchPlace(postedAs: string | null, address: string | null, postcodeIn: string | null): Promise<Place> {
+  const full = tidyPostcode(postcodeIn) || tidyPostcode((address || "").match(/[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i)?.[0])
+  const outcode = full ? null : tidyOutcode(postcodeIn)
+  if (!outcode) return { pharmacy: await matchPharmacy(postedAs, address, postcodeIn), area: null }
+  const geo = await outcodeGeo(outcode)
+  if (!geo) throw new HttpsError("invalid-argument", `${outcode} isn’t a UK postcode area. Check the postcode.`)
+  if (postedAs) {
+    try {
+      const ranked = (await pharmaciesIn(outcode)).map((c) => ({ c, s: nameScore(postedAs, c.name) })).sort((a, b) => b.s - a.s)
+      // Only when the name clearly fits one pharmacy in the area (two branches of a chain don't count)
+      if (ranked[0] && ranked[0].s >= 0.5 && ranked[0].s > (ranked[1]?.s ?? 0)) {
+        const p = await matchPharmacy(postedAs, address, ranked[0].c.postcode)
+        return { pharmacy: { ...p, note: `Only ${outcode} was given; “${postedAs}” matches ${p.name} at ${p.postcode} on the NHS register. Check it’s the right one.` }, area: null }
+      }
+    } catch (e) { logger.warn("ODS area lookup failed", { outcode, error: String(e) }) }
+  }
+  return { pharmacy: null, area: { outcode, town: geo.town, lat: geo.lat, lng: geo.lng, name: postedAs,
+    note: `Only the area (${outcode}) was given, so the shift is listed with an approximate location. The full postcode can be added once it’s booked.` } }
+}
+
 /* ---------- read a pasted message ---------- */
 export const readShift = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB", maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
@@ -171,19 +195,19 @@ export const readShift = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], 
   if (!shifts.length) throw new HttpsError("not-found", "No shift was found in that message. Check you pasted the shift details.")
   const out = []
   for (const s of shifts) {
-    let pharmacy: (Pharmacy & { note: string }) | null = null
+    let place: Place | null = null
     let problem = ""
-    try { pharmacy = await matchPharmacy(s.pharmacyName, s.address, s.postcode) } catch (e) { problem = e instanceof HttpsError ? e.message : "The pharmacy couldn’t be checked." }
-    out.push({ ...s, pharmacy, problem })
+    try { place = await matchPlace(s.pharmacyName, s.address, s.postcode) } catch (e) { problem = e instanceof HttpsError ? e.message : "The pharmacy couldn’t be checked." }
+    out.push({ ...s, pharmacy: place?.pharmacy ?? null, area: place?.area ?? null, problem })
   }
   return { shifts: out, contact }
 })
 
-/** Re-check the pharmacy after the locum corrects the name or postcode. */
+/** Re-check the pharmacy after the locum corrects the name or postcode (a full postcode, or just the area). */
 export const findPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   await requireVerified(signedIn(req))
   const d = (req.data || {}) as { name?: string; postcode?: string }
-  return matchPharmacy(d.name?.trim().slice(0, 80) || null, null, d.postcode || null)
+  return matchPlace(d.name?.trim().slice(0, 80) || null, null, d.postcode || null)
 })
 
 /* ---------- post to the board ---------- */
@@ -191,7 +215,7 @@ const FOLLOW = ["kasa", "contact", "poster"] as const
 type Follow = (typeof FOLLOW)[number]
 /** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
 export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v || "")
-type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId: string; postedAs?: string | null }
+type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null }
 export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
   await requireVerified(auth)
@@ -209,23 +233,37 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
     // The community minimum: nothing under £30 an hour is listed
     const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
     if (low) throw new HttpsError("invalid-argument", `${ukDate(s.date)}: ${low}`)
-    const p = await db().doc(`pharmacies/${String(s.pharmacyId)}`).get()
-    if (!p.exists) throw new HttpsError("invalid-argument", "Check the pharmacy for each shift.")
-    const ph = await withGeo(p.ref, p.data() as Pharmacy)
-    // Already on the board: same pharmacy, day and start time
-    const dup = await db().collection("boardShifts").where("pharmacyId", "==", ph.id).where("date", "==", s.date).where("start", "==", s.start).limit(1).get()
-    if (!dup.empty) { skipped++; continue }
+    // Where: a matched pharmacy, or just the postcode area (listed at the middle of the area)
+    let where: Record<string, unknown>
+    if (s.pharmacyId) {
+      const p = await db().doc(`pharmacies/${String(s.pharmacyId)}`).get()
+      if (!p.exists) throw new HttpsError("invalid-argument", "Check the pharmacy for each shift.")
+      const ph = await withGeo(p.ref, p.data() as Pharmacy)
+      // Already on the board: same pharmacy, day and start time
+      const dup = await db().collection("boardShifts").where("pharmacyId", "==", ph.id).where("date", "==", s.date).where("start", "==", s.start).limit(1).get()
+      if (!dup.empty) { skipped++; continue }
+      where = { pharmacyId: ph.id, pharmacyName: ph.name, odsCode: ph.odsCode, postedAs: s.postedAs && s.postedAs !== ph.name ? String(s.postedAs).slice(0, 80) : null,
+        address: ph.address, town: ph.town, postcode: ph.postcode, district: ph.district, approx: false,
+        lat: typeof ph.lat === "number" ? ph.lat : null, lng: typeof ph.lng === "number" ? ph.lng : null }
+    } else {
+      const outcode = tidyOutcode(s.area)
+      const geo = outcode ? await outcodeGeo(outcode) : null
+      if (!outcode || !geo) throw new HttpsError("invalid-argument", "Each shift needs a pharmacy, or at least the first half of its postcode (for example BR5).")
+      const name = s.postedAs ? String(s.postedAs).trim().slice(0, 80) : ""
+      const dup = await db().collection("boardShifts").where("district", "==", outcode).where("date", "==", s.date).where("start", "==", s.start).get()
+      if (dup.docs.some((x) => x.data().approx && String(x.data().postedAs || "").toLowerCase() === name.toLowerCase())) { skipped++; continue }
+      where = { pharmacyId: null, pharmacyName: name || `Pharmacy in ${outcode}`, odsCode: null, postedAs: name || null,
+        address: "", town: geo.town, postcode: outcode, district: outcode, approx: true, lat: geo.lat, lng: geo.lng }
+    }
     const rate = typeof s.rate === "number" && s.rate > 0 && s.rate < 5000 ? Math.round(s.rate * 100) / 100 : null
     const ref = db().collection("boardShifts").doc()
     const batch = db().batch()
     batch.set(ref, {
-      pharmacyId: ph.id, pharmacyName: ph.name, odsCode: ph.odsCode, postedAs: s.postedAs && s.postedAs !== ph.name ? String(s.postedAs).slice(0, 80) : null,
-      address: ph.address, town: ph.town, postcode: ph.postcode, district: ph.district,
+      ...where,
       date: s.date, start: s.start, end: s.end, breakMins: Math.max(0, Math.min(180, Number(s.breakMins) || 0)),
       rate, rateType: s.rateType === "day" ? "day" : "hourly",
       pmr: s.pmr && (PMRS as readonly string[]).includes(s.pmr) ? s.pmr : null,
       notes: s.notes ? String(s.notes).slice(0, 160) : null,
-      lat: typeof ph.lat === "number" ? ph.lat : null, lng: typeof ph.lng === "number" ? ph.lng : null,
       followUpBy, status: "open", interestCount: 0, postedBy: auth.uid, createdAt: FieldValue.serverTimestamp(),
     })
     // The original message and the lister's contact stay private to the poster and the admin
@@ -308,7 +346,7 @@ export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutS
     posterUid: mode === "poster" ? shift.postedBy : null,
     at: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     shift: { id: shiftRef.id, pharmacyName: shift.pharmacyName, address: shift.address ?? "", postcode: shift.postcode, town: shift.town, date: shift.date, start: shift.start, end: shift.end,
-      breakMins: shift.breakMins ?? 0, rate: shift.rate ?? null, rateType: shift.rateType ?? "hourly", pmr: shift.pmr ?? null },
+      breakMins: shift.breakMins ?? 0, rate: shift.rate ?? null, rateType: shift.rateType ?? "hourly", pmr: shift.pmr ?? null, approx: !!shift.approx },
   }
   await db().batch().set(ref, interest).update(shiftRef, { interestCount: FieldValue.increment(1) }).commit()
   const about = [shiftLine(shift), "",
@@ -319,11 +357,11 @@ export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutS
     await sendEmail(ADMIN_EMAIL, `Shift interest: ${interest.name} for ${shift.pharmacyName} ${ukDate(shift.date)}`,
       [`${interest.name} wants this shift:`, "", ...about, "",
         `Who listed it: ${priv?.contact || "not in the message"}`, "", "The original message:", priv?.raw || "(not kept)", "",
-        `Update the application in KASA.Rx → Admin → Shift board: ${SITE}`].join("\n"))
+        `Update the application in KASA.Rx → Admin: ${SITE}`].join("\n"))
   } else if (mode === "poster") {
     const poster = await getAuth().getUser(shift.postedBy).catch(() => null)
     if (poster?.email) await sendEmail(poster.email, `New applicant: ${interest.name} for ${ukDate(shift.date)}`,
-      [`${interest.name} would like your shift:`, "", ...about, "", `Book them, or say no, in KASA.Rx → Shift board → Applicants for your shifts: ${SITE}`].join("\n"))
+      [`${interest.name} would like your shift:`, "", ...about, "", `Book them, or say no, in KASA.Rx → Find a shift → Applicants for your shifts: ${SITE}`].join("\n"))
     await sendPush(shift.postedBy, "New applicant for your shift", `${interest.name} would like your shift at ${shift.pharmacyName} on ${ukDate(shift.date)}.`, { shiftId: shiftRef.id })
   }
   return { status: "pending", contact: interest.contact }
@@ -379,13 +417,39 @@ export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSec
           ...(g?.links || []).map((l) => `• ${l.title}: ${l.url}`)].join("\n")
       }
       await sendEmail(it.email, `Shift confirmed: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
-        [`Good news, your shift is confirmed:`, "", shiftLine(shift), "", "Who to follow up with:", followUp!, "", tips, "", `See it in KASA.Rx: ${SITE}`].join("\n"))
+        [`Good news, your shift is confirmed:`, "", shiftLine(shift), "", "Who to follow up with:", followUp!, "", tips, "",
+          shift.approx ? `This shift was listed by area (${shift.district}). Once you know the pharmacy’s full postcode, add it in KASA.Rx → Find a shift → Your applications to see its reviews.\n` : "", `See it in KASA.Rx: ${SITE}`].join("\n"))
     } else if (d.status === "unavailable") {
       await sendEmail(it.email, `Shift no longer available: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
         [`Sorry, this shift is no longer available:`, "", shiftLine(shift), "", followUp || "", `Other shifts are on the board: ${SITE}`].join("\n"))
     }
   }
   return { ok: true }
+})
+
+/* ---------- the full postcode, once known: a shift listed by area becomes the actual pharmacy ---------- */
+// Who can: whoever posted it, the locum booked for it, or the admin. The postcode must be in the same area.
+export const pinPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
+  const auth = signedIn(req)
+  await requireVerified(auth)
+  const d = (req.data || {}) as { shiftId?: string; name?: string; postcode?: string }
+  const shiftRef = db().doc(`boardShifts/${String(d.shiftId)}`)
+  const shift = (await shiftRef.get()).data()
+  if (!shift) throw new HttpsError("not-found", "That shift wasn’t found.")
+  if (!shift.approx) throw new HttpsError("failed-precondition", "This shift already has its pharmacy.")
+  const booked = (await db().doc(`boardInterests/${shiftRef.id}_${auth.uid}`).get()).data()?.status === "booked"
+  if (shift.postedBy !== auth.uid && !booked && !(await isAdmin(auth))) throw new HttpsError("permission-denied", "Only the person who posted it or the locum booked for it can add the pharmacy.")
+  const postcode = tidyPostcode(d.postcode)
+  if (!postcode) throw new HttpsError("invalid-argument", "Add the pharmacy’s full postcode, for example BR5 4AD.")
+  if (districtOf(postcode) !== shift.district) throw new HttpsError("invalid-argument", `That postcode isn’t in ${shift.district}, where this shift was listed.`)
+  const ph = await matchPharmacy(d.name?.trim().slice(0, 80) || shift.postedAs || null, null, postcode)
+  const where = { pharmacyId: ph.id, pharmacyName: ph.name, odsCode: ph.odsCode, address: ph.address, town: ph.town, postcode: ph.postcode, district: ph.district,
+    approx: false, lat: typeof ph.lat === "number" ? ph.lat : shift.lat, lng: typeof ph.lng === "number" ? ph.lng : shift.lng }
+  await shiftRef.update(where)
+  // Applications keep a copy of the shift: bring them up to date too
+  const apps = await db().collection("boardInterests").where("shiftId", "==", shiftRef.id).get()
+  for (const a of apps.docs) await a.ref.update({ "shift.pharmacyName": ph.name, "shift.address": ph.address, "shift.town": ph.town, "shift.postcode": ph.postcode, "shift.approx": false })
+  return { ...ph }
 })
 
 /* ---------- alerts: new shifts near you ---------- */
@@ -449,7 +513,7 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
     if (!user?.email) continue
     if (await sendEmail(user.email, `New shift ${away} away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
       [`A new shift has been posted ${away} from your home postcode${n.secs !== null ? " (an estimate without traffic)" : ""}:`, "", shiftLine(shift), shift.notes ? `\n${shift.notes}` : "", "",
-        `Register interest on the shift board: ${SITE}`, "", `You get these because you switched on shift alerts within ${range}. Turn them off on the shift board.`].join("\n"))) sent++
+        `Register interest in KASA.Rx → Find a shift: ${SITE}`, "", `You get these because you switched on shift alerts within ${range}. Turn them off in Find a shift.`].join("\n"))) sent++
     if (sent >= 300) { logger.warn("alert cap reached", { shift: ev.params.id }); break }
   }
   logger.info("shift alerts", { shift: ev.params.id, near: near.length, sent, pushed })
@@ -459,18 +523,18 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
 export const verificationEmails = onDocumentWritten({ document: "verifications/{uid}", region: REGION, secrets: MAIL, maxInstances: 5 }, async (ev) => {
   const before = ev.data?.before.data(), after = ev.data?.after.data()
   if (after?.status === "pending" && (before?.status !== "pending" || before?.gphc !== after.gphc || before?.org !== after.org)) {
-    await sendEmail(ADMIN_EMAIL, `Shift board verification: ${after.name} (${after.role})`,
-      [`${after.name} asked to use the shift board as a ${after.role}.`, after.gphc ? `GPhC number: ${after.gphc}` : "", after.org ? `Details: ${after.org}` : "", `Phone: ${after.phone}`, "",
+    await sendEmail(ADMIN_EMAIL, `Find a shift verification: ${after.name} (${after.role})`,
+      [`${after.name} asked to use Find a shift as a ${after.role}.`, after.gphc ? `GPhC number: ${after.gphc}` : "", after.org ? `Details: ${after.org}` : "", `Phone: ${after.phone}`, "",
         "Check them on the GPhC register (https://www.pharmacyregulation.org/registers), then verify them in KASA.Rx → Admin.", SITE].filter(Boolean).join("\n"))
     return
   }
   if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
   await sendPush(ev.params.uid, after.status === "verified" ? "You’re verified" : "We couldn’t verify your details",
-    after.status === "verified" ? "The shift board is now open to you." : "Check your details on the shift board and send them again.")
+    after.status === "verified" ? "Find a shift is now open to you." : "Check your details in Find a shift and send them again.")
   const user = await getAuth().getUser(ev.params.uid).catch(() => null)
   if (!user?.email) return
-  if (after.status === "verified") await sendEmail(user.email, "You’re verified on the KASA.Rx shift board",
-    [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and the shift board is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
-  else await sendEmail(user.email, "We couldn’t verify your KASA.Rx shift board details",
-    [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them on the shift board and send them again, or reply to this email."].join("\n"))
+  if (after.status === "verified") await sendEmail(user.email, "You’re verified to find shifts on KASA.Rx",
+    [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and Find a shift is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
+  else await sendEmail(user.email, "We couldn’t verify your KASA.Rx details",
+    [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them in Find a shift and send them again, or reply to this email."].join("\n"))
 })

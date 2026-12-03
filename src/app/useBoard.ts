@@ -28,10 +28,10 @@ export async function refreshBoard(uid: string, ifOlderThanMs = 0) {
     if (!open) { set({ verification, open, shifts: [], interests: [], applicants: [], reviews: [], loading: false, loadedAt: Date.now() }); return }
     set({ verification, open })
     const [shifts, interests, applicants] = await Promise.all([boardShifts(today()), myInterests(uid), posterInterests(uid).catch(() => [] as Interest[])])
-    const reviews = await reviewsFor([...new Set(shifts.map((s) => s.pharmacyId))]).catch(() => [] as Review[])
+    const reviews = await reviewsFor([...new Set(shifts.map((s) => s.pharmacyId).filter((x): x is string => !!x))]).catch(() => [] as Review[])
     set({ shifts, interests, applicants, reviews, loading: false, loadedAt: Date.now() })
   } catch {
-    set({ loading: false, error: "The shift board couldn’t load. Check your connection and try again." })
+    set({ loading: false, error: "Shifts couldn’t load. Check your connection and try again." })
   }
 }
 

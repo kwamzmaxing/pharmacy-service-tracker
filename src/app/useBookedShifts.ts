@@ -14,15 +14,16 @@ export function addBooked(d: Data, list: Interest[]) {
     const s = i.shift
     if (i.status !== "booked" || added.has(s.id) || d.shifts.some((x) => x.boardId === s.id)) continue
     const name = s.pharmacyName.trim()
-    let client = d.clients.find((c) => c.name.trim().toLowerCase() === name.toLowerCase())
+    // Listed by area only: don't guess it's a saved pharmacy with the same name (a chain has many branches)
+    let client = s.approx ? undefined : d.clients.find((c) => c.name.trim().toLowerCase() === name.toLowerCase())
     if (!client) {
-      client = { id: uid(), name, contact: "", email: "", phone: "", address: [s.address, s.town, s.postcode].filter(Boolean).join(", "), notes: "Added from the shift board", created: new Date().toISOString() }
+      client = { id: uid(), name, contact: "", email: "", phone: "", address: [s.address, s.town, s.postcode].filter(Boolean).join(", "), notes: "Added from Find a shift", created: new Date().toISOString() }
       d.clients.push(client)
     }
     d.shifts.push({
       id: uid(), date: s.date, start: s.start, end: s.end, breakMins: s.breakMins || 0, clientId: client.id,
       pay: s.rateType === "day" ? "fixed" : "hourly", rate: typeof s.rate === "number" ? s.rate : 0,
-      notes: "Booked through the KASA.Rx shift board", boardId: s.id, created: new Date().toISOString(),
+      notes: "Booked through Find a shift on KASA.Rx", boardId: s.id, created: new Date().toISOString(),
     })
     added.add(s.id)
     n++
@@ -40,8 +41,19 @@ export function useBookedShifts() {
     const fresh = board.interests.filter((i) => i.status === "booked" && !added.has(i.shift.id) && !data.shifts.some((x) => x.boardId === i.shift.id))
       // Older applications kept less of the shift: fill in the pay and break from the board
       .map((i) => { const b = board.shifts.find((x) => x.id === i.shift.id); return b ? { ...i, shift: { ...i.shift, address: b.address, breakMins: b.breakMins, rate: b.rate, rateType: b.rateType } } : i })
+    // A shift listed by area that now has its pharmacy: update the pharmacy saved with it
+    const pinned = board.interests.filter((i) => i.status === "booked" && i.shift.approx === false && i.shift.address && (() => {
+      const c = data.clients.find((c) => c.id === data.shifts.find((x) => x.boardId === i.shift.id)?.clientId)
+      return c && c.notes === "Added from Find a shift" && !c.address.includes(i.shift.postcode)
+    })())
+    if (pinned.length) commit((d) => {
+      for (const i of pinned) {
+        const c = d.clients.find((c) => c.id === d.shifts.find((x) => x.boardId === i.shift.id)?.clientId)
+        if (c) { c.name = i.shift.pharmacyName; c.address = [i.shift.address, i.shift.town, i.shift.postcode].filter(Boolean).join(", ") }
+      }
+    })
     if (!fresh.length) return
     commit((d) => void addBooked(d, fresh))
-    toast.success(fresh.length === 1 ? `Booked: ${fresh[0].shift.pharmacyName} is in your Shifts ✓ Log and invoice it once you’ve worked it.` : `${fresh.length} booked shifts added to your Shifts ✓`, { duration: 8000 })
+    toast.success(fresh.length === 1 ? `Booked: ${fresh[0].shift.pharmacyName} is in My shifts ✓ Log and invoice it once you’ve worked it.` : `${fresh.length} booked shifts added to My shifts ✓`, { duration: 8000 })
   }, [board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 }

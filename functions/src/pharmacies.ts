@@ -21,6 +21,12 @@ export function tidyPostcode(v: string | null | undefined): string | null {
   const m = (v || "").toUpperCase().replace(/\s+/g, "").match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d[A-Z]{2})$/)
   return m ? `${m[1]} ${m[2]}` : null
 }
+/** Just the first half of a postcode (the area, or "outcode"): "br5" → "BR5"; null if it isn't one.
+ * A full postcode isn't an area: use tidyPostcode for that. */
+export function tidyOutcode(v: string | null | undefined): string | null {
+  const t = (v || "").toUpperCase().replace(/\s+/g, "")
+  return /^[A-Z]{1,2}\d[A-Z\d]?$/.test(t) ? t : null
+}
 /** The district part: "BR5 4AD" → "BR5". */
 export const districtOf = (pc: string) => pc.split(" ")[0]
 const title = (s: string) => s.toLowerCase().replace(/\b([a-z])/g, (c) => c.toUpperCase()).replace(/\bAnd\b/g, "and").replace(/\bOf\b/g, "of")
@@ -48,6 +54,14 @@ export async function pharmaciesAt(postcode: string): Promise<OdsCandidate[]> {
   return list.map((o) => ({ odsCode: o.OrgId, name: o.Name, postcode: o.PostCode }))
 }
 
+/** Active pharmacies in a postcode area ("BR5"), from the NHS register. */
+export async function pharmaciesIn(outcode: string): Promise<OdsCandidate[]> {
+  const j = await getJson(`${ODS}?PostCode=${encodeURIComponent(outcode)}&PrimaryRoleId=RO182&Status=Active&Limit=200`)
+  const list = (j.Organisations as { OrgId: string; Name: string; PostCode: string }[] | undefined) || []
+  // The register matches the start of the postcode, so "BR5" would also find "BR51…": keep this area only
+  return list.filter((o) => districtOf(o.PostCode || "") === outcode).map((o) => ({ odsCode: o.OrgId, name: o.Name, postcode: o.PostCode }))
+}
+
 /** The full record for one pharmacy: official name and address. */
 export async function odsRecord(odsCode: string): Promise<Omit<Pharmacy, "aliases" | "id">> {
   const j = await getJson(`${ODS}/${encodeURIComponent(odsCode)}`)
@@ -66,6 +80,16 @@ export async function postcodeGeo(postcode: string): Promise<{ lat: number; lng:
     const j = (await r.json()) as { result?: { latitude?: number | null; longitude?: number | null } }
     const lat = j.result?.latitude, lng = j.result?.longitude
     return typeof lat === "number" && typeof lng === "number" ? { lat, lng } : null
+  } catch { return null }
+}
+/** The middle of a postcode area and its council area, from postcodes.io (ONS data); null if unknown. */
+export async function outcodeGeo(outcode: string): Promise<{ lat: number; lng: number; town: string } | null> {
+  try {
+    const r = await fetch(`https://api.postcodes.io/outcodes/${encodeURIComponent(outcode)}`, { signal: AbortSignal.timeout(6000) })
+    if (!r.ok) return null
+    const j = (await r.json()) as { result?: { latitude?: number | null; longitude?: number | null; admin_district?: string[] } }
+    const lat = j.result?.latitude, lng = j.result?.longitude
+    return typeof lat === "number" && typeof lng === "number" ? { lat, lng, town: j.result?.admin_district?.[0] || "" } : null
   } catch { return null }
 }
 /** Straight-line distance in km between two points. */

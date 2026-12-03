@@ -37,7 +37,7 @@ export function BoardVerify() {
     setBusy(true)
     try {
       await requestVerification(me.uid, { role, name: name.trim().slice(0, 120), gphc: role === "agency" ? null : num, org: role === "pharmacist" ? null : org.trim().slice(0, 160), phone: phone.trim().slice(0, 30) })
-      toast.success("Sent ✓ We’ll check your details and email you when the shift board is open to you.")
+      toast.success("Sent ✓ We’ll check your details and email you when Find a shift is open to you.")
       setEditing(false); refreshBoard(me.uid)
     } catch { setErr("That didn’t send. Check your details and try again.") } finally { setBusy(false) }
   }
@@ -45,14 +45,14 @@ export function BoardVerify() {
   return (
     <div className="grid gap-5 sm:gap-6">
       <div>
-        <h2 className="font-display text-[20px] font-medium">Shift board</h2>
+        <h2 className="font-display text-[20px] font-medium">Find a shift</h2>
         <p className="text-[13.5px] text-muted-foreground">Shifts from locums, pharmacies and agencies. It’s only open to verified accounts, so everyone on it is who they say they are.</p>
       </div>
       {v && !editing ? (
         <Panel title={v.status === "pending" ? "Checking your details" : "Verified"}>
           <div className="grid gap-3 text-[13.5px]">
             <p className="flex items-start gap-2">{v.status === "pending" ? <Clock className="mt-0.5 size-4 flex-none text-warn" /> : <BadgeCheck className="mt-0.5 size-4 flex-none text-ok-ink" />}
-              <span>{v.status === "pending" ? `We’re checking ${v.role === "pharmacist" ? `GPhC number ${v.gphc} against the GPhC register` : "your details"}. You’ll get an email when the shift board opens for you.` : "You’re verified."}</span></p>
+              <span>{v.status === "pending" ? `We’re checking ${v.role === "pharmacist" ? `GPhC number ${v.gphc} against the GPhC register` : "your details"}. You’ll get an email when Find a shift opens for you.` : "You’re verified."}</span></p>
             {v.status === "pending" && <div><Button variant="outline" size="sm" onClick={() => setEditing(true)}>Change my details</Button></div>}
           </div>
         </Panel>

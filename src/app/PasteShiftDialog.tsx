@@ -3,7 +3,7 @@
 // interested locums, and posts it to the shift board.
 import { useState } from "react"
 import { toast } from "sonner"
-import { BadgeCheck, Sparkles, TriangleAlert } from "lucide-react"
+import { BadgeCheck, MapPin, Sparkles, TriangleAlert } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,7 +28,7 @@ const FOLLOW_HELP: Record<FollowUpBy, string> = {
   contact: "Locums who register interest are shown this contact straight away and book it themselves.",
   poster: "For pharmacies and agencies posting their own shifts: you see who applies, with their phone number and PMR experience, and book one. They get your number when booked.",
 }
-const ready = (r: Row) => !!(r.pharmacy && r.date && r.date >= today() && r.start && r.end)
+const ready = (r: Row) => !!((r.pharmacy || r.area) && r.date && r.date >= today() && r.start && r.end)
 const lowPay = (r: Row) => (r.start && r.end ? rateProblem({ start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType }) : null)
 
 export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
@@ -55,20 +55,20 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
   async function recheck(i: number) {
     const r = rows![i]
     set(i, { checking: true, problem: "" })
-    try { const p = await findPharmacy(r.pharmacyName || "", r.postcode || ""); set(i, { pharmacy: p, checking: false }) }
-    catch (e) { set(i, { checking: false, pharmacy: null, problem: e instanceof Error ? e.message : "Couldn’t check that pharmacy." }) }
+    try { const p = await findPharmacy(r.pharmacyName || "", r.postcode || ""); set(i, { pharmacy: p.pharmacy, area: p.area, checking: false }) }
+    catch (e) { set(i, { checking: false, pharmacy: null, area: null, problem: e instanceof Error ? e.message : "Couldn’t check that pharmacy." }) }
   }
   async function post() {
     const list = rows!.filter((r) => r.keep)
     if (!list.length) return setErr("Tick at least one shift to post.")
-    if (list.some((r) => !ready(r))) return setErr("Each ticked shift needs a confirmed pharmacy, a date from today, and start and end times.")
+    if (list.some((r) => !ready(r))) return setErr("Each ticked shift needs a confirmed pharmacy (or at least the first half of its postcode), a date from today, and start and end times.")
     if (list.some(lowPay)) return setErr(`Every shift on KASA.Rx pays at least £${MIN_RATE} an hour. Fix or untick the shifts marked below.`)
     const who = follow === "poster" ? own.trim() : follow === "contact" ? (contact || "").trim() : contact
     if (follow !== "kasa" && !hasPhone(who || "")) return setErr(follow === "poster" ? "Add your name and phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
     if (follow === "contact" && !shared) return setErr("Tick to confirm this contact was shared to advertise the shift, or choose “KASA.Rx checks it”.")
     setErr(""); setBusy(true)
     try {
-      const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy!.id, postedAs: r.pharmacyName })), text, who || null, follow)
+      const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy?.id ?? null, area: r.pharmacy ? null : r.area?.outcode ?? null, postedAs: r.pharmacyName })), text, who || null, follow)
       void enablePush(me.uid) // iPhone app: so you hear straight away when there’s news
       toast.success(res.posted ? `${res.posted === 1 ? "Shift" : `${res.posted} shifts`} posted to the board ✓${res.skipped ? ` (${res.skipped} already there)` : ""}` : "Those shifts are already on the board")
       refreshBoard(me.uid)
@@ -102,12 +102,17 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
                     <div className="text-muted-foreground">{[r.pharmacy.address, r.pharmacy.town, r.pharmacy.postcode].filter(Boolean).join(", ")}{r.pharmacy.odsCode && <> · NHS ODS {r.pharmacy.odsCode}</>}</div>
                     {r.pharmacy.note && <div className="mt-1 text-[12.5px]">{r.pharmacy.note}</div>}
                   </div>
+                ) : r.area ? (
+                  <div className="rounded-lg bg-secondary px-3 py-2.5 text-[13px]">
+                    <div className="flex items-center gap-1.5 font-semibold"><MapPin className="size-4 text-muted-foreground" aria-hidden />{r.pharmacyName || "Pharmacy"} in {r.area.outcode}{r.area.town && `, ${r.area.town}`}</div>
+                    <div className="mt-1 text-[12.5px] text-muted-foreground">{r.area.note}</div>
+                  </div>
                 ) : (
-                  <p className="flex gap-2 rounded-lg bg-warn-tint px-3 py-2 text-[13px] text-warn"><TriangleAlert className="mt-0.5 size-4 flex-none" />{r.problem || "Add the pharmacy’s name and postcode."}</p>
+                  <p className="flex gap-2 rounded-lg bg-warn-tint px-3 py-2 text-[13px] text-warn"><TriangleAlert className="mt-0.5 size-4 flex-none" />{r.problem || "Add the pharmacy’s name and postcode (the first half, like BR5, is enough)."}</p>
                 )}
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_120px_auto]">
                   <div className="col-span-2 grid gap-1 sm:col-span-1"><L htmlFor={`ps-name-${i}`}>Pharmacy name as posted</L><Input id={`ps-name-${i}`} value={r.pharmacyName || ""} onChange={(e) => set(i, { pharmacyName: e.target.value })} className="h-10 bg-field" /></div>
-                  <div className="grid gap-1"><L htmlFor={`ps-pc-${i}`}>Postcode</L><Input id={`ps-pc-${i}`} value={r.postcode || ""} onChange={(e) => set(i, { postcode: e.target.value })} className="h-10 bg-field" /></div>
+                  <div className="grid gap-1"><L htmlFor={`ps-pc-${i}`}>Postcode (or first half)</L><Input id={`ps-pc-${i}`} value={r.postcode || ""} onChange={(e) => set(i, { postcode: e.target.value })} className="h-10 bg-field" /></div>
                   <Button type="button" variant="outline" className="h-10" disabled={r.checking} onClick={() => recheck(i)}>{r.checking ? "…" : "Check"}</Button>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
