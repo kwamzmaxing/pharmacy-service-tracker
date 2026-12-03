@@ -7,6 +7,12 @@ service cloud.firestore {
     // You make someone an admin by creating admins/<their user ID> in the Firebase console.
     // Admin powers only count when that person logged in with Google this session, so a stolen
     // KASA.Rx password alone gives an ordinary account, and Google's 2-Step Verification guards admin.
+    // The shift board is only for people the admin has checked: pharmacists against the GPhC register,
+    // pharmacies by their GPhC premises number, agencies by their company details
+    function verified() {
+      return isAdmin() || (signedIn()
+        && get(/databases/$(database)/documents/verifications/$(request.auth.uid)).data.status == 'verified');
+    }
     function isAdmin() {
       return signedIn()
         && request.auth.token.firebase.sign_in_provider == 'google.com'
@@ -148,10 +154,24 @@ service cloud.firestore {
     // The shift board. Shifts, pharmacies and applications are written by the server functions (functions/src/board.ts),
     // which check them; the app only reads, and removes its own. boardReads/{uid} (daily allowance) has no rule.
     match /pharmacies/{id} {
-      allow read: if signedIn();
+      allow read: if verified();
+    }
+    // Verification requests: you ask (status "pending"); only the admin can mark you verified or not
+    match /verifications/{uid} {
+      allow read: if me(uid) || isAdmin();
+      allow create, update: if me(uid)
+        && request.resource.data.keys().hasOnly(['role', 'gphc', 'name', 'org', 'phone', 'status', 'at'])
+        && request.resource.data.role in ['pharmacist', 'pharmacy', 'agency']
+        && request.resource.data.status == 'pending'
+        && (request.resource.data.gphc == null || (request.resource.data.gphc is string && request.resource.data.gphc.matches('^[0-9]{5,10}$')))
+        && str(request.resource.data.name, 120) && (request.resource.data.org == null || str(request.resource.data.org, 160))
+        && str(request.resource.data.phone, 30) && request.resource.data.at == request.time
+        && (resource == null || resource.data.status != 'verified');
+      allow update, delete: if isAdmin();
+      allow delete: if me(uid);
     }
     match /boardShifts/{id} {
-      allow read: if signedIn();
+      allow read: if verified();
       allow delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
     }
     // Applications ("<shiftId>_<uid>"): the locum sees and can withdraw their own; a pharmacy or agency
@@ -168,7 +188,7 @@ service cloud.firestore {
     // Shift alerts: where home is and how far to look, for emails about new shifts nearby. Only yours.
     match /boardAlerts/{uid} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow create, update: if verified() && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['on', 'postcode', 'lat', 'lng', 'radiusKm', 'at'])
         && request.resource.data.on is bool && str(request.resource.data.postcode, 10)
         && request.resource.data.lat is number && request.resource.data.lat > 49 && request.resource.data.lat < 61
@@ -177,8 +197,8 @@ service cloud.firestore {
     }
     // Reviews of pharmacies: one per person per pharmacy (id "<pharmacyId>_<uid>")
     match /pharmacyReviews/{rid} {
-      allow read: if signedIn();
-      allow create, update: if signedIn() && rid == request.resource.data.pharmacyId + '_' + request.auth.uid
+      allow read: if verified();
+      allow create, update: if verified() && rid == request.resource.data.pharmacyId + '_' + request.auth.uid
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['pharmacyId', 'uid', 'name', 'stars', 'tips', 'paidDays', 'at'])
         && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
@@ -190,7 +210,7 @@ service cloud.firestore {
     }
     // Tips and videos for each PMR system, added by the admin, sent with shift confirmations
     match /pmrGuides/{id} {
-      allow read: if signedIn();
+      allow read: if verified();
       allow write: if isAdmin();
     }
 

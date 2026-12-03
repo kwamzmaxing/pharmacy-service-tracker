@@ -13,7 +13,8 @@ import { RADII, distanceTo, geocode, getAlerts, saveAlerts, summary, updateInter
 import { useApp } from "./ctx"
 import { Chips, Empty, Panel, Pill } from "./bits"
 import { Row } from "./BoardAdmin"
-import { markSeen, refreshBoard, useBoard } from "./useBoard"
+import { markSeen, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
+import { BoardVerify } from "./BoardVerify"
 import { PasteShiftDialog } from "./PasteShiftDialog"
 import { InterestDialog } from "./InterestDialog"
 import { PharmacyDialog } from "./PharmacyDialog"
@@ -36,7 +37,7 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
 }
 
 export function BoardTab() {
-  const { data, commit, me } = useApp()
+  const { data, commit, me, isAdmin } = useApp()
   const board = useBoard()
   const [pasting, setPasting] = useState(false)
   const [applying, setApplying] = useState<BoardShift | null>(null)
@@ -44,8 +45,8 @@ export function BoardTab() {
   const [pc, setPc] = useState(data.profile.boardHome?.postcode || data.profile.homePostcode || "")
   const [alertsOn, setAlertsOn] = useState(false)
   const [mine, setMine] = useState(() => { try { return localStorage.getItem("pst_board_mine") !== "0" } catch { return true } })
-  useEffect(() => { refreshBoard(me.uid) }, [me.uid])
-  useEffect(() => { getAlerts(me.uid).then((a) => setAlertsOn(!!a?.on)) }, [me.uid])
+  useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid) }, [me.uid, isAdmin])
+  useEffect(() => { if (board.open) getAlerts(me.uid).then((a) => setAlertsOn(!!a?.on)) }, [me.uid, board.open])
   useEffect(() => { try { localStorage.setItem("pst_board_mine", mine ? "1" : "0") } catch { /* ignore */ } }, [mine])
 
   const home = data.profile.boardHome
@@ -85,6 +86,7 @@ export function BoardTab() {
   // Opening the board counts as having seen the new shifts near you
   useEffect(() => { if (board.loadedAt) markSeen(board.shifts.filter(near).map((s) => s.id)) }, [board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  if (board.loadedAt && !board.open) return <BoardVerify />
   return (
     <div className="grid gap-5 sm:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -189,7 +191,8 @@ export function BoardTab() {
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {mineApp ? <Pill tone={TONE[mineApp.status]}>{statusOf(mineApp)}</Pill>
                               : s.postedBy === me.uid ? <Pill tone="pending">{s.status === "open" ? `Your post · ${plural(s.interestCount || 0, "applicant")}` : s.status === "filled" ? "Your post · booked" : "Your post · closed"}</Pill>
-                              : s.status === "open" ? <Button size="sm" onClick={() => setApplying(s)}>I’m interested</Button>
+                              : s.status === "open" && (board.verification?.role ?? "pharmacist") === "pharmacist" ? <Button size="sm" onClick={() => setApplying(s)}>I’m interested</Button>
+                              : s.status === "open" ? null
                               : <Pill tone="overdue">No longer available</Pill>}
                             {s.postedBy === me.uid && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(s.id).catch(() => toast.error("Couldn’t remove it.")); refreshBoard(me.uid) }}>Remove my post</Button>}
                           </div>

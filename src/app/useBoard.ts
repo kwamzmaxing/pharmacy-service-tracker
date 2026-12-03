@@ -1,20 +1,29 @@
 // Shift board data shared by the Board page and Home: shifts from today, this locum's applications and
 // the pharmacies' reviews. Also spots new shifts in the locum's areas (Home, and a phone notification in the app).
 import { useSyncExternalStore } from "react"
-import { boardShifts, distanceTo, myInterests, posterInterests, reviewsFor, type BoardShift, type Interest, type Review, type Spot } from "@/lib/board"
+import { boardShifts, distanceTo, myInterests, myVerification, posterInterests, reviewsFor, type BoardShift, type Interest, type Review, type Spot, type Verification } from "@/lib/board"
 import { isNative } from "@/lib/native"
 import { today } from "@/lib/model"
 
-type State = { shifts: BoardShift[]; interests: Interest[]; applicants: Interest[]; reviews: Review[]; loading: boolean; error: string; loadedAt: number }
-let state: State = { shifts: [], interests: [], applicants: [], reviews: [], loading: false, error: "", loadedAt: 0 }
+type State = { shifts: BoardShift[]; interests: Interest[]; applicants: Interest[]; reviews: Review[]; loading: boolean; error: string; loadedAt: number
+  /** This person's verification request; the board only opens once it's verified (or for the admin). */
+  verification: Verification | null; open: boolean }
+let state: State = { shifts: [], interests: [], applicants: [], reviews: [], loading: false, error: "", loadedAt: 0, verification: null, open: false }
 const subs = new Set<() => void>()
 const set = (p: Partial<State>) => { state = { ...state, ...p }; subs.forEach((f) => f()) }
 export const useBoard = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => state)
 
+let adminFlag = false
+/** The admin sees the board without a verification request. */
+export const setBoardAdmin = (a: boolean) => { adminFlag = a }
 export async function refreshBoard(uid: string, ifOlderThanMs = 0) {
   if (state.loading || (ifOlderThanMs && Date.now() - state.loadedAt < ifOlderThanMs)) return
   set({ loading: true, error: "" })
   try {
+    const verification = await myVerification(uid)
+    const open = adminFlag || verification?.status === "verified"
+    if (!open) { set({ verification, open, shifts: [], interests: [], applicants: [], reviews: [], loading: false, loadedAt: Date.now() }); return }
+    set({ verification, open })
     const [shifts, interests, applicants] = await Promise.all([boardShifts(today()), myInterests(uid), posterInterests(uid).catch(() => [] as Interest[])])
     const reviews = await reviewsFor([...new Set(shifts.map((s) => s.pharmacyId))]).catch(() => [] as Review[])
     set({ shifts, interests, applicants, reviews, loading: false, loadedAt: Date.now() })

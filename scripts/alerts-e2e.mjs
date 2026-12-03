@@ -1,5 +1,6 @@
-// Checks the new-shift alert trigger on the emulators: a locum 3 km away with alerts on is emailed,
-// one 30 km away isn't. (Emails aren't really sent on the emulator; the function logs them.)
+// Checks the email triggers on the emulators: a verified locum 3.5 km away with alerts on is emailed about a new
+// shift, one 30 km away isn't; and someone is emailed when they're verified. (Emails aren't really sent on the
+// emulator; the function logs them.) Run with the emulators started without the HTTPS proxy.
 import { initializeApp } from "firebase/app"
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from "firebase/auth"
 import { getFirestore, connectFirestoreEmulator, doc, setDoc, serverTimestamp } from "firebase/firestore"
@@ -15,9 +16,12 @@ function client(name) {
   return { auth, db, call: (f, d) => httpsCallable(fns, f, { timeout: 120000 })(d).then((r) => r.data) }
 }
 const A = client("a"), N = client("near"), F = client("far")
-await createUserWithEmailAndPassword(A.auth, "poster@x.com", "pass12345")
+const poster = (await createUserWithEmailAndPassword(A.auth, "poster@x.com", "pass12345")).user
 const near = (await createUserWithEmailAndPassword(N.auth, "near@x.com", "pass12345")).user
 const far = (await createUserWithEmailAndPassword(F.auth, "far@x.com", "pass12345")).user
+const ask = (C, uid) => setDoc(doc(C.db, "verifications", uid), { role: "pharmacist", gphc: "2012345", name: "Test", org: null, phone: "07700 900000", status: "pending", at: serverTimestamp() })
+const verify = (uid) => fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/verifications/${uid}?updateMask.fieldPaths=status`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { status: { stringValue: "verified" } } }) })
+for (const [C, u] of [[A, poster], [N, near], [F, far]]) { await ask(C, u.uid); await verify(u.uid) }
 await setDoc(doc(N.db, "boardAlerts", near.uid), { on: true, postcode: "BR6 0AA", lat: 51.37, lng: 0.07, radiusKm: 5, at: serverTimestamp() })
 await setDoc(doc(F.db, "boardAlerts", far.uid), { on: true, postcode: "RH1 1AA", lat: 51.24, lng: -0.17, radiusKm: 15, at: serverTimestamp() })
 const p = await A.call("findPharmacy", { name: "Test Pharmacy", postcode: "BR5 4AD" })

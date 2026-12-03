@@ -12,7 +12,7 @@ import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
 import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
 import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
-import { markSeen, newNearby, notifyNewShifts, refreshBoard, useBoard } from "./useBoard"
+import { markSeen, newNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
 import { STATUS_TEXT } from "./BoardTab"
 
 function greeting() {
@@ -35,11 +35,11 @@ function Action({ icon, label, sub, onClick }: { icon: ReactNode; label: string;
 }
 
 export function HomeTab() {
-  const { data, me, go, google, showFollowUps, calendar, commit, viewInvoice } = useApp()
+  const { data, me, go, google, showFollowUps, calendar, commit, viewInvoice, isAdmin } = useApp()
   const linkEvents = useLinkEvents()
   const board = useBoard()
   const home = data.profile.boardHome, radius = data.profile.boardRadiusKm || 10
-  useEffect(() => { refreshBoard(me.uid, 5 * 60_000).then(() => notifyNewShifts(home, radius, me.uid)) }, [me.uid]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid, 5 * 60_000).then(() => notifyNewShifts(home, radius, me.uid)) }, [me.uid, isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = data.profile
   const first = callName(p, me.name)
   const months = monthly(data, 12)

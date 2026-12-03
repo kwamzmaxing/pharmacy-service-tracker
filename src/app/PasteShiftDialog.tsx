@@ -33,6 +33,7 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
   const { me, data } = useApp()
   const [follow, setFollow] = useState<FollowUpBy>("kasa")
   const [own, setOwn] = useState("")
+  const [shared, setShared] = useState(false)
   const [text, setText] = useState("")
   const [rows, setRows] = useState<Row[] | null>(null)
   const [contact, setContact] = useState<string | null>(null)
@@ -61,6 +62,7 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
     if (list.some((r) => !ready(r))) return setErr("Each ticked shift needs a confirmed pharmacy, a date from today, and start and end times.")
     const who = follow === "poster" ? own.trim() : follow === "contact" ? (contact || "").trim() : contact
     if (follow !== "kasa" && !hasPhone(who || "")) return setErr(follow === "poster" ? "Add your name and phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
+    if (follow === "contact" && !shared) return setErr("Tick to confirm this contact was shared to advertise the shift, or choose “KASA.Rx checks it”.")
     setErr(""); setBusy(true)
     try {
       const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy!.id, postedAs: r.pharmacyName })), text, who || null, follow)
@@ -132,6 +134,10 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
               <div className="grid gap-1"><L htmlFor="ps-own">Your name and phone number</L><Input id="ps-own" value={own} onChange={(e) => setOwn(e.target.value)} placeholder="e.g. Sam Patel 07700 900123" className="h-10 bg-field" /></div>
             ) : (
               <div className="grid gap-1"><L htmlFor="ps-contact">Who listed it{follow === "kasa" ? " (private to you and the KASA.Rx team)" : " (shown to locums who register interest)"}</L><Input id="ps-contact" value={contact || ""} onChange={(e) => setContact(e.target.value || null)} placeholder="Name and phone number" className="h-10 bg-field" /></div>
+            )}
+            {follow === "contact" && (
+              <label className="flex items-start gap-2 text-[13px]"><Checkbox className="mt-0.5" checked={shared} onCheckedChange={(v) => setShared(!!v)} />
+                <span>This person shared their number to advertise this shift (for example in a locum group), so it’s fine to pass it to locums who are interested.</span></label>
             )}
           </div>
         )}

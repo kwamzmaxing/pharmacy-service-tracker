@@ -162,3 +162,21 @@ export async function getAlerts(uid: string) {
 }
 export const saveAlerts = (uid: string, a: { on: boolean; postcode: string; lat: number; lng: number; radiusKm: number }) =>
   setDoc(doc(db, "boardAlerts", uid), { ...a, at: serverTimestamp() })
+
+/* ---------- verification (checked by the admin) ---------- */
+export type VerifyRole = "pharmacist" | "pharmacy" | "agency"
+export type Verification = { uid: string; role: VerifyRole; gphc: string | null; name: string; org: string | null; phone: string; status: "pending" | "verified" | "rejected"; note?: string | null; at: Date | null }
+const asVerification = (d: { id: string; data: () => unknown }) => { const x = d.data() as Verification & { at?: unknown }; return { ...x, uid: d.id, at: toDate(x.at) } as Verification }
+export async function myVerification(uid: string): Promise<Verification | null> {
+  const s = await getDoc(doc(db, "verifications", uid)).catch(() => null)
+  return s?.exists() ? asVerification(s) : null
+}
+export const requestVerification = (uid: string, v: { role: VerifyRole; gphc: string | null; name: string; org: string | null; phone: string }) =>
+  setDoc(doc(db, "verifications", uid), { ...v, status: "pending", at: serverTimestamp() })
+/** Every request (admin). */
+export async function allVerifications(): Promise<Verification[]> {
+  const s = await getDocs(collection(db, "verifications"))
+  return s.docs.map(asVerification).sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))
+}
+export const decideVerification = (uid: string, status: "verified" | "rejected", note: string) =>
+  setDoc(doc(db, "verifications", uid), { status, note: note || null, decidedAt: serverTimestamp() }, { merge: true })

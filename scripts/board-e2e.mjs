@@ -22,6 +22,14 @@ const A = client("a"), B = client("b"), ADM = client("adm")
 const a = (await createUserWithEmailAndPassword(A.auth, "poster@x.com", "pass12345")).user
 const b = (await createUserWithEmailAndPassword(B.auth, "locum@x.com", "pass12345")).user
 const adm = (await signInWithCredential(ADM.auth, GoogleAuthProvider.credential(JSON.stringify({ sub: "g-admin", email: "admin@x.com", email_verified: true })))).user
+// Verification: an unverified account can ask but can't verify itself or use the board
+const C = client("c"); const c = (await createUserWithEmailAndPassword(C.auth, "new@x.com", "pass12345")).user
+await no(setDoc(doc(C.db, "verifications", c.uid), { role: "pharmacist", gphc: "2012345", name: "New", org: null, phone: "07700 900000", status: "verified", at: serverTimestamp() }), "can't mark yourself verified")
+await setDoc(doc(C.db, "verifications", c.uid), { role: "pharmacist", gphc: "2012345", name: "New", org: null, phone: "07700 900000", status: "pending", at: serverTimestamp() }); ok(true, "verification request sent")
+await no(getDocs(collection(C.db, "boardShifts")), "unverified can't read the board")
+await no(C.call("readShift", { text: "TESTJSON:{\"shifts\":[],\"contact\":null}" }), "unverified can't use the reader")
+const verify = (uid, role) => fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/verifications/${uid}`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { status: { stringValue: "verified" }, role: { stringValue: role } } }) })
+await verify(a.uid, "pharmacist"); await verify(b.uid, "pharmacist")
 await fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/admins/${adm.uid}`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { on: { booleanValue: true } } }) })
 
 const reading = { shifts: [
@@ -133,6 +141,11 @@ const pb = (await getDoc(doc(B.db, "boardInterests", `${ps.id}_${b.uid}`))).data
 ok(pb.status === "booked" && pb.followUp.includes("Acme Locums 07700 900111") && pb.followUp.includes("8:45"), "booked locum gets the poster's message and contact")
 await no(A.call("updateInterest", { shiftId: sid, uid: b.uid, status: "declined", followUp: "" }), "poster can't update someone else's KASA shift")
 
+// An agency can post but not apply
+await verify(c.uid, "agency")
+await no(C.call("registerInterest", { shiftId: ps.id, phone: "07700 900000" }), "agency can't apply for shifts")
+ok((await getDocs(collection(C.db, "boardShifts"))).docs.length > 0, "verified agency can read the board")
+
 console.log(`\n${n - bad}/${n} passed`)
-for (const c of [A, B, ADM]) await deleteApp(c.app)
+for (const x of [A, B, ADM, C]) await deleteApp(x.app)
 process.exit(bad ? 1 : 0)

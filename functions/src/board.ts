@@ -9,7 +9,7 @@ import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { getAuth } from "firebase-admin/auth"
 import { defineSecret } from "firebase-functions/params"
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https"
-import { onDocumentCreated } from "firebase-functions/v2/firestore"
+import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore"
 import { logger } from "firebase-functions"
 import nodemailer from "nodemailer"
 import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, type ShiftDraft } from "./boardParse.js"
@@ -18,6 +18,13 @@ import { districtOf, km, nameScore, odsRecord, pharmaciesAt, postcodeGeo, tidyPo
 export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
 /** A Gmail app password for KASA.Scripts@gmail.com, to send notification emails ("unset" turns emails off). */
 export const GMAIL_APP_PASSWORD = defineSecret("GMAIL_APP_PASSWORD")
+/** Optional proper email service (for example Brevo's free SMTP): server, login, key and the sender address.
+ *  When SMTP_HOST is set these are used instead of Gmail. */
+export const SMTP_HOST = defineSecret("SMTP_HOST")
+export const SMTP_USER = defineSecret("SMTP_USER")
+export const SMTP_PASSWORD = defineSecret("SMTP_PASSWORD")
+export const SMTP_FROM = defineSecret("SMTP_FROM")
+const MAIL = [GMAIL_APP_PASSWORD, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
 const SENDER = "KASA.Scripts@gmail.com"
 const ADMIN_EMAIL = "KASA.Scripts@gmail.com"
 const SITE = "https://kasarx.co.uk/"
@@ -36,6 +43,13 @@ function signedIn(req: CallableRequest) {
 async function isAdmin(auth: NonNullable<CallableRequest["auth"]>) {
   if ((auth.token.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider !== "google.com") return false
   return (await db().doc(`admins/${auth.uid}`).get()).exists
+}
+/** The shift board is only for verified accounts (see firestore.rules, verified()). Returns their role. */
+async function requireVerified(auth: NonNullable<CallableRequest["auth"]>): Promise<"pharmacist" | "pharmacy" | "agency" | "admin"> {
+  const v = (await db().doc(`verifications/${auth.uid}`).get()).data() as { status?: string; role?: string } | undefined
+  if (v?.status === "verified") return (v.role as "pharmacist" | "pharmacy" | "agency") || "pharmacist"
+  if (await isAdmin(auth)) return "admin"
+  throw new HttpsError("permission-denied", "The shift board is for verified accounts. Add your GPhC number on the shift board and we’ll check it against the register.")
 }
 /** A daily allowance per person for anything that calls Claude. */
 async function allowance(name: string, uid: string, limit: number) {
@@ -144,6 +158,7 @@ async function matchPharmacy(postedAs: string | null, address: string | null, po
 /* ---------- read a pasted message ---------- */
 export const readShift = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB", maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
+  await requireVerified(auth)
   const text = String((req.data as { text?: unknown })?.text ?? "").trim()
   if (text.length < 15) throw new HttpsError("invalid-argument", "Paste the whole shift message.")
   if (text.length > 6000) throw new HttpsError("invalid-argument", "That message is too long. Paste one shift message at a time.")
@@ -166,7 +181,7 @@ export const readShift = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], 
 
 /** Re-check the pharmacy after the locum corrects the name or postcode. */
 export const findPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
-  signedIn(req)
+  await requireVerified(signedIn(req))
   const d = (req.data || {}) as { name?: string; postcode?: string }
   return matchPharmacy(d.name?.trim().slice(0, 80) || null, null, d.postcode || null)
 })
@@ -179,6 +194,7 @@ export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?)
 type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId: string; postedAs?: string | null }
 export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
+  await requireVerified(auth)
   const d = (req.data || {}) as { shifts?: PostShift[]; raw?: string; contact?: string | null; followUpBy?: string }
   const list = (Array.isArray(d.shifts) ? d.shifts : []).slice(0, 20)
   if (!list.length) throw new HttpsError("invalid-argument", "Nothing to post.")
@@ -218,12 +234,17 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
 })
 
 /* ---------- emails ---------- */
+const set = (v: string | undefined) => !!v && v !== "unset"
 async function sendEmail(to: string, subject: string, text: string) {
-  const pass = GMAIL_APP_PASSWORD.value()
-  if (!pass || pass === "unset" || emulated) { logger.info("email not sent (not set up)", { to, subject }); return false }
+  const host = SMTP_HOST.value(), gmail = GMAIL_APP_PASSWORD.value()
+  const smtp = set(host) && set(SMTP_USER.value()) && set(SMTP_PASSWORD.value())
+  if ((!smtp && !set(gmail)) || emulated) { logger.info("email not sent (not set up)", { to, subject }); return false }
   try {
-    const t = nodemailer.createTransport({ service: "gmail", auth: { user: SENDER, pass } })
-    await t.sendMail({ from: `KASA.Rx <${SENDER}>`, to, subject, text })
+    const t = smtp
+      ? nodemailer.createTransport({ host, port: 587, secure: false, requireTLS: true, auth: { user: SMTP_USER.value(), pass: SMTP_PASSWORD.value() } })
+      : nodemailer.createTransport({ service: "gmail", auth: { user: SENDER, pass: gmail } })
+    const from = smtp && set(SMTP_FROM.value()) ? SMTP_FROM.value() : SENDER
+    await t.sendMail({ from: `KASA.Rx <${from}>`, replyTo: ADMIN_EMAIL, to, subject, text })
     return true
   } catch (e) {
     logger.error("email failed", { to, subject, message: (e as Error).message })
@@ -235,8 +256,10 @@ const shiftLine = (s: Record<string, unknown>) =>
 const LEVELS: Record<string, string> = { new: "New to it", basic: "Used it a little", confident: "Confident", expert: "Expert" }
 
 /* ---------- register interest ---------- */
-export const registerInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PASSWORD], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
+export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
+  const role = await requireVerified(auth)
+  if (role === "pharmacy" || role === "agency") throw new HttpsError("permission-denied", "Only verified pharmacists can apply for shifts.")
   const d = (req.data || {}) as { shiftId?: string; pmrUsed?: boolean | null; pmrLevel?: string | null; message?: string; phone?: string }
   const shiftRef = db().doc(`boardShifts/${String(d.shiftId)}`)
   const shift = (await shiftRef.get()).data()
@@ -288,7 +311,7 @@ export const registerInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PAS
 const STATUSES = ["pending", "contacted", "booked", "unavailable", "declined"] as const
 // Who can update an application: the admin (any), the poster (their own "poster" shifts), or the locum
 // (their own "contact" applications: they booked it, or it's gone).
-export const updateInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PASSWORD], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
+export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
   const d = (req.data || {}) as { shiftId?: string; uid?: string; status?: string; followUp?: string; closeShift?: boolean }
   if (!STATUSES.includes(d.status as (typeof STATUSES)[number])) throw new HttpsError("invalid-argument", "Choose a status.")
@@ -340,7 +363,7 @@ export const updateInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PASSW
 
 /* ---------- alerts: new shifts near you ---------- */
 const RADII = [5, 10, 15]
-export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", region: REGION, secrets: [GMAIL_APP_PASSWORD], timeoutSeconds: 300, maxInstances: 5 }, async (ev) => {
+export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", region: REGION, secrets: MAIL, timeoutSeconds: 300, maxInstances: 5 }, async (ev) => {
   const shift = ev.data?.data()
   if (!shift || typeof shift.lat !== "number" || typeof shift.lng !== "number") return
   const subs = await db().collection("boardAlerts").where("on", "==", true).get()
@@ -348,6 +371,7 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
   for (const a of subs.docs) {
     const x = a.data() as { lat?: number; lng?: number; radiusKm?: number }
     if (a.id === shift.postedBy || typeof x.lat !== "number" || typeof x.lng !== "number") continue
+    if ((await db().doc(`verifications/${a.id}`).get()).data()?.status !== "verified") continue
     const radius = RADII.includes(Number(x.radiusKm)) ? Number(x.radiusKm) : 10
     const dist = km({ lat: x.lat, lng: x.lng }, { lat: shift.lat, lng: shift.lng })
     if (dist > radius) continue
@@ -359,4 +383,22 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
     if (sent >= 300) { logger.warn("alert cap reached", { shift: ev.params.id }); break }
   }
   logger.info("shift alerts", { shift: ev.params.id, sent })
+})
+
+/* ---------- verification: tell the admin about new requests, and people when they've been checked ---------- */
+export const verificationEmails = onDocumentWritten({ document: "verifications/{uid}", region: REGION, secrets: MAIL, maxInstances: 5 }, async (ev) => {
+  const before = ev.data?.before.data(), after = ev.data?.after.data()
+  if (after?.status === "pending" && (before?.status !== "pending" || before?.gphc !== after.gphc || before?.org !== after.org)) {
+    await sendEmail(ADMIN_EMAIL, `Shift board verification: ${after.name} (${after.role})`,
+      [`${after.name} asked to use the shift board as a ${after.role}.`, after.gphc ? `GPhC number: ${after.gphc}` : "", after.org ? `Details: ${after.org}` : "", `Phone: ${after.phone}`, "",
+        "Check them on the GPhC register (https://www.pharmacyregulation.org/registers), then verify them in KASA.Rx → Admin.", SITE].filter(Boolean).join("\n"))
+    return
+  }
+  if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
+  const user = await getAuth().getUser(ev.params.uid).catch(() => null)
+  if (!user?.email) return
+  if (after.status === "verified") await sendEmail(user.email, "You’re verified on the KASA.Rx shift board",
+    [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and the shift board is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
+  else await sendEmail(user.email, "We couldn’t verify your KASA.Rx shift board details",
+    [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them on the shift board and send them again, or reply to this email."].join("\n"))
 })
