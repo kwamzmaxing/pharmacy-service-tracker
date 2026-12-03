@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { toast } from "sonner"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { logOut } from "@/lib/authService"
+import { disablePush, onPushTap } from "@/lib/push"
 import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, FileText, House, LogOut, MessageSquare, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { Button } from "@/components/ui/button"
@@ -370,6 +371,13 @@ export default function App() {
       })).then((h) => { off = () => void h.remove() }).catch(() => {})
     return () => off?.()
   }, [phase, go])
+  // iPhone app: tapping a shift board notification (sent by the server) opens the board
+  useEffect(() => {
+    if (phase !== "ready") return
+    let off: (() => void) | undefined, gone = false
+    onPushTap((t) => { if (t === "board" || t === "shifts" || t === "invoices") go(t) }).then((f) => { if (gone) f(); else off = f })
+    return () => { gone = true; off?.() }
+  }, [phase, go])
   // Tapping a notification opens the right section
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return
@@ -387,6 +395,7 @@ export default function App() {
     disconnect()
     refreshGoogle()
     setAuthNotice(notice)
+    if (auth.currentUser) await disablePush(auth.currentUser.uid).catch(() => {})
     await logOut().catch(() => {})
   }, [])
   const connect = useCallback(async (area: GoogleArea) => {

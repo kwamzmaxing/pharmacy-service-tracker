@@ -7,6 +7,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { getAuth } from "firebase-admin/auth"
+import { getMessaging } from "firebase-admin/messaging"
 import { defineSecret } from "firebase-functions/params"
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https"
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore"
@@ -67,11 +68,10 @@ async function allowance(name: string, uid: string, limit: number) {
 async function claudeJson(system: string, user: string, schema: { [key: string]: unknown }, maxTokens = 4000): Promise<unknown> {
   const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() })
   try {
-    const res = await client.beta.messages.create({
-      model: "claude-opus-5-5",
+    // Claude Haiku 5.5: the smallest, cheapest model, plenty for picking shift details out of a message
+    const res = await client.messages.create({
+      model: "claude-haiku-5-5",
       max_tokens: maxTokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
       output_config: { effort: "low", format: { type: "json_schema", schema } },
       system,
       messages: [{ role: "user", content: user }],
@@ -251,6 +251,23 @@ async function sendEmail(to: string, subject: string, text: string) {
     return false
   }
 }
+// App notifications (iPhone app only): the latest device token is kept at pushTokens/{uid}.
+// Tokens Apple or Firebase say are no longer valid are removed.
+async function sendPush(uid: string, title: string, body: string, data: Record<string, string> = {}) {
+  const ref = db().doc(`pushTokens/${uid}`)
+  const token = (await ref.get()).data()?.token as string | undefined
+  if (!token) return false
+  if (emulated) { logger.info("push not sent (emulator)", { uid, title }); return true }
+  try {
+    await getMessaging().send({ token, notification: { title, body }, data: { tab: "board", ...data }, apns: { payload: { aps: { sound: "default" } } } })
+    return true
+  } catch (e) {
+    const code = (e as { code?: string }).code || ""
+    if (code === "messaging/registration-token-not-registered" || code === "messaging/invalid-registration-token" || code === "messaging/invalid-argument") await ref.delete().catch(() => {})
+    else logger.error("push failed", { uid, code, message: (e as Error).message })
+    return false
+  }
+}
 const shiftLine = (s: Record<string, unknown>) =>
   `${s.pharmacyName}, ${[s.address, s.town, s.postcode].filter(Boolean).join(", ")}\n${ukDate(String(s.date))}, ${s.start} to ${s.end}${s.rate ? ` · £${s.rate}${s.rateType === "day" ? " for the day" : "/hour"}` : ""}${s.pmr ? ` · PMR: ${s.pmr}` : ""}`
 const LEVELS: Record<string, string> = { new: "New to it", basic: "Used it a little", confident: "Confident", expert: "Expert" }
@@ -303,6 +320,7 @@ export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutS
     const poster = await getAuth().getUser(shift.postedBy).catch(() => null)
     if (poster?.email) await sendEmail(poster.email, `New applicant: ${interest.name} for ${ukDate(shift.date)}`,
       [`${interest.name} would like your shift:`, "", ...about, "", `Book them, or say no, in KASA.Rx → Shift board → Applicants for your shifts: ${SITE}`].join("\n"))
+    await sendPush(shift.postedBy, "New applicant for your shift", `${interest.name} would like your shift at ${shift.pharmacyName} on ${ukDate(shift.date)}.`, { shiftId: shiftRef.id })
   }
   return { status: "pending", contact: interest.contact }
 })
@@ -339,8 +357,13 @@ export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSec
     if (d.status !== "booked") await shiftRef.update({ status: "closed" })
     // Everyone else still waiting is told it's gone
     const others = await db().collection("boardInterests").where("shiftId", "==", shiftRef.id).get()
-    for (const o of others.docs) if (o.id !== ref.id && ["pending", "contacted"].includes(o.data().status)) await o.ref.update({ status: "unavailable", updatedAt: FieldValue.serverTimestamp() })
+    for (const o of others.docs) if (o.id !== ref.id && ["pending", "contacted"].includes(o.data().status)) {
+      await o.ref.update({ status: "unavailable", updatedAt: FieldValue.serverTimestamp() })
+      await sendPush(o.data().uid, "Shift no longer available", `The shift at ${shift.pharmacyName} on ${ukDate(shift.date)} has gone.`, { shiftId: shiftRef.id })
+    }
   }
+  if (!self && d.status === "booked") await sendPush(it.uid, "Shift confirmed", `${shift.pharmacyName}, ${ukDate(shift.date)}, ${shift.start} to ${shift.end}. See who to follow up with.`, { shiftId: shiftRef.id })
+  if (!self && d.status === "unavailable") await sendPush(it.uid, "Shift no longer available", `The shift at ${shift.pharmacyName} on ${ukDate(shift.date)} has gone.`, { shiftId: shiftRef.id })
   if (it.email && !self) {
     if (d.status === "booked") {
       let tips = ""
@@ -367,7 +390,7 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
   const shift = ev.data?.data()
   if (!shift || typeof shift.lat !== "number" || typeof shift.lng !== "number") return
   const subs = await db().collection("boardAlerts").where("on", "==", true).get()
-  let sent = 0
+  let sent = 0, pushed = 0
   for (const a of subs.docs) {
     const x = a.data() as { lat?: number; lng?: number; radiusKm?: number }
     if (a.id === shift.postedBy || typeof x.lat !== "number" || typeof x.lng !== "number") continue
@@ -375,6 +398,7 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
     const radius = RADII.includes(Number(x.radiusKm)) ? Number(x.radiusKm) : 10
     const dist = km({ lat: x.lat, lng: x.lng }, { lat: shift.lat, lng: shift.lng })
     if (dist > radius) continue
+    if (await sendPush(a.id, `New shift ${dist.toFixed(1)} km away`, `${shift.pharmacyName}, ${ukDate(shift.date)}, ${shift.start} to ${shift.end}${shift.rate ? `, £${shift.rate}${shift.rateType === "day" ? " for the day" : "/hour"}` : ""}`, { shiftId: ev.params.id })) pushed++
     const user = await getAuth().getUser(a.id).catch(() => null)
     if (!user?.email) continue
     if (await sendEmail(user.email, `New shift ${dist.toFixed(1)} km away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
@@ -382,7 +406,7 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
         `Register interest on the shift board: ${SITE}`, "", `You get these because you switched on shift alerts within ${radius} km. Turn them off on the shift board.`].join("\n"))) sent++
     if (sent >= 300) { logger.warn("alert cap reached", { shift: ev.params.id }); break }
   }
-  logger.info("shift alerts", { shift: ev.params.id, sent })
+  logger.info("shift alerts", { shift: ev.params.id, sent, pushed })
 })
 
 /* ---------- verification: tell the admin about new requests, and people when they've been checked ---------- */
@@ -395,6 +419,8 @@ export const verificationEmails = onDocumentWritten({ document: "verifications/{
     return
   }
   if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
+  await sendPush(ev.params.uid, after.status === "verified" ? "You’re verified" : "We couldn’t verify your details",
+    after.status === "verified" ? "The shift board is now open to you." : "Check your details on the shift board and send them again.")
   const user = await getAuth().getUser(ev.params.uid).catch(() => null)
   if (!user?.email) return
   if (after.status === "verified") await sendEmail(user.email, "You’re verified on the KASA.Rx shift board",

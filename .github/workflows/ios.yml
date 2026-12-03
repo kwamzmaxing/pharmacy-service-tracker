@@ -127,6 +127,9 @@ jobs:
           codesign -d --entitlements :- "$RUNNER_TEMP"/check/Payload/*.app 2>/dev/null > "$RUNNER_TEMP/ent.plist" || true
           grep -q "com.apple.developer.applesignin" "$RUNNER_TEMP/ent.plist" || { echo "::error::The signed app is missing the Sign in with Apple permission, so it wasn't uploaded."; cat "$RUNNER_TEMP/ent.plist"; exit 1; }
           echo "::notice::Signed for distribution, with Sign in with Apple."
+          # App notifications need the push permission too: warn (don't stop) if Apple's signing left it out
+          grep -q "aps-environment" "$RUNNER_TEMP/ent.plist" && echo "::notice::App notifications permission included." \
+            || echo "::warning::The signed app has no push notification permission, so app notifications won't arrive. Turn on Push Notifications for the uk.co.kasarx.web App ID in Apple Developer → Identifiers, then run this again."
           # 4. Upload to App Store Connect
           xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo "::notice::Build ${{ github.run_number }} uploaded. It appears in App Store Connect → TestFlight after Apple finishes processing (usually 5–30 minutes)."

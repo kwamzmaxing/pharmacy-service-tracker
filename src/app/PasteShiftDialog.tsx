@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { PMRS, findPharmacy, postShifts, readShift, type Draft, type FollowUpBy } from "@/lib/board"
+import { enablePush } from "@/lib/push"
 import { today } from "@/lib/model"
 import { useApp } from "./ctx"
 import { Chips } from "./bits"
@@ -66,6 +67,7 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
     setErr(""); setBusy(true)
     try {
       const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy!.id, postedAs: r.pharmacyName })), text, who || null, follow)
+      void enablePush(me.uid) // iPhone app: so you hear straight away when there’s news
       toast.success(res.posted ? `${res.posted === 1 ? "Shift" : `${res.posted} shifts`} posted to the board ✓${res.skipped ? ` (${res.skipped} already there)` : ""}` : "Those shifts are already on the board")
       refreshBoard(me.uid)
       onClose()

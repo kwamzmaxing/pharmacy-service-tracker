@@ -10,6 +10,8 @@ const config: CapacitorConfig = {
   ios: { contentInset: "never", backgroundColor: "#171721", scheme: "KASA.Rx", allowsLinkPreview: false },
   plugins: {
     FirebaseAuthentication: { skipNativeAuth: true, providers: ["google.com", "apple.com"] },
+    // App notifications still show (banner, badge, sound) while the app is open
+    FirebaseMessaging: { presentationOptions: ["alert", "badge", "sound"] },
   },
 }
 export default config

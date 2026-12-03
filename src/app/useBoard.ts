@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react"
 import { boardShifts, distanceTo, myInterests, myVerification, posterInterests, reviewsFor, type BoardShift, type Interest, type Review, type Spot, type Verification } from "@/lib/board"
 import { isNative } from "@/lib/native"
+import { pushOn } from "@/lib/push"
 import { today } from "@/lib/model"
 
 type State = { shifts: BoardShift[]; interests: Interest[]; applicants: Interest[]; reviews: Review[]; loading: boolean; error: string; loadedAt: number
@@ -47,7 +48,8 @@ export function markSeen(ids: string[]) {
 const NOTIFIED = "pst_board_notified"
 /** iPhone app: one notification for shifts near you that it hasn't told you about yet. */
 export async function notifyNewShifts(home: Spot | null | undefined, radiusKm: number, uid: string) {
-  if (!isNative()) return
+  // With app notifications on, the server already sent these the moment they were posted
+  if (!isNative() || pushOn()) return
   let told: string[] = []
   try { told = JSON.parse(localStorage.getItem(NOTIFIED) || "[]") } catch { /* ignore */ }
   const fresh = newNearby(home, radiusKm, uid).filter((s) => !told.includes(s.id))

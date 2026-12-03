@@ -3,7 +3,7 @@
 // emulator; the function logs them.) Run with the emulators started without the HTTPS proxy.
 import { initializeApp } from "firebase/app"
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from "firebase/auth"
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, serverTimestamp } from "firebase/firestore"
+import { getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore"
 import { getFunctions, connectFunctionsEmulator, httpsCallable } from "firebase/functions"
 const P = "demo-tracker"
 await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${P}/accounts`, { method: "DELETE" })
@@ -24,6 +24,12 @@ const verify = (uid) => fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/
 for (const [C, u] of [[A, poster], [N, near], [F, far]]) { await ask(C, u.uid); await verify(u.uid) }
 await setDoc(doc(N.db, "boardAlerts", near.uid), { on: true, postcode: "BR6 0AA", lat: 51.37, lng: 0.07, radiusKm: 5, at: serverTimestamp() })
 await setDoc(doc(F.db, "boardAlerts", far.uid), { on: true, postcode: "RH1 1AA", lat: 51.24, lng: -0.17, radiusKm: 15, at: serverTimestamp() })
+// App notification tokens: your own only
+await setDoc(doc(N.db, "pushTokens", near.uid), { token: "test-token-near", platform: "ios", at: serverTimestamp() })
+const denied = async (f) => { try { await f(); return false } catch { return true } }
+console.log("push token rules:", await denied(() => setDoc(doc(N.db, "pushTokens", far.uid), { token: "x", platform: "ios", at: serverTimestamp() }))
+  && await denied(() => getDoc(doc(F.db, "pushTokens", near.uid)))
+  && await denied(() => setDoc(doc(N.db, "pushTokens", near.uid), { token: "x", platform: "ios", at: serverTimestamp(), extra: 1 })) ? "PASS" : "FAIL")
 const p = await A.call("findPharmacy", { name: "Test Pharmacy", postcode: "BR5 4AD" })
 await fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/pharmacies/${p.id}?updateMask.fieldPaths=lat&updateMask.fieldPaths=lng`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { lat: { doubleValue: 51.386367 }, lng: { doubleValue: 0.112364 } } }) })
 await A.call("postShifts", { shifts: [{ date: "2026-12-22", start: "09:00", end: "17:00", breakMins: 0, rate: 40, rateType: "hourly", pmr: null, notes: null, pharmacyId: p.id, postedAs: null }], raw: "", contact: null, followUpBy: "kasa" })

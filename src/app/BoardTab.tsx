@@ -10,6 +10,8 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
 import { RADII, distanceTo, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { enablePush, refreshPush } from "@/lib/push"
+import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
 import { Chips, Empty, Panel, Pill } from "./bits"
 import { Row } from "./BoardAdmin"
@@ -46,7 +48,7 @@ export function BoardTab() {
   const [alertsOn, setAlertsOn] = useState(false)
   const [mine, setMine] = useState(() => { try { return localStorage.getItem("pst_board_mine") !== "0" } catch { return true } })
   useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid) }, [me.uid, isAdmin])
-  useEffect(() => { if (board.open) getAlerts(me.uid).then((a) => setAlertsOn(!!a?.on)) }, [me.uid, board.open])
+  useEffect(() => { if (board.open) { getAlerts(me.uid).then((a) => setAlertsOn(!!a?.on)); void refreshPush(me.uid) } }, [me.uid, board.open])
   useEffect(() => { try { localStorage.setItem("pst_board_mine", mine ? "1" : "0") } catch { /* ignore */ } }, [mine])
 
   const home = data.profile.boardHome
@@ -74,7 +76,12 @@ export function BoardTab() {
   async function toggleAlerts(on: boolean) {
     if (!home) return toast("Set your home postcode first.")
     setAlertsOn(on)
-    try { await saveAlerts(me.uid, { on, ...home, radiusKm: radius }); toast.success(on ? `We’ll email you new shifts within ${radius} km as soon as they’re posted ✓` : "Shift alerts off") }
+    try {
+      await saveAlerts(me.uid, { on, ...home, radiusKm: radius })
+      // iPhone app: also a notification on this phone (asks for permission the first time)
+      const pushed = on && (await enablePush(me.uid))
+      toast.success(on ? `We’ll ${pushed ? "notify this phone and email you" : "email you"} about new shifts within ${radius} km as soon as they’re posted ✓` : "Shift alerts off")
+    }
     catch { setAlertsOn(!on); toast.error("Couldn’t save that. Try again.") }
   }
   async function selfUpdate(i: Interest, status: "booked" | "unavailable") {
@@ -110,12 +117,12 @@ export function BoardTab() {
                 <Chips<string> label="Distance from home" value={String(radius)} onChange={(v) => setRadius(Number(v))} options={RADII.map((r) => [String(r), `${r} km`])} />
               </div>
               <label className="flex items-center justify-between gap-3 rounded-xl bg-secondary px-3 py-2.5 text-[13.5px]">
-                <span className="flex items-center gap-2"><BellRing className="size-4" aria-hidden /> Email me new shifts within {radius} km as soon as they’re posted</span>
+                <span className="flex items-center gap-2"><BellRing className="size-4" aria-hidden /> {isNative() ? "Notify me" : "Email me"} about new shifts within {radius} km as soon as they’re posted</span>
                 <Switch checked={alertsOn} onCheckedChange={toggleAlerts} />
               </label>
             </>
           )}
-          <p className="text-[12.5px] text-muted-foreground">{home ? `Distances are in a straight line from ${home.postcode}. New shifts nearby also show on Home, and as a notification in the iPhone app.` : "Add your home postcode to see how far each shift is and get alerts for shifts near you."}</p>
+          <p className="text-[12.5px] text-muted-foreground">{home ? `Distances are in a straight line from ${home.postcode}. New shifts nearby also show on Home${isNative() ? "" : ", and in the iPhone app alerts come as a notification as well as an email"}.` : "Add your home postcode to see how far each shift is and get alerts for shifts near you."}</p>
         </div>
       </Panel>
 

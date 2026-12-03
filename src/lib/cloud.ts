@@ -97,6 +97,7 @@ export async function wipeOwnRecords(uid: string) {
   await deleteDoc(doc(db, "outboxQuota", uid)).catch(() => {})
   await deleteDoc(doc(db, "accountantRequests", uid)).catch(() => {})
   await deleteDoc(doc(db, "boardAlerts", uid)).catch(() => {})
+  await deleteDoc(doc(db, "pushTokens", uid)).catch(() => {})
   await deleteDoc(doc(db, "verifications", uid)).catch(() => {})
   // Shift board: applications, reviews, and shifts this person posted (with their original messages)
   for (const [c, field] of [["boardInterests", "uid"], ["pharmacyReviews", "uid"], ["boardShifts", "postedBy"]] as const) {

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { LEVELS, registerInterest, type BoardShift } from "@/lib/board"
+import { enablePush } from "@/lib/push"
 import { fmtDate } from "@/lib/model"
 import { useApp } from "./ctx"
 import { Chips } from "./bits"
@@ -32,6 +33,7 @@ export function InterestDialog({ shift, onClose }: { shift: BoardShift; onClose:
     setBusy(true)
     try {
       const r = await registerInterest(shift.id, shift.pmr ? used === "yes" : null, shift.pmr ? (used === "yes" ? level : "new") : null, message.trim(), phone.trim())
+      void enablePush(me.uid) // iPhone app: so you hear straight away when there’s news
       toast.success(r.contact ? `Interest registered ✓ Contact ${r.contact} to book it.` : mode === "poster" ? "Interest registered ✓ The pharmacy or agency will be in touch." : "Interest registered ✓ We’ll check it’s still available and let you know.", { duration: 8000 })
       refreshBoard(me.uid)
       onClose()

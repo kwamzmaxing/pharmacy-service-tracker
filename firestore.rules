@@ -195,6 +195,14 @@ service cloud.firestore {
         && request.resource.data.lng is number && request.resource.data.lng > -9 && request.resource.data.lng < 3
         && request.resource.data.radiusKm in [5, 10, 15] && request.resource.data.at == request.time;
     }
+    // App notification token for this person's iPhone (the latest device). Only yours; the server reads it to send.
+    match /pushTokens/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['token', 'platform', 'at'])
+        && str(request.resource.data.token, 4096) && request.resource.data.platform in ['ios', 'android']
+        && request.resource.data.at == request.time;
+    }
     // Reviews of pharmacies: one per person per pharmacy (id "<pharmacyId>_<uid>")
     match /pharmacyReviews/{rid} {
       allow read: if verified();
