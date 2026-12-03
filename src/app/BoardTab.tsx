@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
-import { DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { pinPharmacy, DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
@@ -174,6 +174,9 @@ export function BoardTab() {
                 )}
                 {i.mode === "poster" && i.status === "pending" && <p className="text-muted-foreground">The pharmacy or agency that posted it will book you or let you know.</p>}
                 {i.status === "booked" && i.followUp && <p className="whitespace-pre-line rounded-lg bg-ok-tint px-3 py-2 text-ok-ink"><b>Follow up with:</b> {i.followUp}</p>}
+                {i.status === "booked" && (i.shift.approx || board.shifts.find((s) => s.id === i.shiftId)?.approx) && (
+                  <PinPharmacy shiftId={i.shiftId} area={board.shifts.find((s) => s.id === i.shiftId)?.district || i.shift.postcode} name={i.shift.pharmacyName} onDone={() => refreshBoard(me.uid)} />
+                )}
                 {i.status === "unavailable" && <p className="text-muted-foreground">{i.followUp || "Sorry, this shift has gone. Keep an eye on the board for others."}</p>}
                 {i.status === "pending" && i.mode !== "contact" && (
                   <div><Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={async () => { await withdrawInterest(i.shiftId, me.uid).catch(() => {}); refreshBoard(me.uid); toast("Application withdrawn") }}>Withdraw</Button></div>
@@ -202,11 +205,11 @@ export function BoardTab() {
                       return (
                         <li key={s.id} className="grid gap-1.5 py-3">
                           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                            <button type="button" onClick={() => setPharmacy(s.pharmacyId)} className="min-w-0 text-left">
+                            <button type="button" onClick={() => s.pharmacyId && setPharmacy(s.pharmacyId)} disabled={!s.pharmacyId} className="min-w-0 text-left">
                               <span className="block text-[15px] font-semibold hover:underline">{s.pharmacyName}</span>
-                              <span className="block text-[12.5px] text-muted-foreground">{[board.drive[s.id] !== undefined && reach.by === "drive" ? minsText(board.drive[s.id]) : kmText(distanceTo(home, s)), s.town, s.postcode].filter(Boolean).join(" · ")}{s.postedAs && <> · listed as {s.postedAs}</>}</span>
+                              <span className="block text-[12.5px] text-muted-foreground">{[board.drive[s.id] !== undefined && reach.by === "drive" ? minsText(board.drive[s.id]) : kmText(distanceTo(home, s)), s.town, s.postcode].filter(Boolean).join(" · ")}{s.approx ? <> · approximate location: only the area was given</> : s.postedAs && <> · listed as {s.postedAs}</>}</span>
                             </button>
-                            <span className="grid text-right">
+                            <span className="grid justify-items-start sm:justify-items-end sm:text-right">
                               <span className="num whitespace-nowrap text-[15px] font-bold">{payText(s)}</span>
                               {projection(s).fee !== null && <span className="num whitespace-nowrap text-[12px] text-muted-foreground">about {money(projection(s).fee!)} for the shift</span>}
                             </span>
@@ -214,7 +217,8 @@ export function BoardTab() {
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                             <span className="num font-medium">{s.start}–{s.end}</span>
                             {s.pmr && <span className="rounded-md bg-secondary px-2 py-0.5 text-[12px]">PMR: {s.pmr}</span>}
-                            {rs ? <span className="flex items-center gap-1 text-muted-foreground"><Stars value={rs.stars} size={13} /> {rs.stars} ({rs.count}){rs.paidDays !== null && <> · pays in about {plural(rs.paidDays, "day")}</>}</span>
+                            {!s.pharmacyId ? <span className="text-muted-foreground">Reviews once the full postcode is added</span>
+                              : rs ? <span className="flex items-center gap-1 text-muted-foreground"><Stars value={rs.stars} size={13} /> {rs.stars} ({rs.count}){rs.paidDays !== null && <> · pays in about {plural(rs.paidDays, "day")}</>}</span>
                               : <button type="button" onClick={() => setPharmacy(s.pharmacyId)} className="text-muted-foreground hover:underline">No reviews yet</button>}
                           </div>
                           {s.notes && <p className="text-[13px] text-muted-foreground">{s.notes}</p>}
@@ -226,6 +230,7 @@ export function BoardTab() {
                               : s.status === "open" ? null
                               : <Pill tone="overdue">No longer available</Pill>}
                             <a className="text-[12.5px] font-semibold text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={directionsUrl(home?.postcode, s, reach.by === "transit")}>{reach.by === "transit" ? "Public transport directions" : "Directions"}</a>
+                            {s.postedBy === me.uid && s.approx && <PinPharmacy shiftId={s.id} area={s.district} name={s.postedAs || ""} onDone={() => refreshBoard(me.uid)} compact />}
                             {s.postedBy === me.uid && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(s.id).catch(() => toast.error("Couldn’t remove it.")); refreshBoard(me.uid) }}>Remove my post</Button>}
                           </div>
                         </li>
@@ -243,5 +248,29 @@ export function BoardTab() {
       {applying && <InterestDialog shift={applying} onClose={() => setApplying(null)} />}
       {pharmacy && <PharmacyDialog pharmacyId={pharmacy} onClose={() => setPharmacy(null)} />}
     </div>
+  )
+}
+
+/** A shift listed by area only: add the pharmacy's full postcode (once booked, or by whoever posted it) so its reviews show. */
+function PinPharmacy({ shiftId, area, name: name0, onDone, compact = false }: { shiftId: string; area: string; name: string; onDone: () => void; compact?: boolean }) {
+  const [open, setOpen] = useState(!compact)
+  const [name, setName] = useState(name0.startsWith("Pharmacy in ") ? "" : name0)
+  const [pc, setPc] = useState("")
+  const [busy, setBusy] = useState(false)
+  if (!open) return <Button size="sm" variant="outline" onClick={() => setOpen(true)}>Add full postcode</Button>
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true)
+    try { const p = await pinPharmacy(shiftId, name.trim(), pc.trim()); toast.success(`Matched to ${p.name}, ${p.postcode} ✓`); onDone() }
+    catch (err) { toast.error(err instanceof Error ? err.message : "Couldn’t add it. Try again.") } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={save} className="grid w-full gap-2 rounded-lg bg-secondary px-3 py-2.5 text-[13px]">
+      <p>Only the area ({area}) was given. Add the pharmacy’s full postcode when you know it, so the exact pharmacy and its reviews show.</p>
+      <div className="flex flex-wrap gap-2">
+        <Input aria-label="Pharmacy name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Pharmacy name" className="h-9 min-w-0 flex-1 bg-field" />
+        <Input aria-label="Full postcode" value={pc} onChange={(e) => setPc(e.target.value)} placeholder={`${area} 1AB`} className="h-9 w-28 bg-field" autoComplete="off" />
+        <Button type="submit" size="sm" className="h-9" disabled={busy || pc.trim().length < 5}>{busy ? "Checking…" : "Add"}</Button>
+      </div>
+    </form>
   )
 }

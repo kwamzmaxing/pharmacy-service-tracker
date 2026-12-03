@@ -108,7 +108,7 @@ ok((await getDocs(query(collection(A.db, "pharmacyReviews"), where("pharmacyId",
 await deleteDoc(doc(B.db, "pharmacyReviews", `${p1.id}_${b.uid}`)); ok(true, "own review deleted")
 await rv(B, b.uid, {})
 
-const r4 = await A.call("findPharmacy", { name: "Nowhere Chemist", postcode: "SW1A 1AA" })
+const r4 = (await A.call("findPharmacy", { name: "Nowhere Chemist", postcode: "SW1A 1AA" })).pharmacy
 ok(r4.odsCode === null && r4.id.startsWith("x-"), "not on register → own record: " + r4.note)
 await no(A.call("findPharmacy", { name: "X", postcode: "not a postcode" }), "bad postcode refused")
 
@@ -154,6 +154,25 @@ await no(A.call("updateInterest", { shiftId: sid, uid: b.uid, status: "declined"
 await verify(c.uid, "agency")
 await no(C.call("registerInterest", { shiftId: ps.id, phone: "07700 900000" }), "agency can't apply for shifts")
 ok((await getDocs(collection(C.db, "boardShifts"))).docs.length > 0, "verified agency can read the board")
+
+// 10. Only half the postcode: matched by name when only one pharmacy in the area fits, otherwise listed by area
+const byName = await A.call("findPharmacy", { name: "Orpington Pharmacy", postcode: "br5" })
+ok(byName.pharmacy?.postcode?.startsWith("BR5 ") && !byName.area, `name + area → one pharmacy: ${byName.pharmacy?.name}, ${byName.pharmacy?.postcode}`)
+const byArea = await A.call("findPharmacy", { name: "Locum wanted", postcode: "BR5" })
+ok(!byArea.pharmacy && byArea.area?.outcode === "BR5" && typeof byArea.area.lat === "number", `area only → approximate: ${byArea.area?.town} ${byArea.area?.lat?.toFixed(3)}, ${byArea.area?.lng?.toFixed(3)}`)
+await no(A.call("findPharmacy", { name: "X", postcode: "ZZ99" }), "made-up area refused")
+await A.call("postShifts", { shifts: [{ date: "2026-12-29", start: "09:00", end: "17:00", breakMins: 0, rate: 45, rateType: "hourly", pmr: null, notes: null, pharmacyId: null, area: "BR5", postedAs: "Busy pharmacy" }], raw: "", contact: "Jo 07700 900111", followUpBy: "contact" })
+const ap = (await getDocs(query(collection(B.db, "boardShifts"), where("date", "==", "2026-12-29")))).docs[0]
+ok(ap && ap.data().approx === true && ap.data().pharmacyId === null && ap.data().district === "BR5" && typeof ap.data().lat === "number", "area-only shift listed with an approximate location")
+await B.call("registerInterest", { shiftId: ap.id, phone: "07700 900456" })
+await no(B.call("pinPharmacy", { shiftId: ap.id, name: "Osbon", postcode: "BR5 4AD" }), "can't add the postcode before you're booked")
+await B.call("updateInterest", { shiftId: ap.id, uid: b.uid, status: "booked" })
+await no(B.call("pinPharmacy", { shiftId: ap.id, name: "Osbon", postcode: "SW1A 1AA" }), "postcode outside the area refused")
+const pinned = await B.call("pinPharmacy", { shiftId: ap.id, name: "Osbon", postcode: "BR5 4AD" })
+const after = (await getDoc(doc(B.db, "boardShifts", ap.id))).data()
+ok(after.approx === false && after.pharmacyId === pinned.id && after.postcode === "BR5 4AD", `booked locum added the postcode → ${after.pharmacyName}`)
+const myApp = (await getDoc(doc(B.db, "boardInterests", `${ap.id}_${b.uid}`))).data()
+ok(myApp.shift.postcode === "BR5 4AD" && myApp.shift.approx === false, "their application shows the pharmacy too")
 
 console.log(`\n${n - bad}/${n} passed`)
 for (const x of [A, B, ADM, C]) await deleteApp(x.app)

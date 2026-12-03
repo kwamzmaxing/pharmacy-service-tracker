@@ -25,9 +25,13 @@ export type Draft = {
   date: string | null; start: string | null; end: string | null; breakMins: number; rate: number | null; rateType: "hourly" | "day"
   pharmacyName: string | null; address: string | null; postcode: string | null; pmr: string | null; notes: string | null
   pharmacy: (Pharmacy & { note: string }) | null; problem: string
+  /** Only the first half of the postcode was given: listed by area, at the middle of it. */
+  area?: Area | null
 }
+export type Area = { outcode: string; town: string; lat: number; lng: number; name: string | null; note: string }
 export type BoardShift = {
-  id: string; pharmacyId: string; pharmacyName: string; odsCode: string | null; postedAs: string | null
+  /** pharmacyId is null (and approx true) for a shift listed by postcode area only, until someone adds the full postcode. */
+  id: string; pharmacyId: string | null; approx?: boolean; pharmacyName: string; odsCode: string | null; postedAs: string | null
   address: string; town: string; postcode: string; district: string
   date: string; start: string; end: string; breakMins: number; rate: number | null; rateType: "hourly" | "day"
   pmr: string | null; notes: string | null; status: "open" | "filled" | "closed"; interestCount: number; postedBy: string
@@ -39,7 +43,7 @@ export type Interest = {
   status: InterestStatus; followUp: string | null; at: Date | null
   mode?: FollowUpBy; contact?: string | null; posterUid?: string | null
   shift: { id: string; pharmacyName: string; postcode: string; town: string; date: string; start: string; end: string; pmr: string | null
-    address?: string; breakMins?: number; rate?: number | null; rateType?: "hourly" | "day" }
+    address?: string; breakMins?: number; rate?: number | null; rateType?: "hourly" | "day"; approx?: boolean }
 }
 export type Review = { id: string; pharmacyId: string; uid: string; name: string; stars: number; tips: string; paidDays: number | null; at: Date | null }
 
@@ -64,8 +68,11 @@ async function call<I, O>(name: string, data: I): Promise<O> {
 }
 
 export const readShift = (text: string) => call<{ text: string }, { shifts: Draft[]; contact: string | null }>("readShift", { text })
-export const findPharmacy = (name: string, postcode: string) => call<{ name: string; postcode: string }, Pharmacy & { note: string }>("findPharmacy", { name, postcode })
-export const postShifts = (shifts: (Omit<Draft, "pharmacy" | "problem" | "pharmacyName" | "address" | "postcode"> & { pharmacyId: string; postedAs: string | null })[], raw: string, contact: string | null, followUpBy: FollowUpBy) =>
+export const findPharmacy = (name: string, postcode: string) =>
+  call<{ name: string; postcode: string }, { pharmacy: (Pharmacy & { note: string }) | null; area: Area | null }>("findPharmacy", { name, postcode })
+/** Add the full postcode to a shift listed by area (the poster, the booked locum or the admin). */
+export const pinPharmacy = (shiftId: string, name: string, postcode: string) => call<unknown, Pharmacy>("pinPharmacy", { shiftId, name, postcode })
+export const postShifts = (shifts: (Omit<Draft, "pharmacy" | "problem" | "pharmacyName" | "address" | "postcode" | "area"> & { pharmacyId: string | null; area: string | null; postedAs: string | null })[], raw: string, contact: string | null, followUpBy: FollowUpBy) =>
   call<unknown, { posted: number; skipped: number }>("postShifts", { shifts, raw, contact, followUpBy })
 export const registerInterest = (shiftId: string, pmrUsed: boolean | null, pmrLevel: string | null, message: string, phone: string) =>
   call<unknown, { status: string; contact: string | null }>("registerInterest", { shiftId, pmrUsed, pmrLevel, message, phone })
