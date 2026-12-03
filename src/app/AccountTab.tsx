@@ -187,9 +187,9 @@ export function AccountTab() {
   }
 
   return (
-    <div className="grid gap-5 sm:gap-6">
+    <div className="grid gap-5 sm:gap-6 xl:grid-cols-2 xl:items-start">
       <button type="button" onClick={() => go("services")}
-        className="flex items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 text-left hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        className="xl:col-span-2 flex items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 text-left hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span>
           <span className="block font-display text-[16px] font-medium">Services & rates</span>
           <span className="text-[13px] text-muted-foreground">{data.services.length} services · {data.services.map((s) => s.name).slice(0, 3).join(", ")}{data.services.length > 3 ? "…" : ""}</span>
@@ -303,7 +303,7 @@ export function AccountTab() {
         </div>
       </Panel>
 
-      <Panel title="Invoice details" aside="saved when you leave a box · used on every new invoice">
+      <Panel className="xl:col-span-2" title="Invoice details" aside="saved when you leave a box · used on every new invoice">
         <div className="grid gap-5">
           <fieldset className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">From (you)</legend>

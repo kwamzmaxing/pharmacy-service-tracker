@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { logOut } from "@/lib/authService"
 import { disablePush, onPushTap } from "@/lib/push"
-import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, FileText, House, LogOut, MessageSquare, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
+import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -46,8 +46,14 @@ const InsightsTab = named(() => import("@/app/InsightsTab"), "InsightsTab")
 const ShiftsTab = named(() => import("@/app/ShiftsTab"), "ShiftsTab")
 const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
+const BlogTab = named(() => import("@/app/BlogTab"), "BlogTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
+/** An icon for each section (the sidebar on computers, "More" on phones). */
+const ICONS: Partial<Record<Tab, React.ReactNode>> = {
+  home: <House />, shifts: <CalendarDays />, board: <MapPinned />, log: <NotebookPen />, invoices: <FileText />, insights: <ChartColumn />, expenses: <Receipt />,
+  tax: <Calculator />, budget: <ChartPie />, clients: <Store />, blog: <Newspaper />, account: <SettingsIcon />, admin: <ShieldCheck />,
+}
 /** Pages without their own tab light up the tab they belong to. */
 const SECTION: Partial<Record<Tab, Tab>> = { summary: "invoices", services: "account" }
 const PROBLEM_TEXT: Record<SaveProblem, string> = {
@@ -71,7 +77,7 @@ function Splash({ message, children }: { message: string; children?: React.React
 function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: () => void }) {
   const link = "rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
   return (
-    <footer className="wrap mt-14 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border/60 pt-6 text-[12.5px] text-muted-foreground">
+    <footer className="app-wrap mt-14 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border/60 pt-6 text-[12.5px] text-muted-foreground">
       <span>{BRAND} · {TAGLINE}</span>
       <nav aria-label="Site" className="flex flex-wrap gap-x-5 gap-y-1">
         <button type="button" className={link} onClick={onHome}>Home</button>
@@ -87,7 +93,7 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
 /** Phones: the four most-used sections and "More" in a bar at the bottom, within thumb reach. */
 const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "My shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
 function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean }) {
-  const more: [Tab, string, React.ReactNode][] = [["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Accounting", <ChartPie />], ["clients", "Pharmacies", <Store />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
+  const more: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Accounting", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
   const inMore = more.some(([k]) => k === tab)
   const item = "relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[22px]"
   return (
@@ -462,12 +468,33 @@ export default function App() {
 
   return (
     <AppCtx.Provider value={api}>
-      <div className="min-h-screen pb-28 sm:pb-12">
+      <div className="min-h-screen pb-28 sm:pb-12 lg:grid lg:grid-cols-[252px_minmax(0,1fr)] lg:pb-0">
+        {/* Computers: every section down the left, so the page can use the full width */}
+        <aside className="sticky top-0 hidden h-screen flex-col gap-1 overflow-y-auto border-r border-border/60 bg-card/40 px-3 py-5 lg:flex" aria-label="Sections">
+          <button type="button" onClick={() => go("home")} className="mb-4 rounded-lg px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Wordmark /><span className="sr-only">(home)</span>
+          </button>
+          <nav className="grid gap-0.5">
+            {TABS.map(([k, l]) => {
+              const on = (SECTION[tab] ?? tab) === k
+              return (
+                <button key={k} type="button" aria-current={on ? "page" : undefined} onClick={() => go(k)}
+                  className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[14px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[18px]",
+                    on ? "bg-secondary font-medium text-foreground" : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground")}>
+                  {ICONS[k]}
+                  <span className="flex-1">{l}</span>
+                  {k === "invoices" && due > 0 && <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-medium text-destructive-foreground" aria-label={`${due} follow-ups due`}>{due}</span>}
+                </button>
+              )
+            })}
+          </nav>
+        </aside>
+        <div className="min-w-0">
         {/* Solid from the very top of the screen (behind the phone's status bar too), so nothing shows through while scrolling */}
         <header className={cn("sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)]", app ? "border-b border-border/60 bg-background" : "bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/75")}>
-          <div className="wrap">
+          <div className="app-wrap">
             <div className={cn("flex items-center justify-between gap-3", app ? "py-2" : "pb-3 pt-4")}>
-              <button type="button" onClick={() => go("home")} className="flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" onClick={() => go("home")} className="flex min-w-0 lg:invisible items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Wordmark tagline={!app} as="h1" />
                 <span className="sr-only">(home)</span>
               </button>
@@ -500,7 +527,7 @@ export default function App() {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <nav className="-mx-1 hidden flex-wrap gap-1 px-1 pb-3 sm:flex" aria-label="Sections">
+            <nav className="-mx-1 hidden flex-wrap gap-1 px-1 pb-3 sm:flex lg:hidden" aria-label="Sections">
               {TABS.map(([k, l]) => {
                 const on = (SECTION[tab] ?? tab) === k
                 return (
@@ -520,7 +547,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="wrap pt-4">
+        <main className="app-wrap pt-4">
           {offline && (
             <p role="status" className="mb-4 flex items-center gap-2 rounded-xl bg-warn-tint px-4 py-3 text-[13.5px] text-warn">
               <WifiOff className="size-4 flex-none" aria-hidden />
@@ -543,10 +570,12 @@ export default function App() {
           {tab === "insights" && <InsightsTab />}
           {tab === "account" && <AccountTab />}
           {tab === "admin" && admin && <AdminTab />}
+          {tab === "blog" && <BlogTab />}
           </>}
           </Suspense>
         </main>
         <SiteFooter onFeedback={() => setFeedbackOpen(true)} onHome={() => go("home")} />
+        </div>
       </div>
       <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} />
 
