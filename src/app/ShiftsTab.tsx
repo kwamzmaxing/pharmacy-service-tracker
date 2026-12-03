@@ -74,7 +74,7 @@ export function ShiftsTab() {
     <div className="grid gap-5 sm:gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="font-display text-[22px] font-medium">Shifts</h1>
+          <h1 className="font-display text-[22px] font-medium">My shifts</h1>
           <p className="max-w-xl text-[14px] text-muted-foreground">Work you’ve booked and what it should pay. It goes in your calendar now and into your log once it’s done.</p>
         </div>
         <span className="flex flex-wrap gap-2">

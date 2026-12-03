@@ -37,7 +37,7 @@ const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:0
 const ukDate = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
 
 function signedIn(req: CallableRequest) {
-  if (!req.auth) throw new HttpsError("unauthenticated", "Log in to use the shift board.")
+  if (!req.auth) throw new HttpsError("unauthenticated", "Log in to find a shift.")
   return req.auth
 }
 /** Same test as the database rules: an admin record, and signed in with Google. */
@@ -50,7 +50,7 @@ async function requireVerified(auth: NonNullable<CallableRequest["auth"]>): Prom
   const v = (await db().doc(`verifications/${auth.uid}`).get()).data() as { status?: string; role?: string } | undefined
   if (v?.status === "verified") return (v.role as "pharmacist" | "pharmacy" | "agency") || "pharmacist"
   if (await isAdmin(auth)) return "admin"
-  throw new HttpsError("permission-denied", "The shift board is for verified accounts. Add your GPhC number on the shift board and we’ll check it against the register.")
+  throw new HttpsError("permission-denied", "Find a shift is for verified accounts. Add your GPhC number in Find a shift and we’ll check it against the register.")
 }
 /** A daily allowance per person for anything that calls Claude. */
 async function allowance(name: string, uid: string, limit: number) {
@@ -319,11 +319,11 @@ export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutS
     await sendEmail(ADMIN_EMAIL, `Shift interest: ${interest.name} for ${shift.pharmacyName} ${ukDate(shift.date)}`,
       [`${interest.name} wants this shift:`, "", ...about, "",
         `Who listed it: ${priv?.contact || "not in the message"}`, "", "The original message:", priv?.raw || "(not kept)", "",
-        `Update the application in KASA.Rx → Admin → Shift board: ${SITE}`].join("\n"))
+        `Update the application in KASA.Rx → Admin: ${SITE}`].join("\n"))
   } else if (mode === "poster") {
     const poster = await getAuth().getUser(shift.postedBy).catch(() => null)
     if (poster?.email) await sendEmail(poster.email, `New applicant: ${interest.name} for ${ukDate(shift.date)}`,
-      [`${interest.name} would like your shift:`, "", ...about, "", `Book them, or say no, in KASA.Rx → Shift board → Applicants for your shifts: ${SITE}`].join("\n"))
+      [`${interest.name} would like your shift:`, "", ...about, "", `Book them, or say no, in KASA.Rx → Find a shift → Applicants for your shifts: ${SITE}`].join("\n"))
     await sendPush(shift.postedBy, "New applicant for your shift", `${interest.name} would like your shift at ${shift.pharmacyName} on ${ukDate(shift.date)}.`, { shiftId: shiftRef.id })
   }
   return { status: "pending", contact: interest.contact }
@@ -449,7 +449,7 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
     if (!user?.email) continue
     if (await sendEmail(user.email, `New shift ${away} away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
       [`A new shift has been posted ${away} from your home postcode${n.secs !== null ? " (an estimate without traffic)" : ""}:`, "", shiftLine(shift), shift.notes ? `\n${shift.notes}` : "", "",
-        `Register interest on the shift board: ${SITE}`, "", `You get these because you switched on shift alerts within ${range}. Turn them off on the shift board.`].join("\n"))) sent++
+        `Register interest in KASA.Rx → Find a shift: ${SITE}`, "", `You get these because you switched on shift alerts within ${range}. Turn them off in Find a shift.`].join("\n"))) sent++
     if (sent >= 300) { logger.warn("alert cap reached", { shift: ev.params.id }); break }
   }
   logger.info("shift alerts", { shift: ev.params.id, near: near.length, sent, pushed })
@@ -459,18 +459,18 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
 export const verificationEmails = onDocumentWritten({ document: "verifications/{uid}", region: REGION, secrets: MAIL, maxInstances: 5 }, async (ev) => {
   const before = ev.data?.before.data(), after = ev.data?.after.data()
   if (after?.status === "pending" && (before?.status !== "pending" || before?.gphc !== after.gphc || before?.org !== after.org)) {
-    await sendEmail(ADMIN_EMAIL, `Shift board verification: ${after.name} (${after.role})`,
-      [`${after.name} asked to use the shift board as a ${after.role}.`, after.gphc ? `GPhC number: ${after.gphc}` : "", after.org ? `Details: ${after.org}` : "", `Phone: ${after.phone}`, "",
+    await sendEmail(ADMIN_EMAIL, `Find a shift verification: ${after.name} (${after.role})`,
+      [`${after.name} asked to use Find a shift as a ${after.role}.`, after.gphc ? `GPhC number: ${after.gphc}` : "", after.org ? `Details: ${after.org}` : "", `Phone: ${after.phone}`, "",
         "Check them on the GPhC register (https://www.pharmacyregulation.org/registers), then verify them in KASA.Rx → Admin.", SITE].filter(Boolean).join("\n"))
     return
   }
   if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
   await sendPush(ev.params.uid, after.status === "verified" ? "You’re verified" : "We couldn’t verify your details",
-    after.status === "verified" ? "The shift board is now open to you." : "Check your details on the shift board and send them again.")
+    after.status === "verified" ? "Find a shift is now open to you." : "Check your details in Find a shift and send them again.")
   const user = await getAuth().getUser(ev.params.uid).catch(() => null)
   if (!user?.email) return
-  if (after.status === "verified") await sendEmail(user.email, "You’re verified on the KASA.Rx shift board",
-    [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and the shift board is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
-  else await sendEmail(user.email, "We couldn’t verify your KASA.Rx shift board details",
-    [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them on the shift board and send them again, or reply to this email."].join("\n"))
+  if (after.status === "verified") await sendEmail(user.email, "You’re verified to find shifts on KASA.Rx",
+    [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and Find a shift is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
+  else await sendEmail(user.email, "We couldn’t verify your KASA.Rx details",
+    [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them in Find a shift and send them again, or reply to this email."].join("\n"))
 })

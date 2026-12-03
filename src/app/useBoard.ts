@@ -31,7 +31,7 @@ export async function refreshBoard(uid: string, ifOlderThanMs = 0) {
     const reviews = await reviewsFor([...new Set(shifts.map((s) => s.pharmacyId))]).catch(() => [] as Review[])
     set({ shifts, interests, applicants, reviews, loading: false, loadedAt: Date.now() })
   } catch {
-    set({ loading: false, error: "The shift board couldn’t load. Check your connection and try again." })
+    set({ loading: false, error: "Shifts couldn’t load. Check your connection and try again." })
   }
 }
 

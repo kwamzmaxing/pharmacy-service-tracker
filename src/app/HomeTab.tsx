@@ -65,7 +65,7 @@ export function HomeTab() {
   const todo: Extra[] = []
   // Shift board: new shifts near you, news on your applications, and people applying for your posts
   const fresh = newNearby(home, reach, me.uid)
-  if (fresh.length) todo.push({ tone: "info", text: `${fresh.length === 1 ? `New shift near you: ${fresh[0].pharmacyName}, ${fmtDate(fresh[0].date)}` : `${fresh.length} new shifts within ${reachText(reach)}`} on the shift board.`, cta: "See shifts", act: () => { markSeen(fresh.map((s) => s.id)); go("board") } })
+  if (fresh.length) todo.push({ tone: "info", text: `${fresh.length === 1 ? `New shift near you: ${fresh[0].pharmacyName}, ${fmtDate(fresh[0].date)}` : `${fresh.length} new shifts within ${reachText(reach)}`} in Find a shift.`, cta: "See shifts", act: () => { markSeen(fresh.map((s) => s.id)); go("board") } })
   const waiting = board.applicants.filter((i) => i.status === "pending" && i.shift.date >= today())
   if (waiting.length) todo.push({ tone: "warn", text: `${waiting.length === 1 ? `${waiting[0].name} wants your shift at ${waiting[0].shift.pharmacyName}, ${fmtDate(waiting[0].shift.date)}` : `${waiting.length} locums want your shifts`}. Book one or say no.`, cta: "See applicants", act: () => go("board") })
   for (const i of board.interests) {
@@ -127,7 +127,7 @@ export function HomeTab() {
 
   const nextShift = upcoming(data)[0]
   const sections: { tab: Tab; icon: ReactNode; title: string; text: string; stat: string }[] = [
-    { tab: "shifts", icon: <CalendarDays />, title: "Shifts", text: "Booked work on a calendar, with what it pays. Syncs to Google Calendar.", stat: nextShift ? `Next: ${fmtDate(nextShift.date)}, ${nextShift.start} · ${placeName(data, nextShift)} · ${money(shiftPay(nextShift))}` : "Nothing booked" },
+    { tab: "shifts", icon: <CalendarDays />, title: "My shifts", text: "Booked work on a calendar, with what it pays. Syncs to Google Calendar.", stat: nextShift ? `Next: ${fmtDate(nextShift.date)}, ${nextShift.start} · ${placeName(data, nextShift)} · ${money(shiftPay(nextShift))}` : "Nothing booked" },
     { tab: "log", icon: <PillIcon />, title: "Log", text: "Services, hours and journeys as you do them.", stat: `${plural(data.entries.filter((e) => e.date.startsWith(thisMonth.ym)).length, "entry", "entries")} this month` },
     { tab: "invoices", icon: <FileText />, title: "Invoices", text: "Create, send, chase and mark as paid.", stat: open.length ? `${plural(open.length, "unpaid invoice")}` : "Nothing outstanding" },
     { tab: "insights", icon: <ChartColumn />, title: "Insights", text: "Services delivered, revenue by service, payment times and monthly trends.", stat: `${money(workTotal)} of work in ${tax.year.label}` },

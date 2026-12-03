@@ -16,13 +16,13 @@ export function addBooked(d: Data, list: Interest[]) {
     const name = s.pharmacyName.trim()
     let client = d.clients.find((c) => c.name.trim().toLowerCase() === name.toLowerCase())
     if (!client) {
-      client = { id: uid(), name, contact: "", email: "", phone: "", address: [s.address, s.town, s.postcode].filter(Boolean).join(", "), notes: "Added from the shift board", created: new Date().toISOString() }
+      client = { id: uid(), name, contact: "", email: "", phone: "", address: [s.address, s.town, s.postcode].filter(Boolean).join(", "), notes: "Added from Find a shift", created: new Date().toISOString() }
       d.clients.push(client)
     }
     d.shifts.push({
       id: uid(), date: s.date, start: s.start, end: s.end, breakMins: s.breakMins || 0, clientId: client.id,
       pay: s.rateType === "day" ? "fixed" : "hourly", rate: typeof s.rate === "number" ? s.rate : 0,
-      notes: "Booked through the KASA.Rx shift board", boardId: s.id, created: new Date().toISOString(),
+      notes: "Booked through Find a shift on KASA.Rx", boardId: s.id, created: new Date().toISOString(),
     })
     added.add(s.id)
     n++
@@ -42,6 +42,6 @@ export function useBookedShifts() {
       .map((i) => { const b = board.shifts.find((x) => x.id === i.shift.id); return b ? { ...i, shift: { ...i.shift, address: b.address, breakMins: b.breakMins, rate: b.rate, rateType: b.rateType } } : i })
     if (!fresh.length) return
     commit((d) => void addBooked(d, fresh))
-    toast.success(fresh.length === 1 ? `Booked: ${fresh[0].shift.pharmacyName} is in your Shifts ✓ Log and invoice it once you’ve worked it.` : `${fresh.length} booked shifts added to your Shifts ✓`, { duration: 8000 })
+    toast.success(fresh.length === 1 ? `Booked: ${fresh[0].shift.pharmacyName} is in My shifts ✓ Log and invoice it once you’ve worked it.` : `${fresh.length} booked shifts added to My shifts ✓`, { duration: 8000 })
   }, [board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 }

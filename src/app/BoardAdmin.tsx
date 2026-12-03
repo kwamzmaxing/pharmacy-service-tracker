@@ -123,7 +123,7 @@ function Verifications() {
     </li>
   )
   return (
-    <Panel title="Shift board verification" aside={list ? `${waiting.length} waiting` : "Loading…"}>
+    <Panel title="Find a shift: verification" aside={list ? `${waiting.length} waiting` : "Loading…"}>
       <p className="mb-2 max-w-[64ch] text-[12.5px] text-muted-foreground">Pharmacists: search the GPhC register by their number and check the name matches and that they’re registered as a pharmacist. Pharmacies: search the pharmacy register by the premises number. Agencies: check the company on Companies House or their website.</p>
       {list && !list.length ? <p className="text-[13.5px] text-muted-foreground">No requests yet.</p> : (
         <>
@@ -144,7 +144,7 @@ export function BoardAdmin() {
   return (
     <>
       <Verifications />
-      <Panel title="Shift board applications" aside={list ? `${open.length} to deal with` : "Loading…"}>
+      <Panel title="Find a shift: applications" aside={list ? `${open.length} to deal with` : "Loading…"}>
         {list && !list.length ? <p className="text-[13.5px] text-muted-foreground">No applications yet. When a locum registers interest in a shift, it appears here and you get an email.</p> : (
           <>
             <ul className="divide-y">{open.map((i) => <Row key={`${i.shiftId}_${i.uid}`} i={i} onDone={load} />)}</ul>

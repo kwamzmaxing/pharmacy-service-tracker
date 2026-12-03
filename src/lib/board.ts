@@ -57,7 +57,7 @@ async function call<I, O>(name: string, data: I): Promise<O> {
   } catch (e) {
     const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
     const msg = (e as { message?: string })?.message
-    if (code === "not-found" && /function|NOT_FOUND/i.test(msg || "")) throw new Error("The shift board isn’t switched on yet.")
+    if (code === "not-found" && /function|NOT_FOUND/i.test(msg || "")) throw new Error("Find a shift isn’t switched on yet.")
     if (["invalid-argument", "failed-precondition", "resource-exhausted", "not-found", "permission-denied", "unavailable"].includes(code) && msg) throw new Error(msg)
     throw new Error("Something went wrong. Check your connection and try again.")
   }

@@ -108,13 +108,13 @@ export function BoardTab() {
     <div className="grid gap-5 sm:gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="font-display text-[20px] font-medium">Shift board</h2>
+          <h2 className="font-display text-[20px] font-medium">Find a shift</h2>
           <p className="text-[13.5px] text-muted-foreground">Shifts from locums, pharmacies and agencies. Register interest in one tap.</p>
         </div>
         <Button onClick={() => setPasting(true)}><ClipboardPaste /> Paste a shift</Button>
       </div>
       <div className="grid gap-1 rounded-xl border bg-secondary px-4 py-3 text-[13.5px]">
-        <p><b>For the pharmacy community.</b> The shift board is here to help improve the profession: fair pay, verified pharmacists, and honest reviews of where you work.</p>
+        <p><b>For the pharmacy community.</b> It’s here to help improve the profession: fair pay, verified pharmacists, and honest reviews of where you work.</p>
         <p className="text-muted-foreground">Every shift listed pays at least <b className="text-foreground">£{MIN_RATE} an hour</b>. Anything less isn’t accepted on the board.</p>
       </div>
 
