@@ -390,27 +390,69 @@ export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSec
 
 /* ---------- alerts: new shifts near you ---------- */
 const RADII = [5, 10, 15]
+const DRIVE_MINS = [15, 20, 30, 45, 60]
+type Sub = { id: string; lat: number; lng: number; by: "distance" | "drive" | "transit"; radiusKm: number; maxMins: number }
+/** Driving times (seconds) from each home to the shift, from the OSRM route planner (OpenStreetMap roads, no traffic).
+ * One request for up to 90 homes. Homes it can't route are left out. */
+export async function driveSecs(to: { lat: number; lng: number }, homes: { id: string; lat: number; lng: number }[], get: typeof fetch = fetch) {
+  const out: Record<string, number> = {}
+  for (let i = 0; i < homes.length; i += 90) {
+    const part = homes.slice(i, i + 90)
+    const coords = [`${to.lng},${to.lat}`, ...part.map((h) => `${h.lng},${h.lat}`)].join(";")
+    const sources = part.map((_, k) => k + 1).join(";")
+    try {
+      const r = await get(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=${sources}&destinations=0&annotations=duration`,
+        { headers: { "User-Agent": `KASA.Rx shift alerts (${SITE})` } })
+      if (!r.ok) { logger.warn("drive times failed", { status: r.status }); continue }
+      const j = (await r.json()) as { code?: string; durations?: (number | null)[][] }
+      if (j.code !== "Ok" || !j.durations) continue
+      part.forEach((h, k) => { const d = j.durations![k]?.[0]; if (typeof d === "number") out[h.id] = d })
+    } catch (e) { logger.warn("drive times failed", { message: (e as Error).message }) }
+  }
+  return out
+}
+/** Who a new shift is within reach of, and how far: a straight-line distance, or a drive time.
+ * Drive-time homes further than 2 km per minute in a straight line (120 km/h) can't be reached in time, so aren't looked up. */
+export async function whoIsNear(shift: { lat: number; lng: number }, subs: Sub[], get: typeof fetch = fetch) {
+  const near: { id: string; km: number; secs: number | null; sub: Sub }[] = []
+  const driving: (Sub & { km: number })[] = []
+  for (const x of subs) {
+    const dist = km({ lat: x.lat, lng: x.lng }, shift)
+    if (x.by === "drive") { if (dist <= x.maxMins * 2) driving.push({ ...x, km: dist }) }
+    else if (dist <= x.radiusKm) near.push({ id: x.id, km: dist, secs: null, sub: x })
+  }
+  if (driving.length) {
+    const secs = await driveSecs(shift, driving, get)
+    for (const x of driving) if (secs[x.id] !== undefined && secs[x.id] <= x.maxMins * 60) near.push({ id: x.id, km: x.km, secs: secs[x.id], sub: x })
+  }
+  return near
+}
 export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", region: REGION, secrets: MAIL, timeoutSeconds: 300, maxInstances: 5 }, async (ev) => {
   const shift = ev.data?.data()
   if (!shift || typeof shift.lat !== "number" || typeof shift.lng !== "number") return
-  const subs = await db().collection("boardAlerts").where("on", "==", true).get()
-  let sent = 0, pushed = 0
-  for (const a of subs.docs) {
-    const x = a.data() as { lat?: number; lng?: number; radiusKm?: number }
+  const docs = (await db().collection("boardAlerts").where("on", "==", true).get()).docs
+  const subs: Sub[] = []
+  for (const a of docs) {
+    const x = a.data() as { lat?: number; lng?: number; radiusKm?: number; by?: string; maxMins?: number }
     if (a.id === shift.postedBy || typeof x.lat !== "number" || typeof x.lng !== "number") continue
-    if ((await db().doc(`verifications/${a.id}`).get()).data()?.status !== "verified") continue
-    const radius = RADII.includes(Number(x.radiusKm)) ? Number(x.radiusKm) : 10
-    const dist = km({ lat: x.lat, lng: x.lng }, { lat: shift.lat, lng: shift.lng })
-    if (dist > radius) continue
-    if (await sendPush(a.id, `New shift ${dist.toFixed(1)} km away`, `${shift.pharmacyName}, ${ukDate(shift.date)}, ${shift.start} to ${shift.end}${shift.rate ? `, £${shift.rate}${shift.rateType === "day" ? " for the day" : "/hour"}` : ""}`, { shiftId: ev.params.id })) pushed++
-    const user = await getAuth().getUser(a.id).catch(() => null)
+    subs.push({ id: a.id, lat: x.lat, lng: x.lng, by: x.by === "drive" || x.by === "transit" ? x.by : "distance",
+      radiusKm: RADII.includes(Number(x.radiusKm)) ? Number(x.radiusKm) : 10, maxMins: DRIVE_MINS.includes(Number(x.maxMins)) ? Number(x.maxMins) : 30 })
+  }
+  const near = await whoIsNear({ lat: shift.lat, lng: shift.lng }, subs)
+  let sent = 0, pushed = 0
+  for (const n of near) {
+    if ((await db().doc(`verifications/${n.id}`).get()).data()?.status !== "verified") continue
+    const away = n.secs !== null ? `about ${Math.max(1, Math.round(n.secs / 60))} min drive` : `${n.km.toFixed(1)} km`
+    const range = n.sub.by === "drive" ? `a ${n.sub.maxMins} minute drive` : `${n.sub.radiusKm} km`
+    if (await sendPush(n.id, `New shift ${away} away`, `${shift.pharmacyName}, ${ukDate(shift.date)}, ${shift.start} to ${shift.end}${shift.rate ? `, £${shift.rate}${shift.rateType === "day" ? " for the day" : "/hour"}` : ""}`, { shiftId: ev.params.id })) pushed++
+    const user = await getAuth().getUser(n.id).catch(() => null)
     if (!user?.email) continue
-    if (await sendEmail(user.email, `New shift ${dist.toFixed(1)} km away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
-      [`A new shift has been posted ${dist.toFixed(1)} km from your home postcode:`, "", shiftLine(shift), shift.notes ? `\n${shift.notes}` : "", "",
-        `Register interest on the shift board: ${SITE}`, "", `You get these because you switched on shift alerts within ${radius} km. Turn them off on the shift board.`].join("\n"))) sent++
+    if (await sendEmail(user.email, `New shift ${away} away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
+      [`A new shift has been posted ${away} from your home postcode${n.secs !== null ? " (an estimate without traffic)" : ""}:`, "", shiftLine(shift), shift.notes ? `\n${shift.notes}` : "", "",
+        `Register interest on the shift board: ${SITE}`, "", `You get these because you switched on shift alerts within ${range}. Turn them off on the shift board.`].join("\n"))) sent++
     if (sent >= 300) { logger.warn("alert cap reached", { shift: ev.params.id }); break }
   }
-  logger.info("shift alerts", { shift: ev.params.id, sent, pushed })
+  logger.info("shift alerts", { shift: ev.params.id, near: near.length, sent, pushed })
 })
 
 /* ---------- verification: tell the admin about new requests, and people when they've been checked ---------- */

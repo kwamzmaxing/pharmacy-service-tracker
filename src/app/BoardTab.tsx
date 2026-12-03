@@ -9,11 +9,12 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
-import { MIN_RATE, RADII, distanceTo, hourlyRate, projection, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
 import { useBookedShifts } from "./useBookedShifts"
+import { loadDriveTimes } from "./useBoard"
 import { Chips, Empty, Panel, Pill } from "./bits"
 import { Row } from "./BoardAdmin"
 import { markSeen, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
@@ -54,36 +55,42 @@ export function BoardTab() {
   useEffect(() => { try { localStorage.setItem("pst_board_mine", mine ? "1" : "0") } catch { /* ignore */ } }, [mine])
 
   const home = data.profile.boardHome
-  const radius = data.profile.boardRadiusKm || 10
+  const reach = reachOf(data.profile)
+  const radius = reach.radiusKm
+  // Drive times from home, worked out when you go by drive time
+  useEffect(() => { if (reach.by === "drive" && home) void loadDriveTimes(home) }, [reach.by, home?.lat, home?.lng, board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
   const t0 = today()
   const byShift = useMemo(() => Object.fromEntries(board.interests.map((i) => [i.shiftId, i])), [board.interests])
   const fair = (s: BoardShift) => (hourlyRate(s) ?? 0) >= MIN_RATE
   const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid) && (fair(s) || byShift[s.id] || s.postedBy === me.uid))
-  const near = (s: BoardShift) => (distanceTo(home, s) ?? Infinity) <= radius
+  const near = (s: BoardShift) => inReach(home, reach, s, board.drive[s.id])
   const shown = mine && home ? open.filter((s) => near(s) || byShift[s.id] || s.postedBy === me.uid) : open
   const groups: { date: string; items: BoardShift[] }[] = []
   for (const s of shown) { if (groups.at(-1)?.date !== s.date) groups.push({ date: s.date, items: [] }); groups.at(-1)!.items.push(s) }
 
+  const alertsFor = (on: boolean, h: { postcode: string; lat: number; lng: number }, r: Reach) =>
+    ({ on, postcode: h.postcode, lat: h.lat, lng: h.lng, by: r.by, radiusKm: r.radiusKm, maxMins: r.maxMins })
   async function setHome(e: React.FormEvent) {
     e.preventDefault()
     const g = await geocode(pc.trim())
     if (!g) return toast("That postcode wasn’t found. Check it and try again.")
-    commit((x) => void (x.profile.boardHome = g), `Showing shifts within ${radius} km of ${g.postcode}`)
+    commit((x) => void (x.profile.boardHome = g), `Showing shifts within ${reachText(reach)} of ${g.postcode}`)
     setPc(g.postcode)
-    if (alertsOn) saveAlerts(me.uid, { on: true, postcode: g.postcode, lat: g.lat, lng: g.lng, radiusKm: radius }).catch(() => {})
+    if (alertsOn) saveAlerts(me.uid, alertsFor(true, g, reach)).catch(() => {})
   }
-  function setRadius(r: number) {
-    commit((x) => void (x.profile.boardRadiusKm = r))
-    if (alertsOn && home) saveAlerts(me.uid, { on: true, ...home, radiusKm: r }).catch(() => {})
+  function setReach(p: Partial<Reach>) {
+    const r = { ...reach, ...p }
+    commit((x) => { x.profile.boardReachBy = r.by; x.profile.boardRadiusKm = r.radiusKm; x.profile.boardMaxMins = r.maxMins })
+    if (alertsOn && home) saveAlerts(me.uid, alertsFor(true, home, r)).catch(() => {})
   }
   async function toggleAlerts(on: boolean) {
     if (!home) return toast("Set your home postcode first.")
     setAlertsOn(on)
     try {
-      await saveAlerts(me.uid, { on, ...home, radiusKm: radius })
+      await saveAlerts(me.uid, alertsFor(on, home, reach))
       // iPhone app: also a notification on this phone (asks for permission the first time)
       const pushed = on && (await enablePush(me.uid))
-      toast.success(on ? `We’ll ${pushed ? "notify this phone and email you" : "email you"} about new shifts within ${radius} km as soon as they’re posted ✓` : "Shift alerts off")
+      toast.success(on ? `We’ll ${pushed ? "notify this phone and email you" : "email you"} about new shifts within ${reachText(reach)} as soon as they’re posted ✓` : "Shift alerts off")
     }
     catch { setAlertsOn(!on); toast.error("Couldn’t save that. Try again.") }
   }
@@ -120,16 +127,23 @@ export function BoardTab() {
           </form>
           {home && (
             <>
-              <div className="flex flex-wrap items-center gap-2 text-[13.5px]"><span className="text-muted-foreground">Within</span>
-                <Chips<string> label="Distance from home" value={String(radius)} onChange={(v) => setRadius(Number(v))} options={RADII.map((r) => [String(r), `${r} km`])} />
+              <div className="grid gap-1.5 text-[13.5px]"><span className="text-muted-foreground">How far will you go?</span>
+                <Chips<ReachBy> label="How you set your range" value={reach.by} onChange={(v) => setReach({ by: v })}
+                  options={[["distance", "By distance"], ["drive", "By drive time"], ["transit", "Public transport"]]} />
               </div>
+              <div className="flex flex-wrap items-center gap-2 text-[13.5px]"><span className="text-muted-foreground">Within</span>
+                {reach.by === "drive"
+                  ? <Chips<string> label="Longest drive" value={String(reach.maxMins)} onChange={(v) => setReach({ maxMins: Number(v) })} options={DRIVE_MINS.map((m) => [String(m), `${m} min`])} />
+                  : <Chips<string> label="Distance from home" value={String(radius)} onChange={(v) => setReach({ radiusKm: Number(v) })} options={RADII.map((r) => [String(r), `${r} km`])} />}
+              </div>
+              {reach.by === "transit" && <p className="text-[12.5px] text-muted-foreground">We can’t get reliable public transport times for free yet, so choose a distance. Each shift has a button for public transport directions in Google Maps.</p>}
               <label className="flex items-center justify-between gap-3 rounded-xl bg-secondary px-3 py-2.5 text-[13.5px]">
-                <span className="flex items-center gap-2"><BellRing className="size-4" aria-hidden /> {isNative() ? "Notify me" : "Email me"} about new shifts within {radius} km as soon as they’re posted</span>
+                <span className="flex items-center gap-2"><BellRing className="size-4" aria-hidden /> {isNative() ? "Notify me" : "Email me"} about new shifts within {reachText(reach)} as soon as they’re posted</span>
                 <Switch checked={alertsOn} onCheckedChange={toggleAlerts} />
               </label>
             </>
           )}
-          <p className="text-[12.5px] text-muted-foreground">{home ? `Distances are in a straight line from ${home.postcode}. New shifts nearby also show on Home${isNative() ? "" : ", and in the iPhone app alerts come as a notification as well as an email"}.` : "Add your home postcode to see how far each shift is and get alerts for shifts near you."}</p>
+          <p className="text-[12.5px] text-muted-foreground">{home ? `${reach.by === "drive" ? `Drive times are estimates from ${home.postcode} without traffic, from the OSRM route planner using OpenStreetMap roads (© OpenStreetMap contributors, ODbL).` : `Distances are in a straight line from ${home.postcode}.`} New shifts nearby also show on Home${isNative() ? "" : ", and in the iPhone app alerts come as a notification as well as an email"}.` : "Add your home postcode to see how far each shift is and get alerts for shifts near you."}</p>
         </div>
       </Panel>
 
@@ -190,7 +204,7 @@ export function BoardTab() {
                           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
                             <button type="button" onClick={() => setPharmacy(s.pharmacyId)} className="min-w-0 text-left">
                               <span className="block text-[15px] font-semibold hover:underline">{s.pharmacyName}</span>
-                              <span className="block text-[12.5px] text-muted-foreground">{[kmText(distanceTo(home, s)), s.town, s.postcode].filter(Boolean).join(" · ")}{s.postedAs && <> · listed as {s.postedAs}</>}</span>
+                              <span className="block text-[12.5px] text-muted-foreground">{[board.drive[s.id] !== undefined && reach.by === "drive" ? minsText(board.drive[s.id]) : kmText(distanceTo(home, s)), s.town, s.postcode].filter(Boolean).join(" · ")}{s.postedAs && <> · listed as {s.postedAs}</>}</span>
                             </button>
                             <span className="grid text-right">
                               <span className="num whitespace-nowrap text-[15px] font-bold">{payText(s)}</span>
@@ -211,6 +225,7 @@ export function BoardTab() {
                               : s.status === "open" && (board.verification?.role ?? "pharmacist") === "pharmacist" ? <Button size="sm" onClick={() => setApplying(s)}>I’m interested</Button>
                               : s.status === "open" ? null
                               : <Pill tone="overdue">No longer available</Pill>}
+                            <a className="text-[12.5px] font-semibold text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={directionsUrl(home?.postcode, s, reach.by === "transit")}>{reach.by === "transit" ? "Public transport directions" : "Directions"}</a>
                             {s.postedBy === me.uid && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(s.id).catch(() => toast.error("Couldn’t remove it.")); refreshBoard(me.uid) }}>Remove my post</Button>}
                           </div>
                         </li>

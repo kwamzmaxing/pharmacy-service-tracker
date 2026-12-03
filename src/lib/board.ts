@@ -166,13 +166,53 @@ export function km(a: Spot, b: Spot) {
 }
 export const distanceTo = (home: Spot | null | undefined, s: { lat?: number | null; lng?: number | null }) =>
   home && typeof s.lat === "number" && typeof s.lng === "number" ? km(home, { lat: s.lat, lng: s.lng }) : null
-/** Email alerts for new shifts near home. */
+
+/* ---------- how far you'll go: a distance, a drive time, or a distance for public transport ---------- */
+export type ReachBy = "distance" | "drive" | "transit"
+export const DRIVE_MINS = [15, 20, 30, 45, 60] as const
+export type Reach = { by: ReachBy; radiusKm: number; maxMins: number }
+export const reachOf = (p: { boardReachBy?: ReachBy; boardRadiusKm?: number; boardMaxMins?: number }): Reach =>
+  ({ by: p.boardReachBy || "distance", radiusKm: p.boardRadiusKm || 10, maxMins: p.boardMaxMins || 30 })
+export const reachText = (r: Reach) => (r.by === "drive" ? `${r.maxMins} min drive` : `${r.radiusKm} km`)
+/** Is a shift within reach? Drive times come from driveTimes(); one not worked out yet doesn't count. */
+export function inReach(home: Spot | null | undefined, r: Reach, s: BoardShift, driveSecs?: number) {
+  if (r.by === "drive") return typeof driveSecs === "number" && driveSecs <= r.maxMins * 60
+  return (distanceTo(home, s) ?? Infinity) <= r.radiusKm
+}
+export const minsText = (secs: number) => `about ${Math.max(1, Math.round(secs / 60))} min drive`
+
+/** Driving times (seconds) from home to each shift, from the OSRM route planner on OpenStreetMap roads.
+ * Estimates without traffic. Remembered for the session, so each shift is only looked up once. */
+const driveCache = new Map<string, number>()
+export async function driveTimes(home: Spot, shifts: BoardShift[]): Promise<Record<string, number>> {
+  const key = (s: BoardShift) => `${home.lat.toFixed(5)},${home.lng.toFixed(5)}|${s.id}`
+  const todo = shifts.filter((s) => typeof s.lat === "number" && typeof s.lng === "number" && !driveCache.has(key(s)))
+  for (let i = 0; i < todo.length; i += 90) {
+    const part = todo.slice(i, i + 90)
+    const coords = [`${home.lng},${home.lat}`, ...part.map((s) => `${s.lng},${s.lat}`)].join(";")
+    try {
+      const r = await fetch(`https://router.project-osrm.org/table/v1/driving/${coords}?sources=0&annotations=duration`)
+      if (!r.ok) break
+      const j = (await r.json()) as { code?: string; durations?: (number | null)[][] }
+      if (j.code !== "Ok" || !j.durations?.[0]) break
+      part.forEach((s, k) => { const d = j.durations![0][k + 1]; if (typeof d === "number") driveCache.set(key(s), d) })
+    } catch { break }
+  }
+  const out: Record<string, number> = {}
+  for (const s of shifts) { const d = driveCache.get(key(s)); if (d !== undefined) out[s.id] = d }
+  return out
+}
+/** Directions from home to the pharmacy in Google Maps, by car or public transport. */
+export const directionsUrl = (from: string | undefined, s: Pick<BoardShift, "pharmacyName" | "postcode">, transit: boolean) =>
+  `https://www.google.com/maps/dir/?api=1${from ? `&origin=${encodeURIComponent(from)}` : ""}&destination=${encodeURIComponent(`${s.pharmacyName}, ${s.postcode}`)}&travelmode=${transit ? "transit" : "driving"}`
+
+/** Alerts for new shifts near home (app notification and email). */
+export type Alerts = { on: boolean; postcode: string; lat: number; lng: number; by: ReachBy; radiusKm: number; maxMins: number }
 export async function getAlerts(uid: string) {
   const s = await getDoc(doc(db, "boardAlerts", uid)).catch(() => null)
-  return (s?.data() as { on: boolean; radiusKm: number; postcode: string } | undefined) ?? null
+  return (s?.data() as Alerts | undefined) ?? null
 }
-export const saveAlerts = (uid: string, a: { on: boolean; postcode: string; lat: number; lng: number; radiusKm: number }) =>
-  setDoc(doc(db, "boardAlerts", uid), { ...a, at: serverTimestamp() })
+export const saveAlerts = (uid: string, a: Alerts) => setDoc(doc(db, "boardAlerts", uid), { ...a, at: serverTimestamp() })
 
 /* ---------- verification (checked by the admin) ---------- */
 export type VerifyRole = "pharmacist" | "pharmacy" | "agency"

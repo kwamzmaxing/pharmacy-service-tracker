@@ -30,6 +30,10 @@ const denied = async (f) => { try { await f(); return false } catch { return tru
 console.log("push token rules:", await denied(() => setDoc(doc(N.db, "pushTokens", far.uid), { token: "x", platform: "ios", at: serverTimestamp() }))
   && await denied(() => getDoc(doc(F.db, "pushTokens", near.uid)))
   && await denied(() => setDoc(doc(N.db, "pushTokens", near.uid), { token: "x", platform: "ios", at: serverTimestamp(), extra: 1 })) ? "PASS" : "FAIL")
+// Range by drive time: allowed values only
+await setDoc(doc(A.db, "boardAlerts", poster.uid), { on: false, postcode: "BR5 4AD", lat: 51.38, lng: 0.11, by: "drive", radiusKm: 10, maxMins: 30, at: serverTimestamp() })
+console.log("drive-time alerts rules:", await denied(() => setDoc(doc(A.db, "boardAlerts", poster.uid), { on: true, postcode: "BR5 4AD", lat: 51.38, lng: 0.11, by: "drive", radiusKm: 10, maxMins: 25, at: serverTimestamp() }))
+  && await denied(() => setDoc(doc(A.db, "boardAlerts", poster.uid), { on: true, postcode: "BR5 4AD", lat: 51.38, lng: 0.11, by: "teleport", radiusKm: 10, maxMins: 30, at: serverTimestamp() })) ? "PASS" : "FAIL")
 const p = await A.call("findPharmacy", { name: "Test Pharmacy", postcode: "BR5 4AD" })
 await fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/pharmacies/${p.id}?updateMask.fieldPaths=lat&updateMask.fieldPaths=lng`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { lat: { doubleValue: 51.386367 }, lng: { doubleValue: 0.112364 } } }) })
 await A.call("postShifts", { shifts: [{ date: "2026-12-22", start: "09:00", end: "17:00", breakMins: 0, rate: 40, rateType: "hourly", pmr: null, notes: null, pharmacyId: p.id, postedAs: null }], raw: "", contact: null, followUpBy: "kasa" })

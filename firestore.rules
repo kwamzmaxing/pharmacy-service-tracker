@@ -189,7 +189,9 @@ service cloud.firestore {
     match /boardAlerts/{uid} {
       allow read, delete: if signedIn() && request.auth.uid == uid;
       allow create, update: if verified() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['on', 'postcode', 'lat', 'lng', 'radiusKm', 'at'])
+        && request.resource.data.keys().hasOnly(['on', 'postcode', 'lat', 'lng', 'radiusKm', 'by', 'maxMins', 'at'])
+        && (!('by' in request.resource.data) || request.resource.data.by in ['distance', 'drive', 'transit'])
+        && (!('maxMins' in request.resource.data) || request.resource.data.maxMins in [15, 20, 30, 45, 60])
         && request.resource.data.on is bool && str(request.resource.data.postcode, 10)
         && request.resource.data.lat is number && request.resource.data.lat > 49 && request.resource.data.lat < 61
         && request.resource.data.lng is number && request.resource.data.lng > -9 && request.resource.data.lng < 3
