@@ -3,13 +3,13 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { initializeApp } from "firebase-admin/app"
 import { getFirestore } from "firebase-admin/firestore"
-import { defineSecret } from "firebase-functions/params"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { logger } from "firebase-functions"
 import { SCHEMA, SYSTEM, cleanReading } from "./receipt.js"
+import { ANTHROPIC_API_KEY } from "./board.js"
+export { readShift, findPharmacy, postShifts, registerInterest, updateInterest, shiftAlerts, verificationEmails } from "./board.js"
 
 initializeApp()
-const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
 const DAILY_LIMIT = 30
 const MAX_BYTES = 1_500_000
 

@@ -1,0 +1,247 @@
+// The shift board: shifts pasted in by locums or posted by pharmacies and agencies, filtered to a distance
+// from home, with one tap to register interest. Depending on the shift, the KASA.Rx team follows up for you,
+// you're given the contact straight away, or the pharmacy or agency that posted it books you.
+import { useEffect, useMemo, useState } from "react"
+import { toast } from "sonner"
+import { BellRing, ClipboardPaste, MapPin, Phone, Star } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { cn } from "@/lib/utils"
+import { fmtDate, money, plural, today } from "@/lib/model"
+import { DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { enablePush, refreshPush } from "@/lib/push"
+import { isNative } from "@/lib/native"
+import { useApp } from "./ctx"
+import { useBookedShifts } from "./useBookedShifts"
+import { loadDriveTimes } from "./useBoard"
+import { Chips, Empty, Panel, Pill } from "./bits"
+import { Row } from "./BoardAdmin"
+import { markSeen, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
+import { BoardVerify } from "./BoardVerify"
+import { PasteShiftDialog } from "./PasteShiftDialog"
+import { InterestDialog } from "./InterestDialog"
+import { PharmacyDialog } from "./PharmacyDialog"
+
+export const STATUS_TEXT: Record<Interest["status"], string> = { pending: "Application pending", contacted: "Checking with the pharmacy", booked: "Booked", unavailable: "No longer available", declined: "Not this time" }
+const TONE: Record<Interest["status"], "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue" }
+const dayLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })
+const FOLLOW_TEXT = { kasa: "KASA.Rx checks it for you", contact: "You contact them directly", poster: "Posted by the pharmacy or agency" } as const
+const kmText = (d: number | null) => (d === null ? "" : d < 10 ? `${d.toFixed(1)} km away` : `${Math.round(d)} km away`)
+/** What a locum sees on their application. */
+const statusOf = (i: Interest) => (i.status === "pending" && i.mode === "contact" ? "Contact them to book" : STATUS_TEXT[i.status])
+export const payText = (s: Pick<BoardShift, "rate" | "rateType">) => (s.rate ? `${money(s.rate)}${s.rateType === "day" ? " for the day" : "/hr"}` : "Rate not given")
+
+export function Stars({ value, size = 14 }: { value: number; size?: number }) {
+  return (
+    <span className="inline-flex" aria-label={`${value} out of 5 stars`}>
+      {[1, 2, 3, 4, 5].map((i) => <Star key={i} style={{ width: size, height: size }} className={cn(i <= Math.round(value) ? "fill-warn text-warn" : "text-muted-foreground/40")} aria-hidden />)}
+    </span>
+  )
+}
+
+export function BoardTab() {
+  const { data, commit, me, isAdmin } = useApp()
+  const board = useBoard()
+  const [pasting, setPasting] = useState(false)
+  const [applying, setApplying] = useState<BoardShift | null>(null)
+  const [pharmacy, setPharmacy] = useState<string | null>(null)
+  const [pc, setPc] = useState(data.profile.boardHome?.postcode || data.profile.homePostcode || "")
+  const [alertsOn, setAlertsOn] = useState(false)
+  const [mine, setMine] = useState(() => { try { return localStorage.getItem("pst_board_mine") !== "0" } catch { return true } })
+  useBookedShifts()
+  useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid) }, [me.uid, isAdmin])
+  useEffect(() => { if (board.open) { getAlerts(me.uid).then((a) => setAlertsOn(!!a?.on)); void refreshPush(me.uid) } }, [me.uid, board.open])
+  useEffect(() => { try { localStorage.setItem("pst_board_mine", mine ? "1" : "0") } catch { /* ignore */ } }, [mine])
+
+  const home = data.profile.boardHome
+  const reach = reachOf(data.profile)
+  const radius = reach.radiusKm
+  // Drive times from home, worked out when you go by drive time
+  useEffect(() => { if (reach.by === "drive" && home) void loadDriveTimes(home) }, [reach.by, home?.lat, home?.lng, board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+  const t0 = today()
+  const byShift = useMemo(() => Object.fromEntries(board.interests.map((i) => [i.shiftId, i])), [board.interests])
+  const fair = (s: BoardShift) => (hourlyRate(s) ?? 0) >= MIN_RATE
+  const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid) && (fair(s) || byShift[s.id] || s.postedBy === me.uid))
+  const near = (s: BoardShift) => inReach(home, reach, s, board.drive[s.id])
+  const shown = mine && home ? open.filter((s) => near(s) || byShift[s.id] || s.postedBy === me.uid) : open
+  const groups: { date: string; items: BoardShift[] }[] = []
+  for (const s of shown) { if (groups.at(-1)?.date !== s.date) groups.push({ date: s.date, items: [] }); groups.at(-1)!.items.push(s) }
+
+  const alertsFor = (on: boolean, h: { postcode: string; lat: number; lng: number }, r: Reach) =>
+    ({ on, postcode: h.postcode, lat: h.lat, lng: h.lng, by: r.by, radiusKm: r.radiusKm, maxMins: r.maxMins })
+  async function setHome(e: React.FormEvent) {
+    e.preventDefault()
+    const g = await geocode(pc.trim())
+    if (!g) return toast("That postcode wasn’t found. Check it and try again.")
+    commit((x) => void (x.profile.boardHome = g), `Showing shifts within ${reachText(reach)} of ${g.postcode}`)
+    setPc(g.postcode)
+    if (alertsOn) saveAlerts(me.uid, alertsFor(true, g, reach)).catch(() => {})
+  }
+  function setReach(p: Partial<Reach>) {
+    const r = { ...reach, ...p }
+    commit((x) => { x.profile.boardReachBy = r.by; x.profile.boardRadiusKm = r.radiusKm; x.profile.boardMaxMins = r.maxMins })
+    if (alertsOn && home) saveAlerts(me.uid, alertsFor(true, home, r)).catch(() => {})
+  }
+  async function toggleAlerts(on: boolean) {
+    if (!home) return toast("Set your home postcode first.")
+    setAlertsOn(on)
+    try {
+      await saveAlerts(me.uid, alertsFor(on, home, reach))
+      // iPhone app: also a notification on this phone (asks for permission the first time)
+      const pushed = on && (await enablePush(me.uid))
+      toast.success(on ? `We’ll ${pushed ? "notify this phone and email you" : "email you"} about new shifts within ${reachText(reach)} as soon as they’re posted ✓` : "Shift alerts off")
+    }
+    catch { setAlertsOn(!on); toast.error("Couldn’t save that. Try again.") }
+  }
+  async function selfUpdate(i: Interest, status: "booked" | "unavailable") {
+    try { await updateInterest(i.shiftId, me.uid, status, ""); toast.success(status === "booked" ? "Marked booked ✓" : "Thanks, the shift has been taken off the board."); refreshBoard(me.uid) }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t update it.") }
+  }
+  const active = board.interests.filter((i) => i.shift.date >= t0)
+  const applicants = board.applicants.filter((i) => i.shift.date >= t0)
+  // Opening the board counts as having seen the new shifts near you
+  useEffect(() => { if (board.loadedAt) markSeen(board.shifts.filter(near).map((s) => s.id)) }, [board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (board.loadedAt && !board.open) return <BoardVerify />
+  return (
+    <div className="grid gap-5 sm:gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-[20px] font-medium">Shift board</h2>
+          <p className="text-[13.5px] text-muted-foreground">Shifts from locums, pharmacies and agencies. Register interest in one tap.</p>
+        </div>
+        <Button onClick={() => setPasting(true)}><ClipboardPaste /> Paste a shift</Button>
+      </div>
+      <div className="grid gap-1 rounded-xl border bg-secondary px-4 py-3 text-[13.5px]">
+        <p><b>For the pharmacy community.</b> The shift board is here to help improve the profession: fair pay, verified pharmacists, and honest reviews of where you work.</p>
+        <p className="text-muted-foreground">Every shift listed pays at least <b className="text-foreground">£{MIN_RATE} an hour</b>. Anything less isn’t accepted on the board.</p>
+      </div>
+
+      <Panel title="Near you" aside={home ? <label className="flex items-center gap-2 text-[13px]">Only near me <Switch checked={mine} onCheckedChange={setMine} /></label> : undefined}>
+        <div className="grid gap-3">
+          <form onSubmit={setHome} className="flex flex-wrap items-center gap-2">
+            <MapPin className="size-4 text-muted-foreground" aria-hidden />
+            <Input aria-label="Home postcode" value={pc} onChange={(e) => setPc(e.target.value)} placeholder="Home postcode" className="h-9 w-32 bg-field" autoComplete="postal-code" />
+            <Button type="submit" variant="outline" size="sm" className="h-9">{home ? "Update" : "Set"}</Button>
+          </form>
+          {home && (
+            <>
+              <div className="grid gap-1.5 text-[13.5px]"><span className="text-muted-foreground">How far will you go?</span>
+                <Chips<ReachBy> label="How you set your range" value={reach.by} onChange={(v) => setReach({ by: v })}
+                  options={[["distance", "By distance"], ["drive", "By drive time"], ["transit", "Public transport"]]} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[13.5px]"><span className="text-muted-foreground">Within</span>
+                {reach.by === "drive"
+                  ? <Chips<string> label="Longest drive" value={String(reach.maxMins)} onChange={(v) => setReach({ maxMins: Number(v) })} options={DRIVE_MINS.map((m) => [String(m), `${m} min`])} />
+                  : <Chips<string> label="Distance from home" value={String(radius)} onChange={(v) => setReach({ radiusKm: Number(v) })} options={RADII.map((r) => [String(r), `${r} km`])} />}
+              </div>
+              {reach.by === "transit" && <p className="text-[12.5px] text-muted-foreground">We can’t get reliable public transport times for free yet, so choose a distance. Each shift has a button for public transport directions in Google Maps.</p>}
+              <label className="flex items-center justify-between gap-3 rounded-xl bg-secondary px-3 py-2.5 text-[13.5px]">
+                <span className="flex items-center gap-2"><BellRing className="size-4" aria-hidden /> {isNative() ? "Notify me" : "Email me"} about new shifts within {reachText(reach)} as soon as they’re posted</span>
+                <Switch checked={alertsOn} onCheckedChange={toggleAlerts} />
+              </label>
+            </>
+          )}
+          <p className="text-[12.5px] text-muted-foreground">{home ? `${reach.by === "drive" ? `Drive times are estimates from ${home.postcode} without traffic, from the OSRM route planner using OpenStreetMap roads (© OpenStreetMap contributors, ODbL).` : `Distances are in a straight line from ${home.postcode}.`} New shifts nearby also show on Home${isNative() ? "" : ", and in the iPhone app alerts come as a notification as well as an email"}.` : "Add your home postcode to see how far each shift is and get alerts for shifts near you."}</p>
+        </div>
+      </Panel>
+
+      {applicants.length > 0 && (
+        <Panel title="Applicants for your shifts" aside={plural(applicants.filter((i) => i.status === "pending").length, "waiting")}>
+          <ul className="divide-y">{applicants.map((i) => <Row key={`${i.shiftId}_${i.uid}`} i={i} poster onDone={() => refreshBoard(me.uid)} />)}</ul>
+          <p className="mt-2 text-[12.5px] text-muted-foreground">When you book someone, they’re sent your contact details and your message, and everyone else is told it’s gone.</p>
+        </Panel>
+      )}
+
+      {active.length > 0 && (
+        <Panel title="Your applications">
+          <ul className="divide-y">
+            {active.map((i) => (
+              <li key={i.shiftId} className="grid gap-1 py-3 text-[13.5px]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold">{i.shift.pharmacyName} · {fmtDate(i.shift.date)}, {i.shift.start}–{i.shift.end}</span>
+                  <Pill tone={TONE[i.status]}>{statusOf(i)}</Pill>
+                </div>
+                {i.mode === "contact" && i.status === "pending" && (
+                  <div className="grid gap-2 rounded-lg bg-secondary px-3 py-2.5">
+                    <p className="flex items-start gap-2"><Phone className="mt-0.5 size-4 flex-none" aria-hidden /><span><b>Contact them to book:</b> {i.contact || "no contact was given in the message"}</span></p>
+                    <div className="flex flex-wrap gap-1.5">
+                      <Button size="sm" onClick={() => selfUpdate(i, "booked")}>I booked it</Button>
+                      <Button size="sm" variant="outline" onClick={() => selfUpdate(i, "unavailable")}>It’s gone</Button>
+                    </div>
+                  </div>
+                )}
+                {i.mode === "poster" && i.status === "pending" && <p className="text-muted-foreground">The pharmacy or agency that posted it will book you or let you know.</p>}
+                {i.status === "booked" && i.followUp && <p className="whitespace-pre-line rounded-lg bg-ok-tint px-3 py-2 text-ok-ink"><b>Follow up with:</b> {i.followUp}</p>}
+                {i.status === "unavailable" && <p className="text-muted-foreground">{i.followUp || "Sorry, this shift has gone. Keep an eye on the board for others."}</p>}
+                {i.status === "pending" && i.mode !== "contact" && (
+                  <div><Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={async () => { await withdrawInterest(i.shiftId, me.uid).catch(() => {}); refreshBoard(me.uid); toast("Application withdrawn") }}>Withdraw</Button></div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      <Panel title={mine && home ? `Shifts within ${radius} km` : "All shifts"} aside={board.loading ? "Loading…" : plural(shown.length, "shift")}>
+        {board.error ? <p className="text-[13.5px] text-danger-ink">{board.error}</p>
+          : !shown.length ? (
+            <Empty title={board.loading ? "Loading the board…" : mine && home ? `No shifts within ${radius} km yet` : "No shifts on the board yet"}>
+              {!board.loading && <>Paste a shift you’ve seen (for example in a WhatsApp group) and it’ll appear here for everyone.{mine && !!home && open.length > 0 && <> <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setMine(false)}>Show all {plural(open.length, "shift")}</button></>}</>}
+            </Empty>
+          ) : (
+            <div className="grid gap-1">
+              {groups.map((g) => (
+                <div key={g.date}>
+                  <p className="pb-1 pt-3 text-[12px] font-semibold text-muted-foreground first:pt-0">{dayLong(g.date)}</p>
+                  <ul className="divide-y">
+                    {g.items.map((s) => {
+                      const mineApp = byShift[s.id]
+                      const rs = summary(board.reviews.filter((r) => r.pharmacyId === s.pharmacyId))
+                      return (
+                        <li key={s.id} className="grid gap-1.5 py-3">
+                          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                            <button type="button" onClick={() => setPharmacy(s.pharmacyId)} className="min-w-0 text-left">
+                              <span className="block text-[15px] font-semibold hover:underline">{s.pharmacyName}</span>
+                              <span className="block text-[12.5px] text-muted-foreground">{[board.drive[s.id] !== undefined && reach.by === "drive" ? minsText(board.drive[s.id]) : kmText(distanceTo(home, s)), s.town, s.postcode].filter(Boolean).join(" · ")}{s.postedAs && <> · listed as {s.postedAs}</>}</span>
+                            </button>
+                            <span className="grid text-right">
+                              <span className="num whitespace-nowrap text-[15px] font-bold">{payText(s)}</span>
+                              {projection(s).fee !== null && <span className="num whitespace-nowrap text-[12px] text-muted-foreground">about {money(projection(s).fee!)} for the shift</span>}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                            <span className="num font-medium">{s.start}–{s.end}</span>
+                            {s.pmr && <span className="rounded-md bg-secondary px-2 py-0.5 text-[12px]">PMR: {s.pmr}</span>}
+                            {rs ? <span className="flex items-center gap-1 text-muted-foreground"><Stars value={rs.stars} size={13} /> {rs.stars} ({rs.count}){rs.paidDays !== null && <> · pays in about {plural(rs.paidDays, "day")}</>}</span>
+                              : <button type="button" onClick={() => setPharmacy(s.pharmacyId)} className="text-muted-foreground hover:underline">No reviews yet</button>}
+                          </div>
+                          {s.notes && <p className="text-[13px] text-muted-foreground">{s.notes}</p>}
+                          <p className="text-[12px] text-muted-foreground">{FOLLOW_TEXT[s.followUpBy || "kasa"]}</p>
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            {mineApp ? <Pill tone={TONE[mineApp.status]}>{statusOf(mineApp)}</Pill>
+                              : s.postedBy === me.uid ? <Pill tone="pending">{s.status === "open" ? `Your post · ${plural(s.interestCount || 0, "applicant")}` : s.status === "filled" ? "Your post · booked" : "Your post · closed"}</Pill>
+                              : s.status === "open" && (board.verification?.role ?? "pharmacist") === "pharmacist" ? <Button size="sm" onClick={() => setApplying(s)}>I’m interested</Button>
+                              : s.status === "open" ? null
+                              : <Pill tone="overdue">No longer available</Pill>}
+                            <a className="text-[12.5px] font-semibold text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={directionsUrl(home?.postcode, s, reach.by === "transit")}>{reach.by === "transit" ? "Public transport directions" : "Directions"}</a>
+                            {s.postedBy === me.uid && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(s.id).catch(() => toast.error("Couldn’t remove it.")); refreshBoard(me.uid) }}>Remove my post</Button>}
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          )}
+      </Panel>
+      <p className="text-[12px] text-muted-foreground">Pharmacies are matched to the NHS pharmacy register (ODS) by postcode, and distances use postcodes.io (ONS postcode data). Shifts are shared by locums, pharmacies and agencies and aren’t checked by KASA.Rx unless it says KASA.Rx checks it for you; reviews are other locums’ opinions.</p>
+
+      {pasting && <PasteShiftDialog onClose={() => setPasting(false)} />}
+      {applying && <InterestDialog shift={applying} onClose={() => setApplying(null)} />}
+      {pharmacy && <PharmacyDialog pharmacyId={pharmacy} onClose={() => setPharmacy(null)} />}
+    </div>
+  )
+}

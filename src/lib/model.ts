@@ -62,6 +62,17 @@ export type Profile = {
   vehicle: Vehicle
   /** Postcode the journey calculator starts from. */
   homePostcode?: string
+  /** No longer used: postcode districts the shift board used to highlight. */
+  boardAreas?: string[]
+  /** Where the shift board measures distances from, and how far to look (5, 10 or 15 km). */
+  boardHome?: { postcode: string; lat: number; lng: number }
+  boardRadiusKm?: number
+  /** How the locum sets how far they'll go: a distance, a drive time, or a distance (public transport). */
+  boardReachBy?: "distance" | "drive" | "transit"
+  /** Longest drive, in minutes, when going by drive time. */
+  boardMaxMins?: number
+  /** Shift board bookings already added to Shifts (so one deleted on purpose isn't added again). */
+  boardAdded?: string[]
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
   travelMode?: TravelMode
   arriveEarly?: number
@@ -241,6 +252,8 @@ export type Shift = {
   travelMins?: number
   /** Cached driving estimate for this shift's from → to. */
   trip?: Trip
+  /** Booked through the shift board: the board shift's id. */
+  boardId?: string
   created: string
 }
 export type TravelMode = "drive" | "transit"

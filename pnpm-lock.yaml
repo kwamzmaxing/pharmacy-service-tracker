@@ -11,6 +11,9 @@ importers:
       '@capacitor-firebase/authentication':
         specifier: 8.6.0
         version: 8.6.0(@capacitor/core@8.6.3)(firebase@13.4.0(@types/react@19.3.0)(react@19.3.1))
+      '@capacitor-firebase/messaging':
+        specifier: 8.6.0
+        version: 8.6.0(@capacitor/core@8.6.3)(firebase@13.4.0(@types/react@19.3.0)(react@19.3.1))
       '@capacitor/core':
         specifier: 8.6.3
         version: 8.6.3
@@ -669,6 +672,15 @@ packages:
 
   '@capacitor-firebase/authentication@8.6.0':
     resolution: {integrity: sha512-ePL+7lVEt5eSFiTTI2Mi/B53oB00B8Wd7Nc3WroYiLybgnfFs49yvcO90cjImk2keY7sGT7CGgmquLcxVaHzyw==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+      firebase: ^12.6.0
+    peerDependenciesMeta:
+      firebase:
+        optional: true
+
+  '@capacitor-firebase/messaging@8.6.0':
+    resolution: {integrity: sha512-DRx4O/naR/tguHAbSlhsm66x/XUKn0IM3KfKcn6lx0pPTGucSfGjJUbSztJmvv5vSwJpUU39tTWUboFe4IVpQA==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
       firebase: ^12.6.0
@@ -6937,6 +6949,12 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.7
 
   '@capacitor-firebase/authentication@8.6.0(@capacitor/core@8.6.3)(firebase@13.4.0(@types/react@19.3.0)(react@19.3.1))':
+    dependencies:
+      '@capacitor/core': 8.6.3
+    optionalDependencies:
+      firebase: 13.4.0(@types/react@19.3.0)(react@19.3.1)
+
+  '@capacitor-firebase/messaging@8.6.0(@capacitor/core@8.6.3)(firebase@13.4.0(@types/react@19.3.0)(react@19.3.1))':
     dependencies:
       '@capacitor/core': 8.6.3
     optionalDependencies:

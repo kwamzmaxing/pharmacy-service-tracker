@@ -1,6 +1,6 @@
 // Home: where things stand, what needs doing, and a way into every part of the tracker.
 import type { ReactNode } from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowRight, CalendarDays, Calculator, Car, ChartColumn, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
 import { callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
 import { useApp, type Tab } from "./ctx"
@@ -12,6 +12,10 @@ import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
 import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
 import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
+import { useBookedShifts } from "./useBookedShifts"
+import { reachOf, reachText } from "@/lib/board"
+import { loadDriveTimes, markSeen, newNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
+import { STATUS_TEXT } from "./BoardTab"
 
 function greeting() {
   const h = new Date().getHours()
@@ -33,8 +37,12 @@ function Action({ icon, label, sub, onClick }: { icon: ReactNode; label: string;
 }
 
 export function HomeTab() {
-  const { data, me, go, google, showFollowUps, calendar, commit, viewInvoice } = useApp()
+  const { data, me, go, google, showFollowUps, calendar, commit, viewInvoice, isAdmin } = useApp()
   const linkEvents = useLinkEvents()
+  const board = useBoard()
+  const home = data.profile.boardHome, reach = reachOf(data.profile)
+  useBookedShifts()
+  useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid, 5 * 60_000).then(async () => { if (reach.by === "drive") await loadDriveTimes(home); await notifyNewShifts(home, reach, me.uid) }) }, [me.uid, isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = data.profile
   const first = callName(p, me.name)
   const months = monthly(data, 12)
@@ -55,6 +63,17 @@ export function HomeTab() {
 
   // Other things worth doing (payments and invoicing are handled by "What to do next")
   const todo: Extra[] = []
+  // Shift board: new shifts near you, news on your applications, and people applying for your posts
+  const fresh = newNearby(home, reach, me.uid)
+  if (fresh.length) todo.push({ tone: "info", text: `${fresh.length === 1 ? `New shift near you: ${fresh[0].pharmacyName}, ${fmtDate(fresh[0].date)}` : `${fresh.length} new shifts within ${reachText(reach)}`} on the shift board.`, cta: "See shifts", act: () => { markSeen(fresh.map((s) => s.id)); go("board") } })
+  const waiting = board.applicants.filter((i) => i.status === "pending" && i.shift.date >= today())
+  if (waiting.length) todo.push({ tone: "warn", text: `${waiting.length === 1 ? `${waiting[0].name} wants your shift at ${waiting[0].shift.pharmacyName}, ${fmtDate(waiting[0].shift.date)}` : `${waiting.length} locums want your shifts`}. Book one or say no.`, cta: "See applicants", act: () => go("board") })
+  for (const i of board.interests) {
+    if (i.shift.date < today() || (i.status !== "booked" && i.status !== "unavailable")) continue
+    let seen = false
+    try { seen = localStorage.getItem(`pst_app_seen_${i.shiftId}_${i.status}`) === "1" } catch { /* ignore */ }
+    if (!seen) todo.push({ tone: i.status === "booked" ? "info" : "warn", text: `${i.shift.pharmacyName}, ${fmtDate(i.shift.date)}: ${STATUS_TEXT[i.status]}.${i.status === "booked" && i.followUp ? ` Follow up with ${i.followUp}` : ""}`, cta: "See it", act: () => { try { localStorage.setItem(`pst_app_seen_${i.shiftId}_${i.status}`, "1") } catch { /* ignore */ } go("board") } })
+  }
   // Pharmacies that said, on the invoice link, that they've paid
   for (const inv of data.invoices) {
     if (inv.status === "paid" || !inv.shareId) continue
