@@ -14,12 +14,13 @@ import { STATUS_TEXT } from "./BoardTab"
 const TONE: Record<InterestStatus, "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue" }
 const level = (i: Interest) => !i.shift.pmr ? "" : i.pmrUsed === false ? `hasn’t used ${i.shift.pmr}` : `${i.shift.pmr}: ${LEVELS.find((l) => l[0] === i.pmrLevel)?.[1] || "not answered"}`
 
-function Row({ i, onDone }: { i: Interest; onDone: () => void }) {
+/** One application. `poster`: shown to the pharmacy or agency that posted the shift, rather than the admin. */
+export function Row({ i, onDone, poster = false }: { i: Interest; onDone: () => void; poster?: boolean }) {
   const [follow, setFollow] = useState(i.followUp || "")
   const [orig, setOrig] = useState<{ raw?: string; contact?: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
   async function set(status: InterestStatus, closeShift = false) {
-    if (status === "booked" && !follow.trim()) return toast("Add who the locum should follow up with (name, number, anything to know).")
+    if (status === "booked" && !poster && !follow.trim()) return toast("Add who the locum should follow up with (name, number, anything to know).")
     setBusy(true)
     try { await updateInterest(i.shiftId, i.uid, status, follow, closeShift); toast.success(`Marked ${STATUS_TEXT[status].toLowerCase()} ✓${status === "booked" || status === "unavailable" ? " The locum has been told." : ""}`); onDone() }
     catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t update it.") } finally { setBusy(false) }
@@ -35,7 +36,7 @@ function Row({ i, onDone }: { i: Interest; onDone: () => void }) {
         {level(i) && <> · {level(i)}</>}{i.at && <> · applied {fmtDate(i.at.toISOString().slice(0, 10))}</>}
       </div>
       {i.message && <p>“{i.message}”</p>}
-      {orig ? (
+      {poster ? null : orig ? (
         <div className="rounded-lg bg-secondary px-3 py-2 text-[12.5px]">
           <b>Who listed it:</b> {orig.contact || "not in the message"}
           <pre className="mt-1 whitespace-pre-wrap font-sans text-muted-foreground">{orig.raw || "(original message not kept)"}</pre>
@@ -43,16 +44,17 @@ function Row({ i, onDone }: { i: Interest; onDone: () => void }) {
       ) : <div><Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-brand-ink" onClick={async () => setOrig((await shiftPrivate(i.shiftId)) || {})}>Show who listed it</Button></div>}
       {i.status !== "booked" && i.status !== "unavailable" && i.status !== "declined" && (
         <>
-          <Textarea aria-label="Who the locum should follow up with" rows={2} value={follow} onChange={(e) => setFollow(e.target.value)} placeholder="For booked: who to follow up with, e.g. Sam (manager) 07700 900123, arrive 8:45, ask for the CD keys" className="bg-field" />
+          <Textarea aria-label={poster ? "Message for the locum" : "Who the locum should follow up with"} rows={2} value={follow} onChange={(e) => setFollow(e.target.value)}
+            placeholder={poster ? "For booked (optional): e.g. arrive 8:45 and ask for Sam. Your contact details are sent with it." : "For booked: who to follow up with, e.g. Sam (manager) 07700 900123, arrive 8:45, ask for the CD keys"} className="bg-field" />
           <div className="flex flex-wrap gap-1.5">
-            {i.status === "pending" && <Button size="sm" variant="outline" disabled={busy} onClick={() => set("contacted")}>I’m contacting them</Button>}
+            {i.status === "pending" && !poster && <Button size="sm" variant="outline" disabled={busy} onClick={() => set("contacted")}>I’m contacting them</Button>}
             <Button size="sm" disabled={busy} onClick={() => set("booked")}>Booked</Button>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => set("unavailable", true)}>No longer available</Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => set("unavailable", true)}>{poster ? "Shift’s gone" : "No longer available"}</Button>
             <Button size="sm" variant="ghost" className="text-muted-foreground" disabled={busy} onClick={() => set("declined")}>Not this time</Button>
           </div>
         </>
       )}
-      {i.status === "booked" && i.followUp && <p className="text-muted-foreground">Follow up with: {i.followUp}</p>}
+      {i.status === "booked" && i.followUp && <p className="whitespace-pre-line text-muted-foreground">{poster ? "Sent to them: " : "Follow up with: "}{i.followUp}</p>}
     </li>
   )
 }
@@ -85,8 +87,8 @@ export function BoardAdmin() {
   const [list, setList] = useState<Interest[] | null>(null)
   const load = () => allInterests().then(setList).catch(() => setList([]))
   useEffect(() => { load() }, [])
-  const open = (list || []).filter((i) => i.status === "pending" || i.status === "contacted")
-  const done = (list || []).filter((i) => !(i.status === "pending" || i.status === "contacted")).slice(0, 20)
+  const open = (list || []).filter((i) => (i.mode || "kasa") === "kasa" && (i.status === "pending" || i.status === "contacted"))
+  const done = (list || []).filter((i) => !open.includes(i)).slice(0, 20)
   return (
     <>
       <Panel title="Shift board applications" aside={list ? `${open.length} to deal with` : "Loading…"}>

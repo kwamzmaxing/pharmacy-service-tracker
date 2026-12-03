@@ -22,15 +22,17 @@ export function InterestDialog({ shift, onClose }: { shift: BoardShift; onClose:
   const [phone, setPhone] = useState(data.profile.phone || "")
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState("")
+  const mode = shift.followUpBy || "kasa"
 
   async function send() {
     setErr("")
     if (shift.pmr && !used) return setErr(`Say whether you’ve used ${shift.pmr} before.`)
     if (shift.pmr && used === "yes" && !level) return setErr(`Choose how confident you are with ${shift.pmr}.`)
+    if (!/(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(phone)) return setErr("Add your mobile number so you can be put in touch about the shift.")
     setBusy(true)
     try {
-      await registerInterest(shift.id, shift.pmr ? used === "yes" : null, shift.pmr ? (used === "yes" ? level : "new") : null, message.trim(), phone.trim())
-      toast.success("Interest registered ✓ We’ll check it’s still available and let you know.")
+      const r = await registerInterest(shift.id, shift.pmr ? used === "yes" : null, shift.pmr ? (used === "yes" ? level : "new") : null, message.trim(), phone.trim())
+      toast.success(r.contact ? `Interest registered ✓ Contact ${r.contact} to book it.` : mode === "poster" ? "Interest registered ✓ The pharmacy or agency will be in touch." : "Interest registered ✓ We’ll check it’s still available and let you know.", { duration: 8000 })
       refreshBoard(me.uid)
       onClose()
     } catch (e) { setErr(e instanceof Error ? e.message : "That didn’t send. Try again.") } finally { setBusy(false) }
@@ -57,9 +59,11 @@ export function InterestDialog({ shift, onClose }: { shift: BoardShift; onClose:
             {(used === "no" || level === "new" || level === "basic") && <p className="text-[12.5px] text-muted-foreground">No problem. If you’re booked, we’ll send some tips for {shift.pmr} with your confirmation.</p>}
           </div>
         )}
-        <div className="grid gap-1.5"><Label htmlFor="in-phone" className="text-[12.5px] font-normal text-muted-foreground">Phone number, so we can reach you quickly (optional)</Label><Input id="in-phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-11 bg-field" /></div>
+        <div className="grid gap-1.5"><Label htmlFor="in-phone" className="text-[12.5px] font-normal text-muted-foreground">Your mobile number{mode === "poster" ? ", shared with the pharmacy or agency" : mode === "kasa" ? ", so we can reach you quickly" : ""}</Label><Input id="in-phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-11 bg-field" /></div>
         <div className="grid gap-1.5"><Label htmlFor="in-msg" className="text-[12.5px] font-normal text-muted-foreground">Anything to add (optional)</Label><Textarea id="in-msg" rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. I can start at 8:30 if needed" className="bg-field" /></div>
-        <p className="text-[12.5px] text-muted-foreground">The KASA.Rx team checks the shift is still available with whoever listed it, then lets you know here and by email who to follow up with.</p>
+        <p className="text-[12.5px] text-muted-foreground">{mode === "contact" ? "You’ll be shown who listed it straight away, so you can contact them and book it."
+          : mode === "poster" ? "The pharmacy or agency that posted it sees your name, number and experience, and books you or lets you know."
+          : "The KASA.Rx team checks the shift is still available with whoever listed it, then lets you know here and by email who to follow up with."}</p>
         {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>

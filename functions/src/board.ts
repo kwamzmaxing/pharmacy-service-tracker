@@ -1,15 +1,19 @@
-// The shift board: locums paste shift messages, Claude reads them, the NHS register confirms the pharmacy,
-// and other locums register interest. The site owner (admin) is emailed, contacts the lister, and updates
-// each application; the locum is told in the app and by email.
+// The shift board: locums paste shift messages (or pharmacies and agencies post their own), Claude reads them,
+// the NHS register confirms the pharmacy, and other locums register interest. Each shift says who follows up:
+//   "kasa"    the site owner (admin) is emailed, contacts whoever listed it, and updates the application
+//   "contact" the locum is given the contact from the message straight away and books it themselves
+//   "poster"  the pharmacy or agency that posted it sees the applicants and books one
+// Locums who switch on alerts are emailed new shifts within their chosen distance of home.
 import Anthropic from "@anthropic-ai/sdk"
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { getAuth } from "firebase-admin/auth"
 import { defineSecret } from "firebase-functions/params"
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https"
+import { onDocumentCreated } from "firebase-functions/v2/firestore"
 import { logger } from "firebase-functions"
 import nodemailer from "nodemailer"
 import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, type ShiftDraft } from "./boardParse.js"
-import { districtOf, nameScore, odsRecord, pharmaciesAt, tidyPostcode, type Pharmacy } from "./pharmacies.js"
+import { districtOf, km, nameScore, odsRecord, pharmaciesAt, postcodeGeo, tidyPostcode, type Pharmacy } from "./pharmacies.js"
 
 export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
 /** A Gmail app password for KASA.Scripts@gmail.com, to send notification emails ("unset" turns emails off). */
@@ -75,6 +79,15 @@ async function claudeJson(system: string, user: string, schema: { [key: string]:
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40)
 const CHOOSE_SCHEMA = { type: "object", properties: { ods_code: { anyOf: [{ type: "string" }, { type: "null" }] } }, required: ["ods_code"], additionalProperties: false } as const
 
+/** Add the pharmacy's location (for distances) the first time it's needed. */
+async function withGeo(ref: FirebaseFirestore.DocumentReference, p: Pharmacy): Promise<Pharmacy> {
+  if (typeof p.lat === "number" || !p.postcode) return p
+  const g = await postcodeGeo(p.postcode)
+  if (!g) return p
+  await ref.update({ lat: g.lat, lng: g.lng }).catch(() => {})
+  return { ...p, ...g }
+}
+
 /** Find (or create) the one pharmacy record for what was posted, using the NHS register where possible. */
 async function matchPharmacy(postedAs: string | null, address: string | null, postcodeIn: string | null): Promise<Pharmacy & { note: string }> {
   const postcode = tidyPostcode(postcodeIn) || tidyPostcode((address || "").match(/[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i)?.[0])
@@ -114,6 +127,7 @@ async function matchPharmacy(postedAs: string | null, address: string | null, po
       await ref.update({ aliases: FieldValue.arrayUnion(postedAs) })
       p.aliases = [...p.aliases, postedAs]
     }
+    p = await withGeo(ref, p)
     if (postedAs && nameScore(postedAs, p.name) < 1) note = note || `Posted as “${postedAs}”. The NHS register lists this address as ${p.name}.`
     return { ...p, note }
   }
@@ -121,8 +135,9 @@ async function matchPharmacy(postedAs: string | null, address: string | null, po
   const id = `x-${postcode.replace(" ", "")}-${slug(postedAs || "pharmacy")}`
   const ref = db().doc(`pharmacies/${id}`)
   const snap = await ref.get()
-  const p: Pharmacy = (snap.data() as Pharmacy | undefined) || { id, name: postedAs || "Pharmacy", odsCode: null, address: address || "", town: "", postcode, district: districtOf(postcode), aliases: [] }
+  let p: Pharmacy = (snap.data() as Pharmacy | undefined) || { id, name: postedAs || "Pharmacy", odsCode: null, address: address || "", town: "", postcode, district: districtOf(postcode), aliases: [] }
   if (!snap.exists) await ref.set({ ...p, createdAt: FieldValue.serverTimestamp() })
+  p = await withGeo(ref, p)
   return { ...p, note: note || "Not found on the NHS pharmacy register at this postcode. Check the name and postcode." }
 }
 
@@ -157,12 +172,19 @@ export const findPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY
 })
 
 /* ---------- post to the board ---------- */
+const FOLLOW = ["kasa", "contact", "poster"] as const
+type Follow = (typeof FOLLOW)[number]
+/** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
+export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v || "")
 type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId: string; postedAs?: string | null }
 export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
-  const d = (req.data || {}) as { shifts?: PostShift[]; raw?: string; contact?: string | null }
+  const d = (req.data || {}) as { shifts?: PostShift[]; raw?: string; contact?: string | null; followUpBy?: string }
   const list = (Array.isArray(d.shifts) ? d.shifts : []).slice(0, 20)
   if (!list.length) throw new HttpsError("invalid-argument", "Nothing to post.")
+  const followUpBy = FOLLOW.includes(d.followUpBy as Follow) ? (d.followUpBy as Follow) : "kasa"
+  const contact = d.contact ? String(d.contact).trim().slice(0, 200) : null
+  if (followUpBy !== "kasa" && !hasPhone(contact)) throw new HttpsError("invalid-argument", followUpBy === "poster" ? "Add your phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
   const today = todayUK(), last = addDays(today, 180)
   let posted = 0, skipped = 0
   for (const s of list) {
@@ -170,7 +192,7 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) throw new HttpsError("invalid-argument", "Each shift needs a start and end time.")
     const p = await db().doc(`pharmacies/${String(s.pharmacyId)}`).get()
     if (!p.exists) throw new HttpsError("invalid-argument", "Check the pharmacy for each shift.")
-    const ph = p.data() as Pharmacy
+    const ph = await withGeo(p.ref, p.data() as Pharmacy)
     // Already on the board: same pharmacy, day and start time
     const dup = await db().collection("boardShifts").where("pharmacyId", "==", ph.id).where("date", "==", s.date).where("start", "==", s.start).limit(1).get()
     if (!dup.empty) { skipped++; continue }
@@ -184,10 +206,11 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
       rate, rateType: s.rateType === "day" ? "day" : "hourly",
       pmr: s.pmr && (PMRS as readonly string[]).includes(s.pmr) ? s.pmr : null,
       notes: s.notes ? String(s.notes).slice(0, 160) : null,
-      status: "open", interestCount: 0, postedBy: auth.uid, createdAt: FieldValue.serverTimestamp(),
+      lat: typeof ph.lat === "number" ? ph.lat : null, lng: typeof ph.lng === "number" ? ph.lng : null,
+      followUpBy, status: "open", interestCount: 0, postedBy: auth.uid, createdAt: FieldValue.serverTimestamp(),
     })
     // The original message and the lister's contact stay private to the poster and the admin
-    batch.set(db().doc(`boardShiftPrivate/${ref.id}`), { postedBy: auth.uid, raw: String(d.raw || "").slice(0, 6000), contact: d.contact ? String(d.contact).slice(0, 200) : null })
+    batch.set(db().doc(`boardShiftPrivate/${ref.id}`), { postedBy: auth.uid, raw: String(d.raw || "").slice(0, 6000), contact })
     await batch.commit()
     posted++
   }
@@ -219,55 +242,83 @@ export const registerInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PAS
   const shift = (await shiftRef.get()).data()
   if (!shift) throw new HttpsError("not-found", "That shift is no longer on the board.")
   if (shift.status !== "open" || shift.date < todayUK()) throw new HttpsError("failed-precondition", "That shift is no longer available.")
+  if (shift.postedBy === auth.uid) throw new HttpsError("failed-precondition", "That’s your own post.")
   const ref = db().doc(`boardInterests/${shiftRef.id}_${auth.uid}`)
-  if ((await ref.get()).exists) return { status: "pending" }
+  const existing = (await ref.get()).data()
+  if (existing) return { status: existing.status, contact: existing.contact ?? null }
+  const phone = String(d.phone || "").trim().slice(0, 30)
+  if (!hasPhone(phone)) throw new HttpsError("invalid-argument", "Add your mobile number so you can be put in touch about the shift.")
   if (shift.pmr && typeof d.pmrUsed !== "boolean") throw new HttpsError("invalid-argument", `Say whether you’ve used ${shift.pmr} before.`)
   if (shift.pmr && d.pmrUsed && !(d.pmrLevel && LEVELS[d.pmrLevel])) throw new HttpsError("invalid-argument", `Choose how confident you are with ${shift.pmr}.`)
+  const mode: Follow = FOLLOW.includes(shift.followUpBy) ? shift.followUpBy : "kasa"
+  const priv = (await db().doc(`boardShiftPrivate/${shiftRef.id}`).get()).data() as { raw?: string; contact?: string | null } | undefined
   const user = await getAuth().getUser(auth.uid)
   const profile = (await db().doc(`users/${auth.uid}`).get()).data() as { name?: string } | undefined
   const name = profile?.name || user.displayName || user.email || "A locum"
   const interest = {
-    uid: auth.uid, shiftId: shiftRef.id, name: String(name).slice(0, 120), email: user.email || null, phone: d.phone ? String(d.phone).slice(0, 30) : null,
+    uid: auth.uid, shiftId: shiftRef.id, name: String(name).slice(0, 120), email: user.email || null, phone,
     pmrUsed: typeof d.pmrUsed === "boolean" ? d.pmrUsed : null, pmrLevel: d.pmrLevel && LEVELS[d.pmrLevel] ? d.pmrLevel : null,
     message: d.message ? String(d.message).slice(0, 500) : null,
-    status: "pending", followUp: null, at: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
+    mode, status: "pending", followUp: null,
+    // "contact": the locum gets the contact now. "poster": the poster can see this application.
+    contact: mode === "contact" ? priv?.contact ?? null : null,
+    posterUid: mode === "poster" ? shift.postedBy : null,
+    at: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     shift: { id: shiftRef.id, pharmacyName: shift.pharmacyName, postcode: shift.postcode, town: shift.town, date: shift.date, start: shift.start, end: shift.end, pmr: shift.pmr ?? null },
   }
   await db().batch().set(ref, interest).update(shiftRef, { interestCount: FieldValue.increment(1) }).commit()
-  const priv = (await db().doc(`boardShiftPrivate/${shiftRef.id}`).get()).data() as { raw?: string; contact?: string | null } | undefined
-  await sendEmail(ADMIN_EMAIL, `Shift interest: ${interest.name} for ${shift.pharmacyName} ${ukDate(shift.date)}`,
-    [`${interest.name} wants this shift:`, "", shiftLine(shift), "",
-      `Locum: ${interest.name}${interest.email ? ` · ${interest.email}` : ""}${interest.phone ? ` · ${interest.phone}` : ""}`,
-      shift.pmr ? `${shift.pmr}: ${interest.pmrUsed === false ? "hasn’t used it" : interest.pmrUsed ? "has used it" : "not answered"}${interest.pmrLevel ? ` (${LEVELS[interest.pmrLevel]})` : ""}` : "",
-      interest.message ? `Message: ${interest.message}` : "", "",
-      `Who listed it: ${priv?.contact || "not in the message"}`, "", "The original message:", priv?.raw || "(not kept)", "",
-      `Update the application in KASA.Rx → Admin → Shift board: ${SITE}`].filter((l) => l !== null).join("\n"))
-  return { status: "pending" }
+  const about = [shiftLine(shift), "",
+    `Locum: ${interest.name}${interest.email ? ` · ${interest.email}` : ""} · ${phone}`,
+    shift.pmr ? `${shift.pmr}: ${interest.pmrUsed === false ? "hasn’t used it" : interest.pmrUsed ? "has used it" : "not answered"}${interest.pmrLevel ? ` (${LEVELS[interest.pmrLevel]})` : ""}` : "",
+    interest.message ? `Message: ${interest.message}` : ""]
+  if (mode === "kasa") {
+    await sendEmail(ADMIN_EMAIL, `Shift interest: ${interest.name} for ${shift.pharmacyName} ${ukDate(shift.date)}`,
+      [`${interest.name} wants this shift:`, "", ...about, "",
+        `Who listed it: ${priv?.contact || "not in the message"}`, "", "The original message:", priv?.raw || "(not kept)", "",
+        `Update the application in KASA.Rx → Admin → Shift board: ${SITE}`].join("\n"))
+  } else if (mode === "poster") {
+    const poster = await getAuth().getUser(shift.postedBy).catch(() => null)
+    if (poster?.email) await sendEmail(poster.email, `New applicant: ${interest.name} for ${ukDate(shift.date)}`,
+      [`${interest.name} would like your shift:`, "", ...about, "", `Book them, or say no, in KASA.Rx → Shift board → Applicants for your shifts: ${SITE}`].join("\n"))
+  }
+  return { status: "pending", contact: interest.contact }
 })
 
-/* ---------- admin updates an application ---------- */
+/* ---------- update an application ---------- */
 const STATUSES = ["pending", "contacted", "booked", "unavailable", "declined"] as const
+// Who can update an application: the admin (any), the poster (their own "poster" shifts), or the locum
+// (their own "contact" applications: they booked it, or it's gone).
 export const updateInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PASSWORD], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
-  if (!(await isAdmin(auth))) throw new HttpsError("permission-denied", "Only the site owner can do that.")
   const d = (req.data || {}) as { shiftId?: string; uid?: string; status?: string; followUp?: string; closeShift?: boolean }
   if (!STATUSES.includes(d.status as (typeof STATUSES)[number])) throw new HttpsError("invalid-argument", "Choose a status.")
-  if (d.status === "booked" && !d.followUp?.trim()) throw new HttpsError("invalid-argument", "Add who the locum should follow up with.")
   const shiftRef = db().doc(`boardShifts/${String(d.shiftId)}`)
   const ref = db().doc(`boardInterests/${shiftRef.id}_${String(d.uid)}`)
   const [shiftSnap, snap] = await Promise.all([shiftRef.get(), ref.get()])
   if (!shiftSnap.exists || !snap.exists) throw new HttpsError("not-found", "That application wasn’t found.")
   const shift = shiftSnap.data()!, it = snap.data()!
-  const followUp = d.followUp?.trim().slice(0, 600) || null
+  const mode: Follow = FOLLOW.includes(shift.followUpBy) ? shift.followUpBy : "kasa"
+  const self = mode === "contact" && it.uid === auth.uid
+  const poster = mode === "poster" && shift.postedBy === auth.uid
+  if (!self && !poster && !(await isAdmin(auth))) throw new HttpsError("permission-denied", "You can’t update this application.")
+  if (self && !["booked", "unavailable"].includes(d.status!)) throw new HttpsError("invalid-argument", "Choose a status.")
+  let followUp = d.followUp?.trim().slice(0, 600) || null
+  if (poster && d.status === "booked") {
+    // The booked locum gets the poster's contact with any message
+    const priv = (await db().doc(`boardShiftPrivate/${shiftRef.id}`).get()).data() as { contact?: string | null } | undefined
+    followUp = [followUp, priv?.contact ? `Contact: ${priv.contact}` : null].filter(Boolean).join("\n")
+  }
+  if (d.status === "booked" && !followUp && !self) throw new HttpsError("invalid-argument", "Add who the locum should follow up with.")
+  if (self && d.status === "booked") followUp = it.contact ? `You booked this with ${it.contact}` : null
   await ref.update({ status: d.status, followUp, updatedAt: FieldValue.serverTimestamp() })
   if (d.status === "booked") await shiftRef.update({ status: "filled" })
-  if (d.closeShift || d.status === "unavailable") {
-    await shiftRef.update({ status: d.status === "booked" ? "filled" : "closed" })
+  if (d.closeShift || d.status === "unavailable" || d.status === "booked") {
+    if (d.status !== "booked") await shiftRef.update({ status: "closed" })
     // Everyone else still waiting is told it's gone
     const others = await db().collection("boardInterests").where("shiftId", "==", shiftRef.id).get()
     for (const o of others.docs) if (o.id !== ref.id && ["pending", "contacted"].includes(o.data().status)) await o.ref.update({ status: "unavailable", updatedAt: FieldValue.serverTimestamp() })
   }
-  if (it.email) {
+  if (it.email && !self) {
     if (d.status === "booked") {
       let tips = ""
       const needsHelp = shift.pmr && (it.pmrUsed === false || it.pmrLevel === "new" || it.pmrLevel === "basic")
@@ -285,4 +336,27 @@ export const updateInterest = onCall({ region: REGION, secrets: [GMAIL_APP_PASSW
     }
   }
   return { ok: true }
+})
+
+/* ---------- alerts: new shifts near you ---------- */
+const RADII = [5, 10, 15]
+export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", region: REGION, secrets: [GMAIL_APP_PASSWORD], timeoutSeconds: 300, maxInstances: 5 }, async (ev) => {
+  const shift = ev.data?.data()
+  if (!shift || typeof shift.lat !== "number" || typeof shift.lng !== "number") return
+  const subs = await db().collection("boardAlerts").where("on", "==", true).get()
+  let sent = 0
+  for (const a of subs.docs) {
+    const x = a.data() as { lat?: number; lng?: number; radiusKm?: number }
+    if (a.id === shift.postedBy || typeof x.lat !== "number" || typeof x.lng !== "number") continue
+    const radius = RADII.includes(Number(x.radiusKm)) ? Number(x.radiusKm) : 10
+    const dist = km({ lat: x.lat, lng: x.lng }, { lat: shift.lat, lng: shift.lng })
+    if (dist > radius) continue
+    const user = await getAuth().getUser(a.id).catch(() => null)
+    if (!user?.email) continue
+    if (await sendEmail(user.email, `New shift ${dist.toFixed(1)} km away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
+      [`A new shift has been posted ${dist.toFixed(1)} km from your home postcode:`, "", shiftLine(shift), shift.notes ? `\n${shift.notes}` : "", "",
+        `Register interest on the shift board: ${SITE}`, "", `You get these because you switched on shift alerts within ${radius} km. Turn them off on the shift board.`].join("\n"))) sent++
+    if (sent >= 300) { logger.warn("alert cap reached", { shift: ev.params.id }); break }
+  }
+  logger.info("shift alerts", { shift: ev.params.id, sent })
 })

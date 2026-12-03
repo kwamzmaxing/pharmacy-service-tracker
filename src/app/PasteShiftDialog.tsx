@@ -1,5 +1,6 @@
-// Paste a shift message (WhatsApp, email, text): Claude reads it, the NHS register confirms the pharmacy,
-// the locum checks the details and posts it to the shift board.
+// Paste a shift message (WhatsApp, email, text), or fill one in yourself as a pharmacy or agency: Claude reads
+// it, the NHS register confirms the pharmacy, the poster checks the details, chooses who follows up with
+// interested locums, and posts it to the shift board.
 import { useState } from "react"
 import { toast } from "sonner"
 import { BadgeCheck, Sparkles, TriangleAlert } from "lucide-react"
@@ -10,17 +11,28 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { PMRS, findPharmacy, postShifts, readShift, type Draft } from "@/lib/board"
+import { PMRS, findPharmacy, postShifts, readShift, type Draft, type FollowUpBy } from "@/lib/board"
 import { today } from "@/lib/model"
 import { useApp } from "./ctx"
+import { Chips } from "./bits"
 import { refreshBoard } from "./useBoard"
 
 type Row = Draft & { keep: boolean; checking?: boolean }
 const L = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) => <Label htmlFor={htmlFor} className="text-[12.5px] font-normal text-muted-foreground">{children}</Label>
+const BLANK: Row = { date: null, start: null, end: null, breakMins: 0, rate: null, rateType: "hourly", pharmacyName: null, address: null, postcode: null, pmr: null, notes: null, pharmacy: null, problem: "Add the pharmacy’s name and postcode, then tap Check.", keep: true }
+const hasPhone = (v: string) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v)
+const FOLLOW: [FollowUpBy, string][] = [["kasa", "KASA.Rx checks it"], ["contact", "Locums contact them"], ["poster", "Send applicants to me"]]
+const FOLLOW_HELP: Record<FollowUpBy, string> = {
+  kasa: "The KASA.Rx team contacts whoever listed it to check it’s still available, then tells the locum who to follow up with.",
+  contact: "Locums who register interest are shown this contact straight away and book it themselves.",
+  poster: "For pharmacies and agencies posting their own shifts: you see who applies, with their phone number and PMR experience, and book one. They get your number when booked.",
+}
 const ready = (r: Row) => !!(r.pharmacy && r.date && r.date >= today() && r.start && r.end)
 
 export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
-  const { me } = useApp()
+  const { me, data } = useApp()
+  const [follow, setFollow] = useState<FollowUpBy>("kasa")
+  const [own, setOwn] = useState("")
   const [text, setText] = useState("")
   const [rows, setRows] = useState<Row[] | null>(null)
   const [contact, setContact] = useState<string | null>(null)
@@ -34,6 +46,7 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
       const r = await readShift(text)
       setRows(r.shifts.map((s) => ({ ...s, keep: true })))
       setContact(r.contact)
+      if (r.contact && hasPhone(r.contact)) setFollow("contact")
     } catch (e) { setErr(e instanceof Error ? e.message : "That couldn’t be read.") } finally { setBusy(false) }
   }
   async function recheck(i: number) {
@@ -46,9 +59,11 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
     const list = rows!.filter((r) => r.keep)
     if (!list.length) return setErr("Tick at least one shift to post.")
     if (list.some((r) => !ready(r))) return setErr("Each ticked shift needs a confirmed pharmacy, a date from today, and start and end times.")
+    const who = follow === "poster" ? own.trim() : follow === "contact" ? (contact || "").trim() : contact
+    if (follow !== "kasa" && !hasPhone(who || "")) return setErr(follow === "poster" ? "Add your name and phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
     setErr(""); setBusy(true)
     try {
-      const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy!.id, postedAs: r.pharmacyName })), text, contact)
+      const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy!.id, postedAs: r.pharmacyName })), text, who || null, follow)
       toast.success(res.posted ? `${res.posted === 1 ? "Shift" : `${res.posted} shifts`} posted to the board ✓${res.skipped ? ` (${res.skipped} already there)` : ""}` : "Those shifts are already on the board")
       refreshBoard(me.uid)
       onClose()
@@ -61,13 +76,14 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle className="font-display">Paste a shift</DialogTitle>
           <DialogDescription>{rows ? "Check the details, then post. The pharmacy is matched to the NHS register." : "Paste the message as you received it, for example from a WhatsApp group. Claude picks out the date, times, pharmacy and pay."}</DialogDescription>
+          {!rows && <button type="button" className="mt-1 w-fit text-left text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => { setRows([{ ...BLANK }]); setFollow("poster"); setOwn([data.profile.fullName, data.profile.phone].filter(Boolean).join(" ")) }}>Posting your own pharmacy or agency shift? Fill it in yourself</button>}
         </DialogHeader>
 
         {!rows ? (
           <>
             <Textarea aria-label="Shift message" rows={8} value={text} onChange={(e) => setText(e.target.value)} maxLength={6000} className="bg-field"
               placeholder={"e.g. Locum needed Sat 12th Dec 9-6, Silversands Pharmacy BR5 4AD, £42/hr, ProScript. Call Sam 07700 900123"} />
-            <p className="text-[12px] text-muted-foreground">The message is read by Claude (Anthropic’s AI). Phone numbers and names in it stay private to you and the KASA.Rx team; the board only shows the shift.</p>
+            <p className="text-[12px] text-muted-foreground">The message is read by Claude (Anthropic’s AI). The board only shows the shift; you’ll choose next whether the contact in it is shared with locums who register interest.</p>
           </>
         ) : (
           <ul className="grid gap-3">
@@ -107,9 +123,21 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
             ))}
           </ul>
         )}
+        {rows && (
+          <div className="grid gap-2 rounded-xl bg-secondary p-3.5">
+            <span className="text-[13.5px] font-semibold">Who follows up with interested locums?</span>
+            <Chips<FollowUpBy> label="Who follows up" value={follow} onChange={(v) => { setFollow(v); if (v === "poster" && !own) setOwn([data.profile.fullName, data.profile.phone].filter(Boolean).join(" ")) }} options={FOLLOW} />
+            <p className="text-[12.5px] text-muted-foreground">{FOLLOW_HELP[follow]}</p>
+            {follow === "poster" ? (
+              <div className="grid gap-1"><L htmlFor="ps-own">Your name and phone number</L><Input id="ps-own" value={own} onChange={(e) => setOwn(e.target.value)} placeholder="e.g. Sam Patel 07700 900123" className="h-10 bg-field" /></div>
+            ) : (
+              <div className="grid gap-1"><L htmlFor="ps-contact">Who listed it{follow === "kasa" ? " (private to you and the KASA.Rx team)" : " (shown to locums who register interest)"}</L><Input id="ps-contact" value={contact || ""} onChange={(e) => setContact(e.target.value || null)} placeholder="Name and phone number" className="h-10 bg-field" /></div>
+            )}
+          </div>
+        )}
         {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={rows ? () => setRows(null) : onClose}>{rows ? "Back" : "Cancel"}</Button>
+          <Button variant="outline" onClick={rows ? () => { setRows(null); setErr("") } : onClose}>{rows ? "Back" : "Cancel"}</Button>
           {!rows ? <Button disabled={busy || text.trim().length < 15} onClick={read}><Sparkles /> {busy ? "Reading…" : "Read shift"}</Button>
             : <Button disabled={busy} onClick={post}>{busy ? "Posting…" : `Post ${rows.filter((r) => r.keep).length > 1 ? `${rows.filter((r) => r.keep).length} shifts` : "shift"}`}</Button>}
         </DialogFooter>

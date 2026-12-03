@@ -1,3 +1,5 @@
+// End-to-end check of the shift board against the emulators (functions, Firestore, Auth) and the live NHS
+// register and postcodes.io. Run: npx firebase emulators:start --project demo-tracker, then node scripts/board-e2e.mjs
 import { initializeApp, deleteApp } from "firebase/app"
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithCredential, GoogleAuthProvider } from "firebase/auth"
 import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection, setDoc, deleteDoc, query, where, serverTimestamp } from "firebase/firestore"
@@ -58,7 +60,7 @@ await no(getDoc(doc(B.db, "boardShiftPrivate", sid)), "other locum can't read th
 ok((await getDoc(doc(A.db, "boardShiftPrivate", sid))).data()?.contact === "Sam 07700 900123", "poster can read their own")
 ok((await getDoc(doc(ADM.db, "boardShiftPrivate", sid))).data()?.raw?.startsWith("TESTJSON"), "admin can read the original message")
 
-await no(B.call("registerInterest", { shiftId: sid, pmrUsed: null, pmrLevel: null, message: "", phone: "" }), "PMR question required")
+await no(B.call("registerInterest", { shiftId: sid, pmrUsed: null, pmrLevel: null, message: "", phone: "07700 900456" }), "PMR question required")
 const ri = await B.call("registerInterest", { shiftId: sid, pmrUsed: false, pmrLevel: "new", message: "Can start 8:30", phone: "07700 900456" })
 ok(ri.status === "pending", "application pending")
 await B.call("registerInterest", { shiftId: sid, pmrUsed: false, pmrLevel: "new", message: "", phone: "" })
@@ -92,6 +94,44 @@ await rv(B, b.uid, {})
 const r4 = await A.call("findPharmacy", { name: "Nowhere Chemist", postcode: "SW1A 1AA" })
 ok(r4.odsCode === null && r4.id.startsWith("x-"), "not on register → own record: " + r4.note)
 await no(A.call("findPharmacy", { name: "X", postcode: "not a postcode" }), "bad postcode refused")
+
+// 8. Locations and alerts
+if (typeof p1.lat === "number") ok(typeof sh.lat === "number", `pharmacy and shift located: ${sh.lat}, ${sh.lng}`)
+else {
+  // No internet for the functions here: give the pharmacy BR5 4AD's location so distances can still be checked
+  console.log("(postcodes.io not reachable from the functions: using a fixed location)")
+  await fetch(`http://127.0.0.1:8080/v1/projects/${P}/databases/(default)/documents/pharmacies/${p1.id}?updateMask.fieldPaths=lat&updateMask.fieldPaths=lng`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { lat: { doubleValue: 51.386367 }, lng: { doubleValue: 0.112364 } } }) })
+}
+await setDoc(doc(B.db, "boardAlerts", b.uid), { on: true, postcode: "BR6 0AA", lat: 51.37, lng: 0.1, radiusKm: 5, at: serverTimestamp() }); ok(true, "alerts saved")
+await no(setDoc(doc(B.db, "boardAlerts", b.uid), { on: true, postcode: "BR6 0AA", lat: 51.37, lng: 0.1, radiusKm: 7, at: serverTimestamp() }), "7 km refused")
+await no(getDoc(doc(A.db, "boardAlerts", b.uid)), "others can't read your alerts")
+
+// 9. "contact": the locum gets the contact and books it themselves
+const one = (date, extra) => ({ shifts: [{ date, start: "09:00", end: "17:00", breakMins: 0, rate: 40, rateType: "hourly", pmr: null, notes: null, pharmacyId: p1.id, postedAs: null }], raw: "", ...extra })
+await no(A.call("postShifts", one("2026-12-20", { contact: "Priya", followUpBy: "contact" })), "contact mode needs a phone number")
+await A.call("postShifts", one("2026-12-20", { contact: "Priya 07700 900789", followUpBy: "contact" }))
+const cs = (await getDocs(query(collection(B.db, "boardShifts"), where("date", "==", "2026-12-20")))).docs[0]
+ok(cs.data().followUpBy === "contact", "shift says locums contact them")
+await no(B.call("registerInterest", { shiftId: cs.id, phone: "" }), "phone number required")
+const rc = await B.call("registerInterest", { shiftId: cs.id, phone: "07700 900456" })
+ok(rc.contact === "Priya 07700 900789", "locum given the contact straight away")
+await no(A.call("updateInterest", { shiftId: cs.id, uid: b.uid, status: "booked", followUp: "" }), "poster can't book in contact mode")
+await B.call("updateInterest", { shiftId: cs.id, uid: b.uid, status: "booked", followUp: "" })
+ok((await getDoc(doc(B.db, "boardShifts", cs.id))).data().status === "filled", "locum marked it booked → filled")
+await no(B.call("updateInterest", { shiftId: sid, uid: b.uid, status: "booked", followUp: "" }), "locum can't self-update a KASA-checked shift")
+
+// 10. "poster": a pharmacy or agency sees applicants and books one
+await A.call("postShifts", one("2026-12-21", { contact: "Sam, Acme Locums 07700 900111", followUpBy: "poster" }))
+const ps = (await getDocs(query(collection(B.db, "boardShifts"), where("date", "==", "2026-12-21")))).docs[0]
+const rp = await B.call("registerInterest", { shiftId: ps.id, phone: "07700 900456", message: "Free all day" })
+ok(rp.contact === null, "poster's contact not given before booking")
+await no(A.call("registerInterest", { shiftId: ps.id, phone: "07700 900111" }), "can't apply to your own post")
+const apps = (await getDocs(query(collection(A.db, "boardInterests"), where("posterUid", "==", a.uid)))).docs
+ok(apps.length === 1 && apps[0].data().phone === "07700 900456", "poster sees the applicant and their number")
+await A.call("updateInterest", { shiftId: ps.id, uid: b.uid, status: "booked", followUp: "Arrive 8:45" })
+const pb = (await getDoc(doc(B.db, "boardInterests", `${ps.id}_${b.uid}`))).data()
+ok(pb.status === "booked" && pb.followUp.includes("Acme Locums 07700 900111") && pb.followUp.includes("8:45"), "booked locum gets the poster's message and contact")
+await no(A.call("updateInterest", { shiftId: sid, uid: b.uid, status: "declined", followUp: "" }), "poster can't update someone else's KASA shift")
 
 console.log(`\n${n - bad}/${n} passed`)
 for (const c of [A, B, ADM]) await deleteApp(c.app)

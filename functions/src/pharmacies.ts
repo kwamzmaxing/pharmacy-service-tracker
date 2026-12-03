@@ -12,6 +12,8 @@ export type Pharmacy = {
   postcode: string
   district: string
   aliases: string[]
+  lat?: number | null
+  lng?: number | null
 }
 
 /** "br54ad" or "BR5 4AD" → "BR5 4AD"; null if it isn't a UK postcode. */
@@ -54,4 +56,21 @@ export async function odsRecord(odsCode: string): Promise<Omit<Pharmacy, "aliase
   const postcode = tidyPostcode(l.PostCode) || ""
   const lines = [l.AddrLn1, l.AddrLn2, l.AddrLn3].filter(Boolean).map((x) => title(x!))
   return { name: title(o.Name), odsCode, address: lines.join(", "), town: title(l.Town || ""), postcode, district: districtOf(postcode) }
+}
+
+/** Where a postcode is (latitude, longitude), from postcodes.io (ONS postcode data); null if unknown. */
+export async function postcodeGeo(postcode: string): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const r = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.replace(/\s+/g, ""))}`, { signal: AbortSignal.timeout(6000) })
+    if (!r.ok) return null
+    const j = (await r.json()) as { result?: { latitude?: number | null; longitude?: number | null } }
+    const lat = j.result?.latitude, lng = j.result?.longitude
+    return typeof lat === "number" && typeof lng === "number" ? { lat, lng } : null
+  } catch { return null }
+}
+/** Straight-line distance in km between two points. */
+export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const r = (d: number) => (d * Math.PI) / 180
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
 }

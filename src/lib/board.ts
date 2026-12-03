@@ -8,6 +8,8 @@ import { emulator } from "@/config"
 export const PMRS = ["ProScript Connect", "Titan", "Pharmacy Manager", "RxWeb", "Nexphase", "Analyst", "Other"] as const
 export const LEVELS: [string, string][] = [["new", "New to it"], ["basic", "Used it a little"], ["confident", "Confident"], ["expert", "Expert"]]
 
+/** Who follows up with interested locums: the KASA.Rx team, the contact in the message, or the poster (a pharmacy or agency). */
+export type FollowUpBy = "kasa" | "contact" | "poster"
 export type Pharmacy = { id: string; name: string; odsCode: string | null; address: string; town: string; postcode: string; district: string; aliases: string[] }
 export type Draft = {
   date: string | null; start: string | null; end: string | null; breakMins: number; rate: number | null; rateType: "hourly" | "day"
@@ -19,11 +21,13 @@ export type BoardShift = {
   address: string; town: string; postcode: string; district: string
   date: string; start: string; end: string; breakMins: number; rate: number | null; rateType: "hourly" | "day"
   pmr: string | null; notes: string | null; status: "open" | "filled" | "closed"; interestCount: number; postedBy: string
+  followUpBy?: FollowUpBy; lat?: number | null; lng?: number | null
 }
 export type InterestStatus = "pending" | "contacted" | "booked" | "unavailable" | "declined"
 export type Interest = {
   uid: string; shiftId: string; name: string; email: string | null; phone: string | null; pmrUsed: boolean | null; pmrLevel: string | null; message: string | null
   status: InterestStatus; followUp: string | null; at: Date | null
+  mode?: FollowUpBy; contact?: string | null; posterUid?: string | null
   shift: { id: string; pharmacyName: string; postcode: string; town: string; date: string; start: string; end: string; pmr: string | null }
 }
 export type Review = { id: string; pharmacyId: string; uid: string; name: string; stars: number; tips: string; paidDays: number | null; at: Date | null }
@@ -50,10 +54,10 @@ async function call<I, O>(name: string, data: I): Promise<O> {
 
 export const readShift = (text: string) => call<{ text: string }, { shifts: Draft[]; contact: string | null }>("readShift", { text })
 export const findPharmacy = (name: string, postcode: string) => call<{ name: string; postcode: string }, Pharmacy & { note: string }>("findPharmacy", { name, postcode })
-export const postShifts = (shifts: (Omit<Draft, "pharmacy" | "problem" | "pharmacyName" | "address" | "postcode"> & { pharmacyId: string; postedAs: string | null })[], raw: string, contact: string | null) =>
-  call<unknown, { posted: number; skipped: number }>("postShifts", { shifts, raw, contact })
+export const postShifts = (shifts: (Omit<Draft, "pharmacy" | "problem" | "pharmacyName" | "address" | "postcode"> & { pharmacyId: string; postedAs: string | null })[], raw: string, contact: string | null, followUpBy: FollowUpBy) =>
+  call<unknown, { posted: number; skipped: number }>("postShifts", { shifts, raw, contact, followUpBy })
 export const registerInterest = (shiftId: string, pmrUsed: boolean | null, pmrLevel: string | null, message: string, phone: string) =>
-  call<unknown, { status: string }>("registerInterest", { shiftId, pmrUsed, pmrLevel, message, phone })
+  call<unknown, { status: string; contact: string | null }>("registerInterest", { shiftId, pmrUsed, pmrLevel, message, phone })
 export const updateInterest = (shiftId: string, uid: string, status: InterestStatus, followUp: string, closeShift = false) =>
   call<unknown, { ok: boolean }>("updateInterest", { shiftId, uid, status, followUp, closeShift })
 
@@ -73,6 +77,11 @@ const asInterest = (d: { data: () => unknown }) => { const x = d.data() as Inter
 export async function myInterests(uid: string): Promise<Interest[]> {
   const s = await getDocs(query(collection(db, "boardInterests"), where("uid", "==", uid)))
   return s.docs.map(asInterest)
+}
+/** Applications for shifts this person posted for applicants to come to them (pharmacies and agencies). */
+export async function posterInterests(uid: string): Promise<Interest[]> {
+  const s = await getDocs(query(collection(db, "boardInterests"), where("posterUid", "==", uid)))
+  return s.docs.map(asInterest).sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))
 }
 /** Every application (admin). */
 export async function allInterests(): Promise<Interest[]> {
@@ -124,3 +133,32 @@ export async function getPharmacy(id: string): Promise<Pharmacy | null> {
   const s = await getDoc(doc(db, "pharmacies", id))
   return s.exists() ? (s.data() as Pharmacy) : null
 }
+
+/* ---------- distance and alerts ---------- */
+export type Spot = { lat: number; lng: number }
+export const RADII = [5, 10, 15] as const
+/** Where a postcode is, from postcodes.io (ONS postcode data). */
+export async function geocode(postcode: string): Promise<(Spot & { postcode: string }) | null> {
+  try {
+    const r = await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(postcode.replace(/\s+/g, ""))}`)
+    if (!r.ok) return null
+    const j = (await r.json()) as { result?: { postcode?: string; latitude?: number | null; longitude?: number | null } }
+    const x = j.result
+    return x && typeof x.latitude === "number" && typeof x.longitude === "number" ? { postcode: x.postcode || postcode, lat: x.latitude, lng: x.longitude } : null
+  } catch { return null }
+}
+/** Straight-line distance in km. */
+export function km(a: Spot, b: Spot) {
+  const r = (d: number) => (d * Math.PI) / 180
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
+}
+export const distanceTo = (home: Spot | null | undefined, s: { lat?: number | null; lng?: number | null }) =>
+  home && typeof s.lat === "number" && typeof s.lng === "number" ? km(home, { lat: s.lat, lng: s.lng }) : null
+/** Email alerts for new shifts near home. */
+export async function getAlerts(uid: string) {
+  const s = await getDoc(doc(db, "boardAlerts", uid)).catch(() => null)
+  return (s?.data() as { on: boolean; radiusKm: number; postcode: string } | undefined) ?? null
+}
+export const saveAlerts = (uid: string, a: { on: boolean; postcode: string; lat: number; lng: number; radiusKm: number }) =>
+  setDoc(doc(db, "boardAlerts", uid), { ...a, at: serverTimestamp() })

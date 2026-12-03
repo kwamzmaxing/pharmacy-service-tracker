@@ -154,15 +154,26 @@ service cloud.firestore {
       allow read: if signedIn();
       allow delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
     }
-    // Applications ("<shiftId>_<uid>"): the locum sees and can withdraw their own; the admin sees all
+    // Applications ("<shiftId>_<uid>"): the locum sees and can withdraw their own; a pharmacy or agency
+    // that posted the shift for applicants to come to them sees those; the admin sees all
     match /boardInterests/{id} {
-      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.posterUid == request.auth.uid || isAdmin());
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
     }
     // The original message and who listed the shift: only the person who posted it and the admin
     match /boardShiftPrivate/{id} {
       allow read: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
       allow delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
+    }
+    // Shift alerts: where home is and how far to look, for emails about new shifts nearby. Only yours.
+    match /boardAlerts/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['on', 'postcode', 'lat', 'lng', 'radiusKm', 'at'])
+        && request.resource.data.on is bool && str(request.resource.data.postcode, 10)
+        && request.resource.data.lat is number && request.resource.data.lat > 49 && request.resource.data.lat < 61
+        && request.resource.data.lng is number && request.resource.data.lng > -9 && request.resource.data.lng < 3
+        && request.resource.data.radiusKm in [5, 10, 15] && request.resource.data.at == request.time;
     }
     // Reviews of pharmacies: one per person per pharmacy (id "<pharmacyId>_<uid>")
     match /pharmacyReviews/{rid} {
