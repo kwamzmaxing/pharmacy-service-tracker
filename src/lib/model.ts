@@ -67,6 +67,8 @@ export type Profile = {
   /** Where the shift board measures distances from, and how far to look (5, 10 or 15 km). */
   boardHome?: { postcode: string; lat: number; lng: number }
   boardRadiusKm?: number
+  /** Shift board bookings already added to Shifts (so one deleted on purpose isn't added again). */
+  boardAdded?: string[]
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
   travelMode?: TravelMode
   arriveEarly?: number
@@ -246,6 +248,8 @@ export type Shift = {
   travelMins?: number
   /** Cached driving estimate for this shift's from → to. */
   trip?: Trip
+  /** Booked through the shift board: the board shift's id. */
+  boardId?: string
   created: string
 }
 export type TravelMode = "drive" | "transit"

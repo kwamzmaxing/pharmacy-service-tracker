@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { LEVELS, registerInterest, type BoardShift } from "@/lib/board"
+import { LEVELS, distanceTo, projection, registerInterest, type BoardShift } from "@/lib/board"
 import { enablePush } from "@/lib/push"
-import { fmtDate } from "@/lib/model"
+import { fmtDate, money } from "@/lib/model"
 import { useApp } from "./ctx"
 import { Chips } from "./bits"
 import { refreshBoard } from "./useBoard"
@@ -44,8 +44,9 @@ export function InterestDialog({ shift, onClose }: { shift: BoardShift; onClose:
       <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto rounded-2xl">
         <DialogHeader>
           <DialogTitle className="font-display">Register interest</DialogTitle>
-          <DialogDescription>{shift.pharmacyName}, {shift.postcode} · {fmtDate(shift.date)}, {shift.start}–{shift.end} · {payText(shift)}</DialogDescription>
+          <DialogDescription>{shift.pharmacyName}, {shift.postcode}</DialogDescription>
         </DialogHeader>
+        <BookingOverview shift={shift} />
         {shift.pmr && (
           <div className="grid gap-3 rounded-xl bg-secondary p-3.5">
             <div className="grid gap-1.5">
@@ -73,5 +74,29 @@ export function InterestDialog({ shift, onClose }: { shift: BoardShift; onClose:
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Booking overview: when, paid hours, pay and what the shift should come to, and how far it is. */
+export function BookingOverview({ shift }: { shift: BoardShift }) {
+  const { data } = useApp()
+  const p = projection(shift)
+  const dist = distanceTo(data.profile.boardHome, shift)
+  const rows: [string, string][] = [
+    ["When", `${fmtDate(shift.date)}, ${shift.start}–${shift.end}`],
+    ["Paid hours", `${+p.hours.toFixed(2)}${shift.breakMins ? ` (after a ${shift.breakMins} min unpaid break)` : ""}`],
+    ["Pay", `${payText(shift)}${shift.rateType === "day" && p.perHour ? ` (${money(p.perHour)} an hour)` : ""}`],
+    ...(dist !== null ? [["Distance", `${dist.toFixed(1)} km from ${data.profile.boardHome!.postcode} in a straight line`] as [string, string]] : []),
+    ...(shift.pmr ? [["PMR system", shift.pmr] as [string, string]] : []),
+  ]
+  return (
+    <div className="grid gap-2 rounded-xl border p-3.5">
+      <span className="text-[13.5px] font-semibold">Booking overview</span>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13px]">
+        {rows.map(([k, v]) => <div key={k} className="contents"><dt className="text-muted-foreground">{k}</dt><dd className="num">{v}</dd></div>)}
+        {p.fee !== null && <div className="contents"><dt className="font-semibold">Projected fee</dt><dd className="num font-bold">{money(p.fee)}</dd></div>}
+      </dl>
+      <p className="text-[12px] text-muted-foreground">A guide from the advertised pay, before any expenses or tax. Confirm the pay with whoever books you. If you’re booked, it’s added to your shifts so you can invoice it afterwards.</p>
+    </div>
   )
 }

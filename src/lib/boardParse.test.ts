@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanParse } from "../../functions/src/boardParse"
+import { cleanParse, hourlyRate, paidHours, rateProblem } from "../../functions/src/boardParse"
 import { nameScore, tidyPostcode, districtOf } from "../../functions/src/pharmacies"
 
 describe("cleanParse", () => {
@@ -26,5 +26,18 @@ describe("pharmacy matching", () => {
   it("tidies postcodes", () => {
     expect(tidyPostcode("br54ad")).toBe("BR5 4AD")
     expect(districtOf("BR5 4AD")).toBe("BR5")
+  })
+})
+
+describe("minimum rate", () => {
+  it("accepts £30/hour and up, rejects below or missing", () => {
+    expect(rateProblem({ start: "09:00", end: "17:00", rate: 30, rateType: "hourly" })).toBeNull()
+    expect(rateProblem({ start: "09:00", end: "17:00", rate: 29.99, rateType: "hourly" })).toMatch(/£30 an hour/)
+    expect(rateProblem({ start: "09:00", end: "17:00", rate: null })).toMatch(/Add the pay/)
+  })
+  it("works out day rates per paid hour, less the break, overnight too", () => {
+    expect(hourlyRate({ start: "09:00", end: "18:00", breakMins: 60, rate: 240, rateType: "day" })).toBe(30)
+    expect(rateProblem({ start: "09:00", end: "18:00", breakMins: 0, rate: 240, rateType: "day" })).toMatch(/£26.67/)
+    expect(paidHours({ start: "22:00", end: "06:00" })).toBe(8)
   })
 })

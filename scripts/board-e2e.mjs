@@ -57,6 +57,15 @@ const ph = (await getDoc(doc(A.db, "pharmacies", p1.id))).data()
 ok(ph.aliases.includes("Silversands Pharmacy"), "aliases: " + ph.aliases.join(", "))
 await no(A.call("postShifts", { shifts: [{ ...r1.shifts[0], date: "2026-01-01", pharmacyId: p1.id }], raw, contact: null }), "past date refused")
 await no(A.call("postShifts", { shifts: [{ ...r1.shifts[0], start: "9am", pharmacyId: p1.id }], raw, contact: null }), "bad time refused")
+// The community minimum: £30 an hour
+const low = (rate, rateType, extra = {}) => A.call("postShifts", { shifts: [{ ...r1.shifts[0], date: "2026-12-28", rate, rateType, pharmacyId: p1.id, ...extra }], raw, contact: null })
+await no(low(29.5, "hourly"), "£29.50/hour refused")
+await no(low(null, "hourly"), "no pay given refused")
+await no(low(240, "day", { breakMins: 0 }), "£240 for 9 hours (£26.67/hour) refused")
+ok((await low(270, "day", { breakMins: 0 })).posted === 1, "£270 for 9 hours (£30/hour) listed")
+const snap = await getDocs(query(collection(A.db, "boardShifts"), where("date", "==", "2026-12-28")))
+ok(snap.size === 1, "only the fair-pay shift is on the board")
+await deleteDoc(snap.docs[0].ref) // tidy up: the checks below expect one shift
 
 const shifts = (await getDocs(collection(B.db, "boardShifts"))).docs
 ok(shifts.length === 1, "one shift on the board")

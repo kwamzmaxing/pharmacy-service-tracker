@@ -12,6 +12,7 @@ import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
 import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
 import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
+import { useBookedShifts } from "./useBookedShifts"
 import { markSeen, newNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
 import { STATUS_TEXT } from "./BoardTab"
 
@@ -39,6 +40,7 @@ export function HomeTab() {
   const linkEvents = useLinkEvents()
   const board = useBoard()
   const home = data.profile.boardHome, radius = data.profile.boardRadiusKm || 10
+  useBookedShifts()
   useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid, 5 * 60_000).then(() => notifyNewShifts(home, radius, me.uid)) }, [me.uid, isAdmin]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = data.profile
   const first = callName(p, me.name)

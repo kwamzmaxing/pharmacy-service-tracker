@@ -13,7 +13,7 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore"
 import { logger } from "firebase-functions"
 import nodemailer from "nodemailer"
-import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, type ShiftDraft } from "./boardParse.js"
+import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, rateProblem, type ShiftDraft } from "./boardParse.js"
 import { districtOf, km, nameScore, odsRecord, pharmaciesAt, postcodeGeo, tidyPostcode, type Pharmacy } from "./pharmacies.js"
 
 export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
@@ -206,6 +206,9 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
   for (const s of list) {
     if (!s.date || s.date < today || s.date > last) throw new HttpsError("invalid-argument", "Each shift needs a date from today to six months ahead.")
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) throw new HttpsError("invalid-argument", "Each shift needs a start and end time.")
+    // The community minimum: nothing under £30 an hour is listed
+    const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
+    if (low) throw new HttpsError("invalid-argument", `${ukDate(s.date)}: ${low}`)
     const p = await db().doc(`pharmacies/${String(s.pharmacyId)}`).get()
     if (!p.exists) throw new HttpsError("invalid-argument", "Check the pharmacy for each shift.")
     const ph = await withGeo(p.ref, p.data() as Pharmacy)
@@ -304,7 +307,8 @@ export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutS
     contact: mode === "contact" ? priv?.contact ?? null : null,
     posterUid: mode === "poster" ? shift.postedBy : null,
     at: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
-    shift: { id: shiftRef.id, pharmacyName: shift.pharmacyName, postcode: shift.postcode, town: shift.town, date: shift.date, start: shift.start, end: shift.end, pmr: shift.pmr ?? null },
+    shift: { id: shiftRef.id, pharmacyName: shift.pharmacyName, address: shift.address ?? "", postcode: shift.postcode, town: shift.town, date: shift.date, start: shift.start, end: shift.end,
+      breakMins: shift.breakMins ?? 0, rate: shift.rate ?? null, rateType: shift.rateType ?? "hourly", pmr: shift.pmr ?? null },
   }
   await db().batch().set(ref, interest).update(shiftRef, { interestCount: FieldValue.increment(1) }).commit()
   const about = [shiftLine(shift), "",

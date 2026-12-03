@@ -74,3 +74,27 @@ export function cleanParse(raw: unknown): { shifts: ShiftDraft[]; contact: strin
   })
   return { shifts, contact: txt(r.contact, 200) }
 }
+
+/* ---------- minimum rate: every shift listed on the board pays at least £30 an hour ---------- */
+export const MIN_RATE = 30
+const mins = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m }
+/** Paid hours: start to end (past midnight if it ends earlier), less any unpaid break. */
+export function paidHours(s: { start: string; end: string; breakMins?: number | null }) {
+  let span = mins(s.end) - mins(s.start)
+  if (span <= 0) span += 24 * 60
+  return Math.max(0, span - Math.max(0, Number(s.breakMins) || 0)) / 60
+}
+/** What the shift pays per paid hour (a day rate divided by the paid hours), or null with no rate. */
+export function hourlyRate(s: { start: string; end: string; breakMins?: number | null; rate: number | null; rateType?: string | null }) {
+  if (typeof s.rate !== "number" || !(s.rate > 0)) return null
+  if (s.rateType !== "day") return s.rate
+  const h = paidHours(s)
+  return h > 0 ? Math.round((s.rate / h) * 100) / 100 : null
+}
+/** Why a shift can't be listed for its pay, or null if it's fine. */
+export function rateProblem(s: { start: string; end: string; breakMins?: number | null; rate: number | null; rateType?: string | null }) {
+  const r = hourlyRate(s)
+  if (r === null) return `Add the pay. Shifts on KASA.Rx pay at least £${MIN_RATE} an hour.`
+  if (r < MIN_RATE) return `This works out at £${r.toFixed(2)} an hour. Shifts on KASA.Rx must pay at least £${MIN_RATE} an hour, so it can’t be listed.`
+  return null
+}

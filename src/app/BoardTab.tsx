@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
-import { RADII, distanceTo, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { MIN_RATE, RADII, distanceTo, hourlyRate, projection, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
+import { useBookedShifts } from "./useBookedShifts"
 import { Chips, Empty, Panel, Pill } from "./bits"
 import { Row } from "./BoardAdmin"
 import { markSeen, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
@@ -47,6 +48,7 @@ export function BoardTab() {
   const [pc, setPc] = useState(data.profile.boardHome?.postcode || data.profile.homePostcode || "")
   const [alertsOn, setAlertsOn] = useState(false)
   const [mine, setMine] = useState(() => { try { return localStorage.getItem("pst_board_mine") !== "0" } catch { return true } })
+  useBookedShifts()
   useEffect(() => { setBoardAdmin(isAdmin); refreshBoard(me.uid) }, [me.uid, isAdmin])
   useEffect(() => { if (board.open) { getAlerts(me.uid).then((a) => setAlertsOn(!!a?.on)); void refreshPush(me.uid) } }, [me.uid, board.open])
   useEffect(() => { try { localStorage.setItem("pst_board_mine", mine ? "1" : "0") } catch { /* ignore */ } }, [mine])
@@ -55,7 +57,8 @@ export function BoardTab() {
   const radius = data.profile.boardRadiusKm || 10
   const t0 = today()
   const byShift = useMemo(() => Object.fromEntries(board.interests.map((i) => [i.shiftId, i])), [board.interests])
-  const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid))
+  const fair = (s: BoardShift) => (hourlyRate(s) ?? 0) >= MIN_RATE
+  const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid) && (fair(s) || byShift[s.id] || s.postedBy === me.uid))
   const near = (s: BoardShift) => (distanceTo(home, s) ?? Infinity) <= radius
   const shown = mine && home ? open.filter((s) => near(s) || byShift[s.id] || s.postedBy === me.uid) : open
   const groups: { date: string; items: BoardShift[] }[] = []
@@ -85,7 +88,7 @@ export function BoardTab() {
     catch { setAlertsOn(!on); toast.error("Couldn’t save that. Try again.") }
   }
   async function selfUpdate(i: Interest, status: "booked" | "unavailable") {
-    try { await updateInterest(i.shiftId, me.uid, status, ""); toast.success(status === "booked" ? "Marked booked ✓ Add it to your shifts so it’s invoiced." : "Thanks, the shift has been taken off the board."); refreshBoard(me.uid) }
+    try { await updateInterest(i.shiftId, me.uid, status, ""); toast.success(status === "booked" ? "Marked booked ✓" : "Thanks, the shift has been taken off the board."); refreshBoard(me.uid) }
     catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t update it.") }
   }
   const active = board.interests.filter((i) => i.shift.date >= t0)
@@ -102,6 +105,10 @@ export function BoardTab() {
           <p className="text-[13.5px] text-muted-foreground">Shifts from locums, pharmacies and agencies. Register interest in one tap.</p>
         </div>
         <Button onClick={() => setPasting(true)}><ClipboardPaste /> Paste a shift</Button>
+      </div>
+      <div className="grid gap-1 rounded-xl border bg-secondary px-4 py-3 text-[13.5px]">
+        <p><b>For the pharmacy community.</b> The shift board is here to help improve the profession: fair pay, verified pharmacists, and honest reviews of where you work.</p>
+        <p className="text-muted-foreground">Every shift listed pays at least <b className="text-foreground">£{MIN_RATE} an hour</b>. Anything less isn’t accepted on the board.</p>
       </div>
 
       <Panel title="Near you" aside={home ? <label className="flex items-center gap-2 text-[13px]">Only near me <Switch checked={mine} onCheckedChange={setMine} /></label> : undefined}>
@@ -185,7 +192,10 @@ export function BoardTab() {
                               <span className="block text-[15px] font-semibold hover:underline">{s.pharmacyName}</span>
                               <span className="block text-[12.5px] text-muted-foreground">{[kmText(distanceTo(home, s)), s.town, s.postcode].filter(Boolean).join(" · ")}{s.postedAs && <> · listed as {s.postedAs}</>}</span>
                             </button>
-                            <span className="num whitespace-nowrap text-[15px] font-bold">{payText(s)}</span>
+                            <span className="grid text-right">
+                              <span className="num whitespace-nowrap text-[15px] font-bold">{payText(s)}</span>
+                              {projection(s).fee !== null && <span className="num whitespace-nowrap text-[12px] text-muted-foreground">about {money(projection(s).fee!)} for the shift</span>}
+                            </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
                             <span className="num font-medium">{s.start}–{s.end}</span>

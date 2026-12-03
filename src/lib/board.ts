@@ -5,6 +5,16 @@ import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/
 import { app, db } from "./firebase"
 import { emulator } from "@/config"
 
+// The community minimum (£30 an hour) is checked here and again on the server
+export { MIN_RATE, hourlyRate, paidHours, rateProblem } from "../../functions/src/boardParse"
+import { hourlyRate, paidHours } from "../../functions/src/boardParse"
+/** Booking overview: paid hours, the rate per hour, and what the shift should pay in total. */
+export function projection(s: { start: string; end: string; breakMins?: number | null; rate: number | null; rateType?: string | null }) {
+  const hours = paidHours(s), perHour = hourlyRate(s)
+  const fee = typeof s.rate === "number" && s.rate > 0 ? (s.rateType === "day" ? s.rate : Math.round(s.rate * hours * 100) / 100) : null
+  return { hours, perHour, fee }
+}
+
 export const PMRS = ["ProScript Connect", "Titan", "Pharmacy Manager", "RxWeb", "Nexphase", "Analyst", "Other"] as const
 export const LEVELS: [string, string][] = [["new", "New to it"], ["basic", "Used it a little"], ["confident", "Confident"], ["expert", "Expert"]]
 
@@ -28,7 +38,8 @@ export type Interest = {
   uid: string; shiftId: string; name: string; email: string | null; phone: string | null; pmrUsed: boolean | null; pmrLevel: string | null; message: string | null
   status: InterestStatus; followUp: string | null; at: Date | null
   mode?: FollowUpBy; contact?: string | null; posterUid?: string | null
-  shift: { id: string; pharmacyName: string; postcode: string; town: string; date: string; start: string; end: string; pmr: string | null }
+  shift: { id: string; pharmacyName: string; postcode: string; town: string; date: string; start: string; end: string; pmr: string | null
+    address?: string; breakMins?: number; rate?: number | null; rateType?: "hourly" | "day" }
 }
 export type Review = { id: string; pharmacyId: string; uid: string; name: string; stars: number; tips: string; paidDays: number | null; at: Date | null }
 
