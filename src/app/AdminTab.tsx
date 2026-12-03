@@ -15,6 +15,7 @@ import { applyRetention } from "@/lib/retention"
 import { listRequests, markEmailed, requestEmail, setRequestStatus, type AccountantRequest, type RequestStatus } from "@/lib/accountant"
 import { CONTACT_EMAIL } from "./brand"
 import { Empty, Field, Panel } from "./bits"
+import { BoardAdmin } from "./BoardAdmin"
 
 const when = (iso?: string) => (iso ? fmtDate(isoOf(new Date(iso))) : "—")
 const label = (o: OutboxItem) => `${o.kind === "invoice" ? "Invoice" : "Follow-up"} ${o.invoiceNumber} → ${o.to}`
@@ -128,6 +129,7 @@ export function AdminTab() {
         Admin only works when you log in with Google, so your Google 2-Step Verification protects it. Logging in with a password gives an ordinary account.
       </p>
       <AdminDashboard people={people} feedback={feedback} outbox={outbox} />
+      <BoardAdmin />
 
       {!s && (
         <Panel title="Finish setting up">

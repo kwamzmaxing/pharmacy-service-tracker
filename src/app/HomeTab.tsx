@@ -1,6 +1,6 @@
 // Home: where things stand, what needs doing, and a way into every part of the tracker.
 import type { ReactNode } from "react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ArrowRight, CalendarDays, Calculator, Car, ChartColumn, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
 import { callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
 import { useApp, type Tab } from "./ctx"
@@ -12,6 +12,8 @@ import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
 import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
 import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
+import { markSeen, newInAreas, notifyNewShifts, refreshBoard, useBoard } from "./useBoard"
+import { STATUS_TEXT } from "./BoardTab"
 
 function greeting() {
   const h = new Date().getHours()
@@ -35,6 +37,9 @@ function Action({ icon, label, sub, onClick }: { icon: ReactNode; label: string;
 export function HomeTab() {
   const { data, me, go, google, showFollowUps, calendar, commit, viewInvoice } = useApp()
   const linkEvents = useLinkEvents()
+  const board = useBoard()
+  const areas = data.profile.boardAreas || []
+  useEffect(() => { refreshBoard(me.uid, 5 * 60_000).then(() => notifyNewShifts(areas)) }, [me.uid]) // eslint-disable-line react-hooks/exhaustive-deps
   const p = data.profile
   const first = callName(p, me.name)
   const months = monthly(data, 12)
@@ -55,6 +60,15 @@ export function HomeTab() {
 
   // Other things worth doing (payments and invoicing are handled by "What to do next")
   const todo: Extra[] = []
+  // Shift board: new shifts in your areas, and news on your applications
+  const fresh = newInAreas(areas)
+  if (fresh.length) todo.push({ tone: "info", text: `${fresh.length === 1 ? `New shift in ${fresh[0].district}: ${fresh[0].pharmacyName}, ${fmtDate(fresh[0].date)}` : `${fresh.length} new shifts in your areas`} on the shift board.`, cta: "See shifts", act: () => { markSeen(fresh.map((s) => s.id)); go("board") } })
+  for (const i of board.interests) {
+    if (i.shift.date < today() || (i.status !== "booked" && i.status !== "unavailable")) continue
+    let seen = false
+    try { seen = localStorage.getItem(`pst_app_seen_${i.shiftId}_${i.status}`) === "1" } catch { /* ignore */ }
+    if (!seen) todo.push({ tone: i.status === "booked" ? "info" : "warn", text: `${i.shift.pharmacyName}, ${fmtDate(i.shift.date)}: ${STATUS_TEXT[i.status]}.${i.status === "booked" && i.followUp ? ` Follow up with ${i.followUp}` : ""}`, cta: "See it", act: () => { try { localStorage.setItem(`pst_app_seen_${i.shiftId}_${i.status}`, "1") } catch { /* ignore */ } go("board") } })
+  }
   // Pharmacies that said, on the invoice link, that they've paid
   for (const inv of data.invoices) {
     if (inv.status === "paid" || !inv.shareId) continue

@@ -96,6 +96,16 @@ export async function wipeOwnRecords(uid: string) {
   }
   await deleteDoc(doc(db, "outboxQuota", uid)).catch(() => {})
   await deleteDoc(doc(db, "accountantRequests", uid)).catch(() => {})
+  // Shift board: applications, reviews, and shifts this person posted (with their original messages)
+  for (const [c, field] of [["boardInterests", "uid"], ["pharmacyReviews", "uid"], ["boardShifts", "postedBy"]] as const) {
+    try {
+      const snap = await getDocs(query(collection(db, c), where(field, "==", uid)))
+      await Promise.all(snap.docs.map(async (d) => {
+        if (c === "boardShifts") await deleteDoc(doc(db, "boardShiftPrivate", d.id)).catch(() => {})
+        await deleteDoc(d.ref).catch(() => {})
+      }))
+    } catch { /* carry on */ }
+  }
 }
 export async function listPeople(): Promise<Person[]> {
   const snap = await getDocs(collection(db, "users"))

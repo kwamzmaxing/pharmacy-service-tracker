@@ -62,6 +62,8 @@ export type Profile = {
   vehicle: Vehicle
   /** Postcode the journey calculator starts from. */
   homePostcode?: string
+  /** Postcode districts the shift board highlights and alerts for, e.g. ["BR5", "BR6"]. */
+  boardAreas?: string[]
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
   travelMode?: TravelMode
   arriveEarly?: number

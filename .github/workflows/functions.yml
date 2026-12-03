@@ -1,9 +1,10 @@
-name: Publish receipt reader
+name: Publish server functions
 
 # Publishes the server function that reads receipt photos with Claude (functions/), separately from the
 # website, so a problem here never stops the site publishing. Needs two repository secrets:
 #   FIREBASE_SERVICE_ACCOUNT  (the same one the website uses, with the extra roles in SETUP.md)
 #   ANTHROPIC_API_KEY         (from platform.claude.com → API keys; saved into Google Secret Manager here)
+# Optional: GMAIL_APP_PASSWORD (a Google app password for KASA.Scripts@gmail.com) so the shift board can send emails.
 on:
   push:
     branches: [main]
@@ -40,6 +41,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
         run: |
           key="$RUNNER_TEMP/firebase-key.json"
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
@@ -47,4 +49,6 @@ jobs:
           trap 'rm -f "$key"' EXIT
           # Keep the Anthropic key in Google Secret Manager (never in the code or the app)
           printf '%s' "$ANTHROPIC_API_KEY" | npx --yes firebase-tools@15 functions:secrets:set ANTHROPIC_API_KEY --data-file=- --project service-tracker-invoice --non-interactive --force
+          # Emails from the shift board; "unset" switches them off until the secret is added
+          printf '%s' "${GMAIL_APP_PASSWORD:-unset}" | npx --yes firebase-tools@15 functions:secrets:set GMAIL_APP_PASSWORD --data-file=- --project service-tracker-invoice --non-interactive --force
           npx --yes firebase-tools@15 deploy --only functions --project service-tracker-invoice --non-interactive --force

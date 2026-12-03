@@ -2,7 +2,7 @@
 // and exports a calendar file for Apple Calendar and other apps. Finished shifts go into the log in one tap.
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Bus, Car, CalendarCheck2, CalendarPlus, Navigation, ChevronLeft, ChevronRight, Download, ExternalLink, MoreHorizontal, NotebookPen, Pencil, Plus, RefreshCw } from "lucide-react"
+import { Bus, Car, CalendarCheck2, CalendarPlus, Navigation, ChevronLeft, ChevronRight, Download, ExternalLink, MoreHorizontal, NotebookPen, Pencil, Plus, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -77,7 +77,10 @@ export function ShiftsTab() {
           <h1 className="font-display text-[22px] font-medium">Shifts</h1>
           <p className="max-w-xl text-[14px] text-muted-foreground">Work you’ve booked and what it should pay. It goes in your calendar now and into your log once it’s done.</p>
         </div>
-        <Button onClick={() => setDraft({ date: day >= t0 ? day : t0 })}><Plus /> Book a shift</Button>
+        <span className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => go("board")}><Search /> Find shifts</Button>
+          <Button onClick={() => setDraft({ date: day >= t0 ? day : t0 })}><Plus /> Book a shift</Button>
+        </span>
       </div>
 
       <Ledger cells={[

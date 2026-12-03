@@ -43,9 +43,10 @@ const TaxTab = named(() => import("@/app/TaxTab"), "TaxTab")
 const BudgetTab = named(() => import("@/app/BudgetTab"), "BudgetTab")
 const InsightsTab = named(() => import("@/app/InsightsTab"), "InsightsTab")
 const ShiftsTab = named(() => import("@/app/ShiftsTab"), "ShiftsTab")
+const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "Shifts"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "Shifts"], ["board", "Shift board"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["account", "Settings"]]
 /** Pages without their own tab light up the tab they belong to. */
 const SECTION: Partial<Record<Tab, Tab>> = { summary: "invoices", services: "account" }
 const PROBLEM_TEXT: Record<SaveProblem, string> = {
@@ -314,7 +315,7 @@ export default function App() {
   useEffect(() => {
     if (phase !== "ready") return
     const t = setTimeout(() => {
-      for (const load of [() => import("@/app/SummaryTab"), () => import("@/app/AccountTab"), () => import("@/app/ClientsTab"), () => import("@/app/ExpensesTab"), () => import("@/app/TaxTab"), () => import("@/app/BudgetTab"), () => import("@/app/InsightsTab"), () => import("@/app/ShiftsTab"), () => import("@/app/ServicesTab"), () => import("@/lib/pdf")]) load().catch(() => {})
+      for (const load of [() => import("@/app/SummaryTab"), () => import("@/app/AccountTab"), () => import("@/app/ClientsTab"), () => import("@/app/ExpensesTab"), () => import("@/app/TaxTab"), () => import("@/app/BudgetTab"), () => import("@/app/InsightsTab"), () => import("@/app/ShiftsTab"), () => import("@/app/BoardTab"), () => import("@/app/ServicesTab"), () => import("@/lib/pdf")]) load().catch(() => {})
     }, 2500)
     return () => clearTimeout(t)
   }, [phase])
@@ -365,7 +366,7 @@ export default function App() {
     import("@capacitor/local-notifications").then(({ LocalNotifications }) =>
       LocalNotifications.addListener("localNotificationActionPerformed", (a) => {
         const t = a.notification.extra?.tab
-        if (t === "shifts" || t === "invoices") go(t)
+        if (t === "shifts" || t === "invoices" || t === "board") go(t)
       })).then((h) => { off = () => void h.remove() }).catch(() => {})
     return () => off?.()
   }, [phase, go])
@@ -521,6 +522,7 @@ export default function App() {
           {welcome ? <Welcome onDone={() => { setWelcome(false); go("home") }} /> : <>
           {tab === "home" && <HomeTab />}
           {tab === "shifts" && <ShiftsTab />}
+          {tab === "board" && <BoardTab />}
           {tab === "log" && <LogTab />}
           {tab === "summary" && <SummaryTab />}
           {tab === "invoices" && <InvoicesTab />}

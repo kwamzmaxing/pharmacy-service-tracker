@@ -145,6 +145,44 @@ service cloud.firestore {
       }
     }
 
+    // The shift board. Shifts, pharmacies and applications are written by the server functions (functions/src/board.ts),
+    // which check them; the app only reads, and removes its own. boardReads/{uid} (daily allowance) has no rule.
+    match /pharmacies/{id} {
+      allow read: if signedIn();
+    }
+    match /boardShifts/{id} {
+      allow read: if signedIn();
+      allow delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
+    }
+    // Applications ("<shiftId>_<uid>"): the locum sees and can withdraw their own; the admin sees all
+    match /boardInterests/{id} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+    // The original message and who listed the shift: only the person who posted it and the admin
+    match /boardShiftPrivate/{id} {
+      allow read: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
+      allow delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
+    }
+    // Reviews of pharmacies: one per person per pharmacy (id "<pharmacyId>_<uid>")
+    match /pharmacyReviews/{rid} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && rid == request.resource.data.pharmacyId + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['pharmacyId', 'uid', 'name', 'stars', 'tips', 'paidDays', 'at'])
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && str(request.resource.data.tips, 500) && str(request.resource.data.name, 60)
+        && (request.resource.data.paidDays == null || (request.resource.data.paidDays is int && request.resource.data.paidDays >= 0 && request.resource.data.paidDays <= 365))
+        && request.resource.data.at == request.time
+        && exists(/databases/$(database)/documents/pharmacies/$(request.resource.data.pharmacyId));
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+    // Tips and videos for each PMR system, added by the admin, sent with shift confirmations
+    match /pmrGuides/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     // receiptReads/{uid}: how many receipts each person has had read today. Only the server function
     // (which bypasses these rules) reads and writes it; there's no rule here, so the app can't.
 

@@ -1,0 +1,71 @@
+// Registering interest in a board shift. If it names a PMR system, asks whether the locum has used it
+// and how confident they are, so a refresher can go with the confirmation if needed.
+import { useState } from "react"
+import { toast } from "sonner"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { LEVELS, registerInterest, type BoardShift } from "@/lib/board"
+import { fmtDate } from "@/lib/model"
+import { useApp } from "./ctx"
+import { Chips } from "./bits"
+import { refreshBoard } from "./useBoard"
+import { payText } from "./BoardTab"
+
+export function InterestDialog({ shift, onClose }: { shift: BoardShift; onClose: () => void }) {
+  const { me, data } = useApp()
+  const [used, setUsed] = useState<"" | "yes" | "no">("")
+  const [level, setLevel] = useState("")
+  const [message, setMessage] = useState("")
+  const [phone, setPhone] = useState(data.profile.phone || "")
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState("")
+
+  async function send() {
+    setErr("")
+    if (shift.pmr && !used) return setErr(`Say whether you’ve used ${shift.pmr} before.`)
+    if (shift.pmr && used === "yes" && !level) return setErr(`Choose how confident you are with ${shift.pmr}.`)
+    setBusy(true)
+    try {
+      await registerInterest(shift.id, shift.pmr ? used === "yes" : null, shift.pmr ? (used === "yes" ? level : "new") : null, message.trim(), phone.trim())
+      toast.success("Interest registered ✓ We’ll check it’s still available and let you know.")
+      refreshBoard(me.uid)
+      onClose()
+    } catch (e) { setErr(e instanceof Error ? e.message : "That didn’t send. Try again.") } finally { setBusy(false) }
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] max-w-md overflow-y-auto rounded-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-display">Register interest</DialogTitle>
+          <DialogDescription>{shift.pharmacyName}, {shift.postcode} · {fmtDate(shift.date)}, {shift.start}–{shift.end} · {payText(shift)}</DialogDescription>
+        </DialogHeader>
+        {shift.pmr && (
+          <div className="grid gap-3 rounded-xl bg-secondary p-3.5">
+            <div className="grid gap-1.5">
+              <span className="text-[13.5px] font-semibold">This pharmacy uses {shift.pmr}. Have you used it before?</span>
+              <Chips<"" | "yes" | "no"> label={`Used ${shift.pmr} before`} value={used} onChange={(v) => { setUsed(v); if (v === "no") setLevel("") }} options={[["yes", "Yes"], ["no", "No"]]} />
+            </div>
+            {used === "yes" && (
+              <div className="grid gap-1.5">
+                <span className="text-[13.5px] font-semibold">How confident are you with it?</span>
+                <Chips label="How confident" value={level} onChange={setLevel} options={LEVELS} />
+              </div>
+            )}
+            {(used === "no" || level === "new" || level === "basic") && <p className="text-[12.5px] text-muted-foreground">No problem. If you’re booked, we’ll send some tips for {shift.pmr} with your confirmation.</p>}
+          </div>
+        )}
+        <div className="grid gap-1.5"><Label htmlFor="in-phone" className="text-[12.5px] font-normal text-muted-foreground">Phone number, so we can reach you quickly (optional)</Label><Input id="in-phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className="h-11 bg-field" /></div>
+        <div className="grid gap-1.5"><Label htmlFor="in-msg" className="text-[12.5px] font-normal text-muted-foreground">Anything to add (optional)</Label><Textarea id="in-msg" rows={3} maxLength={500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="e.g. I can start at 8:30 if needed" className="bg-field" /></div>
+        <p className="text-[12.5px] text-muted-foreground">The KASA.Rx team checks the shift is still available with whoever listed it, then lets you know here and by email who to follow up with.</p>
+        {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy} onClick={send}>{busy ? "Sending…" : "Register interest"}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

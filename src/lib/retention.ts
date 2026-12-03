@@ -14,6 +14,8 @@ export const RETENTION = {
   requestsDays: 365,
   /** Feedback. */
   feedbackDays: 730,
+  /** Shift board shifts, their original messages and applications, counted from the day of the shift. */
+  boardDays: 90,
 }
 const older = (iso: unknown, days: number) => typeof iso === "string" && iso > "" && Date.now() - new Date(iso).getTime() > days * DAY
 
@@ -33,6 +35,13 @@ export async function applyRetention(): Promise<number> {
   jobs.push(getDocs(collection(db, "accountantRequests")).then((s) => Promise.all(s.docs
     .filter((d) => d.data().status !== "new" && older(d.data().emailedAt || d.data().at, RETENTION.requestsDays))
     .map((d) => drop("accountantRequests", d.id)))).then(() => {}))
+  const cutoff = before(RETENTION.boardDays).slice(0, 10)
+  jobs.push(getDocs(query(collection(db, "boardShifts"), where("date", "<", cutoff))).then((s) => Promise.all(s.docs.map(async (d) => {
+    const apps = await getDocs(query(collection(db, "boardInterests"), where("shiftId", "==", d.id))).catch(() => null)
+    await Promise.all((apps?.docs || []).map((a) => drop("boardInterests", a.id)))
+    await drop("boardShiftPrivate", d.id)
+    await drop("boardShifts", d.id)
+  }))).then(() => {}))
   await Promise.allSettled(jobs)
   return n
 }
