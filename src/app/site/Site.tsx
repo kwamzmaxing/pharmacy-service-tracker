@@ -50,34 +50,42 @@ export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
   const section = page.startsWith("blog") ? "blog" : page
   const go = (to: string) => { setMenu(false); nav(to) }
 
+  // The public site is always light, in the soft grey-blue and teal of the design
+  useEffect(() => {
+    const was = document.documentElement.dataset.theme
+    document.documentElement.dataset.theme = "light"
+    return () => { if (was) document.documentElement.dataset.theme = was }
+  }, [])
+  const pill = "rounded-full border border-black/[.07] bg-white/75 px-3.5 py-1.5 text-[13px] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border/60 bg-background/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <div data-theme="light" className="site flex min-h-screen flex-col bg-background text-foreground">
+      <header className="sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)]">
+        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3 bg-background/80 px-4 py-3 backdrop-blur-md sm:px-8 sm:py-4">
           <A to={href("home")} nav={go} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><Wordmark /></A>
-          <nav aria-label="Site" className="hidden items-center gap-6 text-[14px] md:flex">
+          <nav aria-label="Site" className="hidden items-center gap-1.5 md:flex">
             {LINKS.map(([k, l]) => (
-              <A key={k} to={href(k)} nav={go} aria-current={section === k ? "page" : undefined} className={cn("hover:text-foreground", section === k ? "text-foreground" : "text-muted-foreground")}>{l}</A>
+              <A key={k} to={href(k)} nav={go} aria-current={section === k ? "page" : undefined} className={cn(pill, section === k ? "bg-white font-medium text-foreground" : "text-[#36414A]")}>{l}</A>
             ))}
           </nav>
           <div className="flex items-center gap-1.5">
-            {signedIn ? <Button onClick={onOpenApp}>Open {BRAND}</Button> : (
+            {signedIn ? <Button className="rounded-full" onClick={onOpenApp}>Open {BRAND}</Button> : (
               <>
-                <Button variant="ghost" onClick={onLogin}>Log in</Button>
-                <Button onClick={onSignup} className="hidden sm:inline-flex">Sign up</Button>
+                <Button variant="outline" className="hidden rounded-full border-black/[.08] bg-white sm:inline-flex" onClick={onLogin}>Log in</Button>
+                <Button className="rounded-full" onClick={onSignup}>Start now</Button>
               </>
             )}
-            <Button variant="ghost" size="icon" className="md:hidden" aria-label={menu ? "Close menu" : "Menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</Button>
+            <Button variant="ghost" size="icon" className="rounded-full md:hidden" aria-label={menu ? "Close menu" : "Menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</Button>
           </div>
         </div>
         {menu && (
-          <nav aria-label="Site" className="border-t border-border/60 px-4 pb-4 pt-2 md:hidden">
+          <nav aria-label="Site" className="mx-2.5 rounded-3xl bg-white px-3 pb-3 pt-2 shadow-lg md:hidden">
             <ul className="grid">
               {[["home", "Home"] as [SitePage, string], ...LINKS].map(([k, l]) => (
-                <li key={k}><A to={href(k)} nav={go} aria-current={section === k ? "page" : undefined} className="block rounded-lg px-2 py-3 text-[16px] hover:bg-secondary">{l}</A></li>
+                <li key={k}><A to={href(k)} nav={go} aria-current={section === k ? "page" : undefined} className="block rounded-xl px-3 py-3 text-[16px] hover:bg-secondary">{l}</A></li>
               ))}
             </ul>
-            {!signedIn && <Button className="mt-2 w-full" onClick={onSignup}>Sign up</Button>}
+            {!signedIn && <Button variant="outline" className="mt-2 w-full rounded-full" onClick={onLogin}>Log in</Button>}
           </nav>
         )}
       </header>
@@ -94,7 +102,7 @@ export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
           : <NotFound nav={go} />}
       </div>
 
-      <footer className="border-t border-border/60">
+      <footer className="border-t border-black/[.06]">
         <div className="mx-auto grid max-w-6xl gap-4 px-4 py-8 text-[13px] text-muted-foreground sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <Wordmark />
@@ -288,11 +296,13 @@ function Contact() {
   )
 }
 
-/* ---------- Blog ---------- */
-function Blog({ nav }: { nav: Nav }) {
+/* ---------- Blog (also shown inside the app, in its Blog section) ---------- */
+type Post = (typeof POSTS)[number]
+/** The film and the list of guides. `link` wraps each guide card in a link to it. */
+export function BlogIndex({ link, heading = true }: { link: (p: Post, className: string, children: ReactNode) => ReactNode; heading?: boolean }) {
   return (
-    <Wrap>
-      <PageHead eyebrow="Blog" title="Films and guides for pharmacists" />
+    <>
+      {heading && <PageHead eyebrow="Blog" title="Films and guides for pharmacists" />}
       <section aria-labelledby="h-film" className="grid gap-5 rounded-3xl bg-card p-4 sm:p-6 lg:grid-cols-[1.6fr_1fr] lg:items-center lg:gap-8">
         <video controls playsInline preload="none" poster={`${BASE}media/state-of-uk-community-pharmacy.webp`} width={544} height={320}
           className="aspect-[17/10] w-full rounded-2xl bg-black" aria-labelledby="h-film">
@@ -305,27 +315,30 @@ function Blog({ nav }: { nav: Nav }) {
           <p className="text-[15.5px] leading-relaxed text-muted-foreground">A short animated film about community pharmacy in the UK today.</p>
         </div>
       </section>
-      <h2 className="-mb-6 font-display text-[22px] font-medium">Guides</h2>
-      <p className="-mb-4 text-[15px] text-muted-foreground">Plain-English guides to tax and money, with figures from GOV.UK. A guide, not financial advice.</p>
-      <ul className="grid gap-5 md:grid-cols-3">
+      <div className="grid gap-2">
+        <h2 className="font-display text-[22px] font-medium">Guides</h2>
+        <p className="text-[15px] text-muted-foreground">Plain-English guides to tax and money, with figures from GOV.UK. A guide, not financial advice.</p>
+      </div>
+      <ul className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {[...POSTS].sort((a, b) => b.date.localeCompare(a.date)).map((p) => (
           <li key={p.slug}>
-            <A to={href(`blog/${p.slug}`)} nav={nav} className="grid h-full content-start gap-3 rounded-2xl bg-card p-6 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {link(p, "grid h-full content-start gap-3 rounded-2xl bg-card p-6 transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", <>
               <span className="text-[12.5px] text-muted-foreground">{longDate(p.date)}</span>
               <span className="font-display text-[20px] font-medium leading-snug">{p.title}</span>
               <span className="text-[14.5px] leading-relaxed text-muted-foreground">{p.summary}</span>
               <span className="mt-1 flex items-center gap-1.5 text-[14px] font-semibold text-brand-ink">Read <ArrowRight className="size-4" aria-hidden /></span>
-            </A>
+            </>)}
           </li>
         ))}
       </ul>
-    </Wrap>
+    </>
   )
 }
-function PostPage({ post, nav }: { post: (typeof POSTS)[number]; nav: Nav }) {
+/** One guide, with its sources. `back` is the link back to the list. */
+export function PostArticle({ post, back }: { post: Post; back: ReactNode }) {
   return (
-    <Wrap narrow>
-      <A to={href("blog")} nav={nav} className="flex items-center gap-1.5 text-[14px] font-semibold text-brand-ink hover:underline"><ArrowLeft className="size-4" aria-hidden /> All guides</A>
+    <>
+      {back}
       <article className="grid gap-6">
         <header className="grid gap-3">
           <p className="text-[13px] text-muted-foreground">{longDate(post.date)} · Figures checked against GOV.UK on {longDate(post.checked)}</p>
@@ -343,8 +356,15 @@ function PostPage({ post, nav }: { post: (typeof POSTS)[number]; nav: Nav }) {
           <p className="pt-2 text-[13px] text-muted-foreground">This is a guide, not financial advice. Rates can change: check GOV.UK or speak to an accountant about your own situation.</p>
         </section>
       </article>
-    </Wrap>
+    </>
   )
+}
+const backLink = "flex items-center gap-1.5 justify-self-start text-[14px] font-semibold text-brand-ink hover:underline"
+function Blog({ nav }: { nav: Nav }) {
+  return <Wrap><BlogIndex link={(p, className, children) => <A to={href(`blog/${p.slug}`)} nav={nav} className={className}>{children}</A>} /></Wrap>
+}
+function PostPage({ post, nav }: { post: Post; nav: Nav }) {
+  return <Wrap narrow><PostArticle post={post} back={<A to={href("blog")} nav={nav} className={backLink}><ArrowLeft className="size-4" aria-hidden /> All guides</A>} /></Wrap>
 }
 
 function NotFound({ nav }: { nav: Nav }) {

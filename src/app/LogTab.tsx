@@ -104,8 +104,8 @@ export function LogTab() {
   )
 
   return (
-    <div className="grid gap-5 sm:gap-6">
-      <Panel title={editing ? "Edit entry" : "Add to your log"} aside={!editing && (
+    <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
+      <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : "Add to your log"} aside={!editing && (
         <div role="tablist" aria-label="What to add" className="flex rounded-full bg-secondary p-1">
           {([["service", "Service"], ["hours", "Hours"], ["journey", "Journey"]] as const).map(([k, l]) => (
             <button key={k} role="tab" type="button" aria-selected={mode === k} onClick={() => setMode(k)}

@@ -150,3 +150,37 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 /* Single-column grids shrink to fit the screen instead of growing to fit their longest line
    (zero specificity, so any grid-cols-* utility still wins). Keeps pages usable at 320px wide. */
 :where(.grid) { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- The public website (kasarx.co.uk): light, soft grey-blue with the logo's teal ---------- */
+.site {
+  --background: 207 18% 89%;
+  --card: 0 0% 100%;
+  --secondary: 200 20% 94%;
+  --muted-foreground: 210 9% 36%;
+  --border: 205 16% 82%;
+  /* teal dark enough for white text (about 5:1) */
+  --primary: 173 71% 27%;
+  --ring: 173 71% 27%;
+  --brand-ink: 173 71% 25%;
+  --brand-teal: 173 71% 27%;
+}
+.serif-em { font-family: "Instrument Serif", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -0.005em; font-stretch: normal; font-variation-settings: normal; }
+.kx-frame {
+  position: relative; overflow: hidden; border-radius: 36px;
+  background: radial-gradient(90% 60% at 50% 0%, #F6F9FA 0%, #EEF2F4 45%, #E3ECEC 100%);
+  box-shadow: 0 0 0 10px rgba(255,255,255,.35), 0 30px 80px -40px rgba(20,40,60,.35);
+}
+.kx-frame::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: repeating-radial-gradient(circle at 50% 120%, rgba(31,158,143,.06) 0 2px, transparent 2px 40px); }
+.kx-card {
+  position: absolute; border-radius: 22px; padding: 18px 20px; background: rgba(255,255,255,.8);
+  border: 1px solid rgba(255,255,255,.9); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 24px 50px -28px rgba(20,40,60,.45); transform: rotate(var(--r, 0deg));
+  animation: kx-settle 1.4s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes kx-settle { from { transform: translateY(40px) rotate(var(--r0, 0deg)); opacity: 0 } to { transform: rotate(var(--r, 0deg)); opacity: 1 } }
+.kx-cta { box-shadow: 0 0 0 6px rgba(255,255,255,.7), 0 14px 30px -12px rgba(21,122,110,.7); }
+
+/* The signed-in app: full width with a comfortable gutter (the sidebar sits to the left on computers). */
+.app-wrap { max-width: 1480px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+@media (min-width: 640px) { .app-wrap { padding-left: 28px; padding-right: 28px; } }
+@media (min-width: 1024px) { .app-wrap { padding-left: 40px; padding-right: 40px; } }
