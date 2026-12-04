@@ -73,6 +73,10 @@ export type Profile = {
   boardMaxMins?: number
   /** Shift board bookings already added to Shifts (so one deleted on purpose isn't added again). */
   boardAdded?: string[]
+  /** Days they opened KASA.Rx (yyyy-mm-dd), for Sella’s check-in streak. */
+  checkIns?: string[]
+  /** Hide Sella the owl on Home. */
+  sellaOff?: boolean
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
   travelMode?: TravelMode
   arriveEarly?: number
