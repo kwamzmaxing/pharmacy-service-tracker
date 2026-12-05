@@ -74,3 +74,47 @@ export const hmrcObligations = (nino: string, businessId?: string) =>
 /** Send one quarterly update (cumulative from the start of the tax year). */
 export const hmrcSendQuarterly = (nino: string, businessId: string, taxYear: string, summary: CumulativeSummary) =>
   call<unknown, { correlationId: string | null }>("hmrcCall", { action: "quarterly", nino, businessId, taxYear, summary, fraud: fraudData() })
+
+/* ---------- HMRC's tax calculation (Individual Calculations API 9.0) ---------- */
+type Msg = { id?: string; text?: string }
+/** The parts of HMRC's calculation shown in KASA.Rx, picked out of the full response. */
+export type CalcSummary = {
+  id: string; type?: string; at?: string; from?: string; to?: string
+  income?: number; taxable?: number; incomeTax?: number; class4?: number; class2?: number; studentLoan?: number; total?: number
+  messages: { kind: "info" | "warning" | "error"; text: string }[]
+}
+const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : undefined)
+export function calcSummary(r: unknown): CalcSummary | null {
+  const x = r as {
+    metadata?: { calculationId?: string; calculationType?: string; calculationTimestamp?: string; periodFrom?: string; periodTo?: string }
+    calculation?: { taxCalculation?: { incomeTax?: Record<string, unknown>; nics?: { class4Nics?: { totalAmount?: unknown }; class2Nics?: { amount?: unknown } }; totalStudentLoansRepaymentAmount?: unknown; totalIncomeTaxAndNicsDue?: unknown } }
+    messages?: { info?: Msg[]; warnings?: Msg[]; errors?: Msg[] }
+  } | null
+  if (!x?.metadata?.calculationId) return null
+  const t = x.calculation?.taxCalculation
+  const m = x.messages || {}
+  const msgs = (kind: CalcSummary["messages"][number]["kind"], l?: Msg[]) => (l || []).filter((y) => y.text).map((y) => ({ kind, text: String(y.text) }))
+  return {
+    id: x.metadata.calculationId, type: x.metadata.calculationType, at: x.metadata.calculationTimestamp, from: x.metadata.periodFrom, to: x.metadata.periodTo,
+    income: num(t?.incomeTax?.totalIncomeReceivedFromAllSources), taxable: num(t?.incomeTax?.totalTaxableIncome), incomeTax: num(t?.incomeTax?.totalIncomeTaxDue),
+    class4: num(t?.nics?.class4Nics?.totalAmount), class2: num(t?.nics?.class2Nics?.amount), studentLoan: num(t?.totalStudentLoansRepaymentAmount), total: num(t?.totalIncomeTaxAndNicsDue),
+    messages: [...msgs("error", m.errors), ...msgs("warning", m.warnings), ...msgs("info", m.info)],
+  }
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/**
+ * Ask HMRC to work out the tax so far this year, then fetch the result. HMRC works it out in the
+ * background and says to wait at least 5 seconds; it answers "not found" until it's ready.
+ */
+export async function hmrcCalculate(nino: string, taxYear: string): Promise<CalcSummary> {
+  const t = await call<unknown, { data: { calculationId?: string } | null }>("hmrcCall", { action: "calculate", nino, taxYear, fraud: fraudData() })
+  const calculationId = t.data?.calculationId
+  if (!calculationId) throw new Error("HMRC didn’t start the calculation. Try again.")
+  for (const ms of [5000, 5000, 10000]) {
+    await wait(ms)
+    const r = await call<unknown, { data: unknown }>("hmrcCall", { action: "calculation", nino, taxYear, calculationId, fraud: fraudData() })
+    const s = calcSummary(r.data)
+    if (s) return s
+  }
+  throw new Error("HMRC is still working it out. Try again in a minute.")
+}

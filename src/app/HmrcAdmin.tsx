@@ -2,12 +2,12 @@
 // KASA.Rx to HMRC as them, and read back their businesses and quarterly update deadlines.
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Copy, ExternalLink, Landmark, RefreshCw, Send, Unplug, UserPlus } from "lucide-react"
+import { Calculator, Copy, ExternalLink, Landmark, RefreshCw, Send, Unplug, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { addDays, fmtDate, money, taxYear, today, type Data } from "@/lib/model"
+import { addDays, fmtDate, money, taxSummary, taxYear, today, type Data } from "@/lib/model"
 import { apiTaxYear, cumulativeSummary, digitalRecords, updatePeriods, updateTotals } from "@/lib/mtd"
-import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcObligations, hmrcSendQuarterly, hmrcStatus, hmrcTestUser, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
+import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcCalculate, hmrcObligations, hmrcSendQuarterly, hmrcStatus, hmrcTestUser, type CalcSummary, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
 import { Panel } from "./bits"
 
 type TestUser = Awaited<ReturnType<typeof hmrcTestUser>>
@@ -21,6 +21,7 @@ export function HmrcAdmin({ d }: { d: Data }) {
   const [businesses, setBusinesses] = useState<HmrcBusiness[] | null>(null)
   const [deadlines, setDeadlines] = useState<HmrcObligation[] | null>(null)
   const [sent, setSent] = useState<Record<number, string>>({})
+  const [calc, setCalc] = useState<CalcSummary | null>(null)
   // Quarterly updates for this tax year, from your own KASA.Rx records (standard periods from 6 April)
   const startYear = Number(taxYear().from.slice(0, 4))
   const updates = updateTotals(digitalRecords(d, startYear, "standard"), updatePeriods(startYear, "standard"))
@@ -126,9 +127,50 @@ export function HmrcAdmin({ d }: { d: Data }) {
                 ))}
               </ul>
             </div>
+
+            <div className="mt-2 grid gap-2">
+              <p className="font-medium">5. HMRC’s tax calculation</p>
+              <p className="text-muted-foreground">
+                Asks HMRC to work out the tax so far for {apiTaxYear(startYear)} from the updates sent. In the sandbox HMRC sends back made-up sample figures, not a calculation of yours, so they won’t match KASA.Rx.
+              </p>
+              <div><Button variant="outline" size="sm" disabled={!!busy || !nino} onClick={() => run("calc", async () => setCalc(await hmrcCalculate(nino, apiTaxYear(startYear))))}><Calculator /> {busy === "calc" ? "HMRC is working it out…" : "Get HMRC’s calculation"}</Button></div>
+              {calc && <CalcView c={calc} ours={taxSummary(d)} />}
+            </div>
           </div>
         )}
       </div>
     </Panel>
+  )
+}
+
+function CalcView({ c, ours }: { c: CalcSummary; ours: ReturnType<typeof taxSummary> }) {
+  const rows: [string, number | undefined, number | undefined][] = [
+    ["Income", c.income, ours.income],
+    ["Taxable income", c.taxable, undefined],
+    ["Income tax", c.incomeTax, ours.incomeTaxDue],
+    ["Class 4 National Insurance", c.class4, ours.ni.tax],
+    ["Class 2 National Insurance", c.class2, undefined],
+    ["Student loan", c.studentLoan, ours.studentLoan],
+    ["Total income tax and NI due", c.total, ours.total],
+  ]
+  return (
+    <div className="grid gap-2 rounded-xl bg-secondary/60 px-4 py-3">
+      <p className="text-[12px] text-muted-foreground">
+        Calculation {c.id.slice(0, 8)}{c.type ? ` · ${c.type}` : ""}{c.from && c.to ? ` · ${fmtDate(c.from)} to ${fmtDate(c.to)}` : ""}
+      </p>
+      <table className="w-full text-left">
+        <thead><tr className="text-[12px] text-muted-foreground"><th className="font-normal" /><th className="font-normal">HMRC</th><th className="font-normal">KASA.Rx estimate</th></tr></thead>
+        <tbody>
+          {rows.filter(([, h]) => h !== undefined).map(([k, h, o]) => (
+            <tr key={k}><td className="py-0.5 pr-3">{k}</td><td className="pr-3 tabular-nums">{money(h!)}</td><td className="tabular-nums text-muted-foreground">{o === undefined ? "—" : money(o)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {c.messages.length > 0 && (
+        <ul className="grid gap-1 text-[12.5px]">
+          {c.messages.map((m, i) => <li key={i} className={m.kind === "error" ? "text-destructive" : m.kind === "warning" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}>{m.kind === "error" ? "Error: " : m.kind === "warning" ? "Warning: " : ""}{m.text}</li>)}
+        </ul>
+      )}
+    </div>
   )
 }
