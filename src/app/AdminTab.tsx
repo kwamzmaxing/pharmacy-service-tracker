@@ -16,6 +16,7 @@ import { listRequests, markEmailed, requestEmail, setRequestStatus, type Account
 import { CONTACT_EMAIL } from "./brand"
 import { Empty, Field, Panel } from "./bits"
 import { BoardAdmin } from "./BoardAdmin"
+import { HmrcAdmin } from "./HmrcAdmin"
 
 const when = (iso?: string) => (iso ? fmtDate(isoOf(new Date(iso))) : "—")
 const label = (o: OutboxItem) => `${o.kind === "invoice" ? "Invoice" : "Follow-up"} ${o.invoiceNumber} → ${o.to}`
@@ -130,6 +131,7 @@ export function AdminTab() {
       </p>
       <AdminDashboard people={people} feedback={feedback} outbox={outbox} />
       <BoardAdmin />
+      <HmrcAdmin />
 
       {!s && (
         <Panel title="Finish setting up">

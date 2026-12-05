@@ -227,6 +227,15 @@ service cloud.firestore {
     // receiptReads/{uid}: how many receipts each person has had read today. Only the server function
     // (which bypasses these rules) reads and writes it; there's no rule here, so the app can't.
 
+    // Making Tax Digital: HMRC sign-in tokens and pending sign-ins. Only the server functions
+    // (functions/src/hmrc.ts) read or write these; no app user can, not even the account holder.
+    match /hmrcTokens/{uid} {
+      allow read, write: if false;
+    }
+    match /hmrcStates/{state} {
+      allow read, write: if false;
+    }
+
     match /admins/{uid} {
       allow read: if me(uid);
       allow write: if false;
