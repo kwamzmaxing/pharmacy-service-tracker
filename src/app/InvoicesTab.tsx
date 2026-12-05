@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Eye, EyeOff, Plus } from "lucide-react"
+import { Eye, EyeOff, Plus, Upload } from "lucide-react"
+import { PastInvoicesDialog } from "./PastInvoices"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, monthly, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
@@ -18,6 +19,7 @@ const LABEL: Record<Status, string> = { paid: "Paid", unpaid: "Unpaid", overdue:
 export function InvoicesTab() {
   const { data, me, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
   const [filter, setFilter] = useState<Filter>("all")
+  const [past, setPast] = useState(false)
   // Whether pharmacies have opened their links: checked now, then every minute while this page is open
   useEffect(() => {
     refreshLinkEvents(me.uid)
@@ -67,11 +69,13 @@ export function InvoicesTab() {
   }
 
   async function remove(i: Invoice) {
-    const ok = await ask({ title: "Delete invoice", message: `Delete ${i.number}? Its entries go back to “not invoiced” so you can invoice them again.`, ok: "Delete", danger: true })
+    const ok = await ask({ title: "Delete invoice", message: i.imported ? `Delete ${i.number}? It was added from your files, so it’s taken out of your figures completely.` : `Delete ${i.number}? Its entries go back to “not invoiced” so you can invoice them again.`, ok: "Delete", danger: true })
     if (!ok) return
     commit((d) => {
       d.invoices = d.invoices.filter((x) => x.id !== i.id)
-      for (const e of d.entries) if (e.invoiceId === i.id) { e.invoiced = false; delete e.invoiceId }
+      // An added past invoice has its own single log entry, which goes with it
+      if (i.imported) d.entries = d.entries.filter((e) => e.invoiceId !== i.id)
+      else for (const e of d.entries) if (e.invoiceId === i.id) { e.invoiced = false; delete e.invoiceId }
     }, `${i.number} deleted`, { undo: true })
   }
 
@@ -79,8 +83,12 @@ export function InvoicesTab() {
     <div className="grid gap-5 sm:gap-6">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-[20px] font-medium">Invoices</h2>
-        <Button onClick={() => go("summary")}><Plus /> Create invoice</Button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => setPast(true)}><Upload /> Add past invoices</Button>
+          <Button onClick={() => go("summary")}><Plus /> Create invoice</Button>
+        </div>
       </div>
+      {past && <PastInvoicesDialog onClose={() => setPast(false)} />}
       <Ledger
         cells={[
           { label: "Owed to you", value: money(sum(out)), sub: out.length ? plural(out.length, "unpaid invoice") : "Nothing outstanding" },
@@ -219,11 +227,11 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
         {s === "unpaid" && expected?.basis === "history" && expected.date !== i.due && (
           <div className="text-[12.5px] text-muted-foreground">Expected around {fmtDate(expected.date)}: they usually pay {plural(expected.days!, "day")} after the invoice date</div>
         )}
-        <div className="text-[12.5px] text-muted-foreground">
+        {i.imported ? <div className="text-[12.5px] text-muted-foreground">Added from your files</div> : <div className="text-[12.5px] text-muted-foreground">
           {i.sentAt ? <>Emailed {fmtDate(isoOf(new Date(i.sentAt)))}</> : i.sentVia === "admin" ? <>Queued to send</> : <span className="font-semibold text-warn">Not emailed yet</span>}
           {last && <> · {plural(i.reminders.length, "follow-up")}, last {fmtDate(isoOf(new Date(last)))}</>}
           {s !== "paid" && next && (followDue ? <> · <span className="font-semibold text-danger-ink">follow-up due</span></> : <> · next follow-up {fmtDate(next)}</>)}
-        </div>
+        </div>}
         {i.shareId && ((link.paid && s !== "paid") || link.queries.length > 0) && (
           <div className="text-[12.5px]">
             {link.paid && s !== "paid" && <span className="font-semibold text-ok-ink">Pharmacy says paid {fmtDate(link.paid.date || "")}</span>}
@@ -232,11 +240,12 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
           </div>
         )}
         <div className="mt-1 flex flex-wrap gap-1">
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onView}>View</Button>
-          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onEdit}>Edit</Button>
+          {/* An added past invoice isn't one KASA.Rx made, so there's no KASA.Rx copy to view, edit or email */}
+          {!i.imported && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onView}>View</Button>}
+          {!i.imported && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onEdit}>Edit</Button>}
           {s === "paid" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-brand-ink" onClick={onPaidDate}>Change paid date</Button>}
-          {s !== "paid" && !i.sentAt && i.sentVia !== "admin" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs font-semibold text-brand-ink" onClick={() => onEmail("invoice")}>Email invoice</Button>}
-          {s !== "paid" && (i.sentAt || i.sentVia === "admin" || s === "overdue") && <Button variant="ghost" size="sm" className={cn("h-7 px-2 text-xs text-brand-ink", followDue && "font-semibold")} onClick={() => onEmail("followup")}>Send {s === "overdue" ? REMINDER_STAGE[reminderStage(i)].toLowerCase() : "follow-up"}</Button>}
+          {!i.imported && s !== "paid" && !i.sentAt && i.sentVia !== "admin" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs font-semibold text-brand-ink" onClick={() => onEmail("invoice")}>Email invoice</Button>}
+          {!i.imported && s !== "paid" && (i.sentAt || i.sentVia === "admin" || s === "overdue") && <Button variant="ghost" size="sm" className={cn("h-7 px-2 text-xs text-brand-ink", followDue && "font-semibold")} onClick={() => onEmail("followup")}>Send {s === "overdue" ? REMINDER_STAGE[reminderStage(i)].toLowerCase() : "follow-up"}</Button>}
           <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground hover:text-danger-ink" onClick={onDelete}>Delete</Button>
         </div>
       </div>

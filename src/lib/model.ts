@@ -156,6 +156,8 @@ export type Invoice = {
   editedAt?: string
   /** The private link the pharmacy can open (kasarx.co.uk/i/<shareId>). */
   shareId?: string
+  /** Added from a past invoice the person uploaded (sent before they used KASA.Rx), not made here. */
+  imported?: boolean
 }
 /* ---------- budget (Accounting tab) ---------- */
 export type SaverStyle = "heavy" | "balanced" | "light" | "debt"
@@ -525,6 +527,8 @@ export function nextFollowUp(i: Invoice, p: Profile): string | null {
 export const followUpsDue = (d: Data) =>
   d.invoices
     .filter((i) => {
+      // Past invoices added from files weren't made here, so KASA.Rx doesn't send follow-ups for them
+      if (i.imported) return false
       const n = nextFollowUp(i, d.profile)
       return n !== null && today() >= n
     })
