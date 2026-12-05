@@ -1,7 +1,7 @@
 // Sella the owl: KASA.Rx's guide on the Home page. She says hello, points out the one thing
 // worth doing now (one at a time, never a pile), keeps the daily check-in streak, and shares
 // a "money minute" tip each day. Everything she says comes from the person's own figures.
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ChevronRight, X } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -15,8 +15,9 @@ import { useCreateInvoice } from "./useCreateInvoice"
 export type SellaMood = "wave" | "happy" | "think"
 
 /** Sella: a round, soft teal owl with big eyes, rosy cheeks and gold reading glasses. */
-export function SellaOwl({ mood = "wave", className, title = "Sella the owl" }: { mood?: SellaMood; className?: string; title?: string }) {
-  const dx = mood === "think" ? 3 : 0, dy = mood === "think" ? -3 : 1
+export function SellaOwl({ mood = "wave", className, title = "Sella the owl", look }: { mood?: SellaMood; className?: string; title?: string; look?: [number, number] }) {
+  // Where she's looking: towards the pointer when given, otherwise up and to the side when thinking
+  const dx = look ? look[0] : mood === "think" ? 3 : 0, dy = look ? look[1] : mood === "think" ? -3 : 1
   return (
     <svg viewBox="0 0 120 120" className={cn("sella", className)} role="img" aria-label={title}>
       {/* soft ear tufts */}
@@ -39,9 +40,11 @@ export function SellaOwl({ mood = "wave", className, title = "Sella the owl" }: 
       ) : (
         <g className="sella-eyes">
           <circle cx="44" cy="56" r="15" fill="#fff" /><circle cx="76" cy="56" r="15" fill="#fff" />
-          <circle cx={44 + dx} cy={56 + dy} r="10" fill="#1B2430" /><circle cx={76 + dx} cy={56 + dy} r="10" fill="#1B2430" />
-          <circle cx={40 + dx} cy={51 + dy} r="3.8" fill="#fff" /><circle cx={72 + dx} cy={51 + dy} r="3.8" fill="#fff" />
-          <circle cx={48 + dx} cy={60 + dy} r="1.7" fill="#fff" /><circle cx={80 + dx} cy={60 + dy} r="1.7" fill="#fff" />
+          <g className="sella-pupils" style={{ transform: `translate(${dx}px, ${dy}px)` }}>
+            <circle cx="44" cy="56" r="10" fill="#1B2430" /><circle cx="76" cy="56" r="10" fill="#1B2430" />
+            <circle cx="40" cy="51" r="3.8" fill="#fff" /><circle cx="72" cy="51" r="3.8" fill="#fff" />
+            <circle cx="48" cy="60" r="1.7" fill="#fff" /><circle cx="80" cy="60" r="1.7" fill="#fff" />
+          </g>
         </g>
       )}
       {mood !== "happy" && <g fill="none" stroke="#E9B44C" strokeWidth="2"><circle cx="44" cy="56" r="17.5" /><circle cx="76" cy="56" r="17.5" /><path d="M58 54 q2 -2.5 4 0" /></g>}
@@ -50,6 +53,49 @@ export function SellaOwl({ mood = "wave", className, title = "Sella the owl" }: 
       <path d="M56 68 Q60 76 64 68 Q60 66 56 68 Z" fill="#F5A83A" stroke="#F5A83A" strokeWidth="2" strokeLinejoin="round" />
       <g fill="#F5A83A"><ellipse cx="50" cy="113" rx="6" ry="3.5" /><ellipse cx="70" cy="113" rx="6" ry="3.5" /></g>
     </svg>
+  )
+}
+
+/**
+ * Sella, alive: she floats gently, her eyes follow the pointer (or your finger), and tapping her
+ * makes her hop with a happy "hoo!". Calm for anyone who has reduced motion turned on.
+ */
+export function LiveSella({ mood, className, onTap, label }: { mood: SellaMood; className?: string; onTap?: () => void; label: string }) {
+  const ref = useRef<HTMLButtonElement>(null)
+  const [look, setLook] = useState<[number, number] | undefined>()
+  const [hop, setHop] = useState(0)
+  useEffect(() => {
+    let raf = 0, last: PointerEvent | null = null, idle: ReturnType<typeof setTimeout> | undefined
+    const update = () => {
+      raf = 0
+      const el = ref.current
+      if (!el || !last) return
+      const r = el.getBoundingClientRect()
+      const x = last.clientX - (r.left + r.width / 2), y = last.clientY - (r.top + r.height * 0.45)
+      const d = Math.hypot(x, y) || 1, k = Math.min(1, d / 160) * 3.5
+      setLook([(x / d) * k, (y / d) * k])
+      clearTimeout(idle)
+      idle = setTimeout(() => setLook(undefined), 4000) // drifts back after a while
+    }
+    const on = (e: PointerEvent) => { last = e; if (!raf) raf = requestAnimationFrame(update) }
+    window.addEventListener("pointermove", on, { passive: true })
+    window.addEventListener("pointerdown", on, { passive: true })
+    return () => { window.removeEventListener("pointermove", on); window.removeEventListener("pointerdown", on); cancelAnimationFrame(raf); clearTimeout(idle) }
+  }, [])
+  useEffect(() => {
+    if (!hop) return
+    const id = setTimeout(() => setHop(0), 900)
+    return () => clearTimeout(id)
+  }, [hop])
+  return (
+    <button ref={ref} type="button" aria-label={label} onClick={() => { setHop(Date.now()); onTap?.() }}
+      className={cn("sella-live relative block shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}>
+      <span key={hop} className={cn("sella-float block size-full", hop && "sella-hop")}>
+        <SellaOwl mood={hop ? "happy" : mood} look={look} title="" className="size-full" />
+      </span>
+      <span aria-hidden className="sella-shadow absolute inset-x-[22%] -bottom-1 h-[7%] rounded-[50%] bg-foreground/15 blur-[2px]" />
+      {hop ? <span key={"h" + hop} aria-hidden className="sella-hoo pointer-events-none absolute -right-1 top-0 rounded-full bg-card px-2 py-0.5 text-[12px] font-semibold text-brand-teal shadow-sm">hoo!</span> : null}
+    </button>
   )
 }
 
@@ -119,7 +165,8 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
 
   return (
     <section aria-label="Sella the owl" className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 pt-1 sm:items-start sm:gap-x-6">
-      <SellaOwl mood={mood} className="size-16 sm:row-span-2 sm:size-28" />
+      <LiveSella mood={mood} className="size-16 sm:row-span-2 sm:size-28" label={says.length > 1 ? "Sella the owl: tap for her next message" : "Sella the owl: tap to say hello"}
+        onTap={() => says.length > 1 && setAt((at + 1) % says.length)} />
       <div>
         <p className="text-[13px] text-muted-foreground">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
         <h2 className="mt-0.5 font-display text-[clamp(22px,4.5vw,30px)] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}!</h2>
