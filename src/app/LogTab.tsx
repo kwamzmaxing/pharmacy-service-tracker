@@ -19,7 +19,10 @@ export function LogTab() {
 
   const lastClient = (data.meta.lastClientId as string | undefined) ?? ""
   const defaultClient = data.clients.some((c) => c.id === lastClient) ? lastClient : data.clients.length === 1 ? data.clients[0].id : ""
-  const blank = () => ({ serviceId: data.services[0]?.id || "", date: today(), qty: "1", fee: String(data.services[0]?.fee ?? 0), desc: "", clientId: defaultClient })
+  // Hours have their own tab (one entry per day), so the service list leaves hourly services out.
+  // Editing an older hours entry logged as a service still shows it, so it can be changed.
+  const pickable = data.services.filter((s) => unitOf(s) !== "hour" || s.id === editing?.serviceId)
+  const blank = () => { const first = data.services.find((s) => unitOf(s) !== "hour"); return { serviceId: first?.id || "", date: today(), qty: "1", fee: String(first?.fee ?? 0), desc: "", clientId: defaultClient } }
   const [form, setForm] = useState(blank)
   const unit = unitOf(data.services.find((s) => s.id === form.serviceId))
   const qtyLabel = UNITS.find((u) => u[0] === unit)?.[2] ?? "Quantity"
@@ -34,7 +37,8 @@ export function LogTab() {
     setForm((f) => ({ ...f, serviceId: id, fee: !editing && s ? String(s.fee) : f.fee }))
   }
   function saveEntry() {
-    if (!form.serviceId) return toast(data.services.length ? "Choose a service first." : "Add a service type first, on the Services tab.")
+    if (!form.serviceId) return toast(pickable.length ? "Choose a service first." : "Add a service type first, on the Services tab.")
+    if (!editing && unitOf(data.services.find((x) => x.id === form.serviceId)) === "hour") return toast("Log hours on the Hours tab.")
     const qty = parseQty(form.qty)
     if (!qty) return toast(`Enter the ${qtyLabel.toLowerCase()} first.`)
     const vals = {
@@ -140,7 +144,7 @@ export function LogTab() {
               <Select value={form.serviceId} onValueChange={pickService}>
                 <SelectTrigger id="f-svc" className="h-11 bg-field text-[15px]"><SelectValue placeholder="Choose a service" /></SelectTrigger>
                 <SelectContent>
-                  {data.services.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                  {pickable.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
