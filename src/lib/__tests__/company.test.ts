@@ -70,3 +70,12 @@ describe("invoicesCsv", () => {
     expect(lines[1]).toContain("12.50,Due")
   })
 })
+
+import { toEmailsOf } from "../invoiceLinks"
+import type { Invoice } from "../model"
+describe("toEmailsOf", () => {
+  it("joins the bill-to email and the addresses it was sent to, lower case, without repeats or junk", () => {
+    const inv = { to: { name: "", address: "", email: "Accounts@Example.com " }, sentTo: ["accounts@example.com", "boss@example.co.uk", "not an email"] } as unknown as Invoice
+    expect(toEmailsOf(inv)).toEqual(["accounts@example.com", "boss@example.co.uk"])
+  })
+})

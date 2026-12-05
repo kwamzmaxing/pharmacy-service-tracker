@@ -156,6 +156,8 @@ export type Invoice = {
   editedAt?: string
   /** The private link the pharmacy can open (kasarx.co.uk/i/<shareId>). */
   shareId?: string
+  /** The email addresses it was sent to, so a company account with that email sees it. */
+  sentTo?: string[]
   /** Added from a past invoice the person uploaded (sent before they used KASA.Rx), not made here. */
   imported?: boolean
 }

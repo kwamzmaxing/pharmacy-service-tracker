@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { deleteLogin } from "@/lib/authService"
+import { deleteLogin, resendVerification } from "@/lib/authService"
+import { auth } from "@/lib/firebase"
 import {
   askLocum, deleteCompanyData, forgetInvoice, invoicesCsv, locumStats, markPaid, removeReview, saveInvoice, saveReview, standing, tokenFromLink, totals, updateCompany, watchCompany,
   type CoInvoice, type Company, type LocumStats, type Review, type Standing,
@@ -31,7 +32,16 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
   const [reviews, setReviews] = useState<Record<string, Review>>({})
   const [view, setView] = useState<View>("pay")
   const [settings, setSettings] = useState(false)
-  useEffect(() => watchCompany(me.uid, (i, r) => { setInvoices(i); setReviews(r) }), [me.uid])
+  // Invoices emailed to this account's address show up once the address is confirmed
+  const [verified, setVerified] = useState(me.emailVerified)
+  useEffect(() => watchCompany(me.uid, verified && me.email ? me.email : null, (i, r) => { setInvoices(i); setReviews(r) }), [me.uid, me.email, verified])
+  async function recheck() {
+    const u = auth.currentUser
+    if (!u) return
+    await u.reload().catch(() => {})
+    if (u.emailVerified) { await u.getIdToken(true).catch(() => {}); setVerified(true); toast("Email confirmed ✓ Invoices sent to it now appear here.") }
+    else toast("Not confirmed yet. Open the link in the email we sent, then try again.")
+  }
   useEffect(() => { document.title = `${company.name} · KASA.Rx` }, [company.name])
 
   const on = today()
@@ -82,8 +92,18 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
           <p className="text-[14px] text-muted-foreground">Invoices from locums who use KASA.Rx. Each one updates as the locum changes it or marks it paid.</p>
         </div>
 
+        {!verified && me.email && (
+          <div className="grid gap-2 rounded-xl bg-warn-tint px-5 py-4 text-[13.5px] text-warn sm:flex sm:items-center sm:justify-between">
+            <span>Confirm your email, <b className="font-medium">{me.email}</b>, and every invoice a locum emails to it from KASA.Rx will appear here automatically. Check your inbox for the link.</span>
+            <span className="flex flex-none gap-2">
+              <Button size="sm" variant="outline" onClick={() => resendVerification().then(() => toast("Sent. Check your inbox and spam folder.")).catch(() => toast("Wait a few minutes before sending another."))}>Send again</Button>
+              <Button size="sm" onClick={recheck}>I’ve confirmed it</Button>
+            </span>
+          </div>
+        )}
+
         <Ledger cells={[
-          { label: "To pay", value: money(t.toPay), sub: plural(t.toPayN, "invoice") },
+          { label: "You owe", value: money(t.toPay), sub: plural(t.toPayN, "invoice") },
           { label: "Overdue", value: money(t.overdue), sub: t.overdueN ? plural(t.overdueN, "invoice") : "None", alert: t.overdueN > 0 },
           { label: "Paid, waiting for the locum to confirm", value: money(t.sent), sub: plural(t.sentN, "invoice") },
           { label: "Paid in the last 12 months", value: money(t.paidYear) },
@@ -107,7 +127,7 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
           : view === "pay" ? (
             <Panel title="Invoices to pay" aside="Soonest due first">
               {toPay.length ? <ul className="grid gap-3">{toPay.map((i) => <InvoiceRow key={i.token} i={i} uid={me.uid} by={by} on={on} />)}</ul>
-                : <Empty title="Nothing to pay">{invoices.length ? "Every invoice you’ve saved is paid." : "When a locum sends you an invoice link, open it and choose “Save to my account”, or paste the link above."}</Empty>}
+                : <Empty title="Nothing to pay">{invoices.length ? "Every invoice is paid." : `Invoices locums email to ${me.email} from KASA.Rx appear here${verified ? "" : " once your email is confirmed"}. You can also paste an invoice link above.`}</Empty>}
             </Panel>
           ) : view === "history" ? (
             <Panel title="Paid invoices">
@@ -123,7 +143,7 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
           )}
       </main>
 
-      {settings && <AccountDialog me={me} company={company} invoices={invoices || []} reviews={reviews} onRenamed={onRenamed} onClose={() => setSettings(false)} onDeleted={() => onLeave("Your company account was deleted.")} />}
+      {settings && <AccountDialog me={me} company={company} onRenamed={onRenamed} onClose={() => setSettings(false)} onDeleted={() => onLeave("Your company account was deleted.")} />}
     </div>
   )
 }
@@ -206,6 +226,7 @@ function InvoiceRow({ i, uid, by, on }: { i: CoInvoice; uid: string; by: string;
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <p className="font-medium">{s.from.name || who} <span className="font-normal text-muted-foreground">· {s.number}</span></p>
+          {i.byEmail && <p className="text-[12px] text-brand-teal">Sent to your email</p>}
           <p className="text-[13px] text-muted-foreground">
             {s.period ? `${s.period} · ` : ""}Invoiced {fmtDate(s.issued)}
             {st === "paid" ? ` · paid ${fmtDate(s.paidDate)}` : st === "sent" ? ` · you paid ${fmtDate(i.paidSent)}` : ` · due ${fmtDate(s.due)}`}
@@ -217,6 +238,9 @@ function InvoiceRow({ i, uid, by, on }: { i: CoInvoice; uid: string; by: string;
           <span className="num font-display text-[18px] font-medium">{money(s.total)}</span>
         </div>
       </div>
+      {st !== "paid" && (s.pay?.accountNumber || s.pay?.sortCode) && (
+        <p className="text-[13px]"><span className="text-muted-foreground">Pay to:</span> {[s.pay.accountName, s.pay.bankName, s.pay.sortCode && `sort code ${s.pay.sortCode}`, s.pay.accountNumber && `account ${s.pay.accountNumber}`].filter(Boolean).join(" · ")} <span className="text-muted-foreground">· reference {s.number}</span></p>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" asChild><a href={`/i/${i.token}`} target="_blank" rel="noopener"><ExternalLink /> View</a></Button>
         <Button size="sm" variant="outline" onClick={download}><Download /> PDF</Button>
@@ -334,8 +358,8 @@ function StarsPick({ n, onPick }: { n: number; onPick: (n: number) => void }) {
   )
 }
 
-function AccountDialog({ me, company, invoices, reviews, onRenamed, onClose, onDeleted }: {
-  me: Me; company: Company; invoices: CoInvoice[]; reviews: Record<string, Review>; onRenamed: (c: Company) => void; onClose: () => void; onDeleted: () => void
+function AccountDialog({ me, company, onRenamed, onClose, onDeleted }: {
+  me: Me; company: Company; onRenamed: (c: Company) => void; onClose: () => void; onDeleted: () => void
 }) {
   const [name, setName] = useState(company.name)
   const [contact, setContact] = useState(company.contact)
@@ -355,7 +379,7 @@ function AccountDialog({ me, company, invoices, reviews, onRenamed, onClose, onD
   async function remove() {
     setBusy(true)
     try {
-      await deleteCompanyData(me.uid, invoices, reviews)
+      await deleteCompanyData(me.uid)
       await deleteLogin()
       onDeleted()
     } catch (x) {

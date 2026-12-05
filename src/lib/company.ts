@@ -2,16 +2,16 @@
 // A company keeps the invoice links it has been sent (companies/{uid}/invoices/{token}); each one still reads
 // the locum's live copy at invoiceLinks/{token}, so payments and changes show up as the locum makes them.
 // Reviews of locums (companies/{uid}/reviews/{locumUid}) are private: only that company can read them.
-import { collection, deleteDoc, doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore"
+import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore"
 import { db } from "./firebase"
 import { addLinkEvent, type LinkDoc } from "./invoiceLinks"
 import { today } from "./model"
 
 export type Company = { name: string; contact: string; email: string }
 /** One saved invoice: its link token, and whether this company has said it paid it. */
-export type Saved = { token: string; addedAt: string; paidSent?: string }
+export type Saved = { token: string; addedAt?: string; paidSent?: string; hidden?: boolean }
 /** A locum's invoice as the company sees it. `link` is null when the locum has withdrawn it. */
-export type CoInvoice = Saved & { link: LinkDoc | null }
+export type CoInvoice = Saved & { link: LinkDoc | null; /** Found because it was sent to this account's email */ byEmail?: boolean }
 export type Review = { stars: number; again: "yes" | "maybe" | "no" | ""; note: string; locumName: string; updatedAt?: string }
 
 export const getCompany = async (uid: string): Promise<Company | null> => {
@@ -36,8 +36,9 @@ export function tokenFromLink(text: string): string | null {
 }
 
 export const saveInvoice = (uid: string, token: string) =>
-  setDoc(doc(db, "companies", uid, "invoices", token), { addedAt: today() }, { merge: true })
-export const forgetInvoice = (uid: string, token: string) => deleteDoc(doc(db, "companies", uid, "invoices", token))
+  setDoc(doc(db, "companies", uid, "invoices", token), { addedAt: today(), hidden: false }, { merge: true })
+/** Take it off the list (it stays hidden even though it was sent to this account's email). */
+export const forgetInvoice = (uid: string, token: string) => setDoc(doc(db, "companies", uid, "invoices", token), { hidden: true }, { merge: true })
 
 /** Tell the locum it's been paid (they see it in KASA.Rx), and remember it here. */
 export async function markPaid(uid: string, token: string, date: string, by: string) {
@@ -53,45 +54,58 @@ export const saveReview = (uid: string, locum: string, r: Review) =>
   })
 export const removeReview = (uid: string, locum: string) => deleteDoc(doc(db, "companies", uid, "reviews", locum))
 
-/** Live: the company's saved invoices with each locum's current copy, and its reviews. */
-export function watchCompany(uid: string, on: (invoices: CoInvoice[], reviews: Record<string, Review>) => void) {
-  const links = new Map<string, { saved: Saved; link: LinkDoc | null | undefined; stop: () => void }>()
+/**
+ * Live: the company's invoices with each locum's current copy, and its reviews. Invoices come from two places:
+ * links the company saved, and (once its email is confirmed) every invoice a locum sent to that email.
+ */
+export function watchCompany(uid: string, email: string | null, on: (invoices: CoInvoice[], reviews: Record<string, Review>) => void) {
+  const saved = new Map<string, { saved: Saved; link: LinkDoc | null | undefined; stop: () => void }>()
+  let mailed = new Map<string, LinkDoc>()
   let reviews: Record<string, Review> = {}
-  let savedReady = false
+  let savedReady = false, mailedReady = !email
   const emit = () => {
-    if (!savedReady || [...links.values()].some((x) => x.link === undefined)) return
-    on([...links.values()].map((x) => ({ ...x.saved, link: x.link ?? null })), reviews)
+    if (!savedReady || !mailedReady) return
+    if ([...saved.entries()].some(([k, x]) => x.link === undefined && !mailed.has(k))) return
+    const out: CoInvoice[] = []
+    for (const [k, l] of mailed) { const sv = saved.get(k)?.saved; if (!sv?.hidden) out.push({ token: k, ...sv, link: l, byEmail: true }) }
+    for (const [k, x] of saved) if (!mailed.has(k) && !x.saved.hidden) out.push({ ...x.saved, link: x.link ?? null })
+    on(out, reviews)
   }
   const stopSaved = onSnapshot(collection(db, "companies", uid, "invoices"), (s) => {
     const seen = new Set<string>()
     for (const d of s.docs) {
       seen.add(d.id)
-      const saved = { token: d.id, ...(d.data() as Omit<Saved, "token">) }
-      const had = links.get(d.id)
-      if (had) { had.saved = saved; continue }
-      const entry = { saved, link: undefined as LinkDoc | null | undefined, stop: () => {} }
-      links.set(d.id, entry)
+      const sv = { token: d.id, ...(d.data() as Omit<Saved, "token">) }
+      const had = saved.get(d.id)
+      if (had) { had.saved = sv; continue }
+      const entry = { saved: sv, link: undefined as LinkDoc | null | undefined, stop: () => {} }
+      saved.set(d.id, entry)
       entry.stop = onSnapshot(doc(db, "invoiceLinks", d.id),
         (l) => { entry.link = l.exists() ? (l.data() as LinkDoc) : null; emit() },
         () => { entry.link = null; emit() })
     }
-    for (const [k, v] of links) if (!seen.has(k)) { v.stop(); links.delete(k) }
+    for (const [k, v] of saved) if (!seen.has(k)) { v.stop(); saved.delete(k) }
     savedReady = true
     emit()
-  })
+  }, () => { savedReady = true; emit() })
+  const stopMailed = email
+    ? onSnapshot(query(collection(db, "invoiceLinks"), where("toEmails", "array-contains", email.toLowerCase())),
+      (s) => { mailed = new Map(s.docs.map((d) => [d.id, d.data() as LinkDoc])); mailedReady = true; emit() },
+      () => { mailedReady = true; emit() })
+    : () => {}
   const stopReviews = onSnapshot(collection(db, "companies", uid, "reviews"), (s) => {
     reviews = Object.fromEntries(s.docs.map((d) => [d.id, d.data() as Review]))
     emit()
   })
-  return () => { stopSaved(); stopReviews(); for (const v of links.values()) v.stop() }
+  return () => { stopSaved(); stopMailed(); stopReviews(); for (const v of saved.values()) v.stop() }
 }
 
 /** Deletes everything this company has stored (not the locums' invoices, which are theirs). */
-export async function deleteCompanyData(uid: string, invoices: CoInvoice[], reviews: Record<string, Review>) {
-  await Promise.all([
-    ...invoices.map((i) => forgetInvoice(uid, i.token).catch(() => {})),
-    ...Object.keys(reviews).map((k) => removeReview(uid, k).catch(() => {})),
-  ])
+export async function deleteCompanyData(uid: string) {
+  for (const c of ["invoices", "reviews"]) {
+    const s = await getDocs(collection(db, "companies", uid, c))
+    await Promise.all(s.docs.map((d) => deleteDoc(d.ref).catch(() => {})))
+  }
   await deleteDoc(doc(db, "companies", uid))
 }
 

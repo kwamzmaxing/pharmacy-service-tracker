@@ -133,10 +133,16 @@ service cloud.firestore {
     match /invoiceLinks/{token} {
       allow get: if token.size() >= 20;
       allow list: if signedIn() && resource.data.owner == request.auth.uid;
+      // A company account sees invoices sent to its own email, once that email is confirmed
+      allow list: if signedIn() && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/companies/$(request.auth.uid))
+        && request.auth.token.email.lower() in resource.data.toEmails;
       allow create: if signedIn() && token.size() >= 20 && request.resource.data.owner == request.auth.uid
-        && request.resource.data.keys().hasOnly(['owner', 'invoiceId', 'snap', 'logo', 'updatedAt']);
+        && request.resource.data.keys().hasOnly(['owner', 'invoiceId', 'snap', 'toEmails', 'logo', 'updatedAt'])
+        && (!('toEmails' in request.resource.data) || (request.resource.data.toEmails is list && request.resource.data.toEmails.size() <= 5));
       allow update: if signedIn() && resource.data.owner == request.auth.uid && request.resource.data.owner == request.auth.uid
-        && request.resource.data.keys().hasOnly(['owner', 'invoiceId', 'snap', 'logo', 'updatedAt']);
+        && request.resource.data.keys().hasOnly(['owner', 'invoiceId', 'snap', 'toEmails', 'logo', 'updatedAt'])
+        && (!('toEmails' in request.resource.data) || (request.resource.data.toEmails is list && request.resource.data.toEmails.size() <= 5));
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
 
       match /events/{eventId} {
@@ -164,8 +170,9 @@ service cloud.firestore {
       match /invoices/{token} {
         allow read, delete: if me(uid);
         allow create, update: if me(uid) && token.size() >= 20 && token.size() <= 64
-          && request.resource.data.keys().hasOnly(['addedAt', 'paidSent'])
-          && str(request.resource.data.addedAt, 10)
+          && request.resource.data.keys().hasOnly(['addedAt', 'paidSent', 'hidden'])
+          && (!('addedAt' in request.resource.data) || str(request.resource.data.addedAt, 10))
+          && (!('hidden' in request.resource.data) || request.resource.data.hidden is bool)
           && (!('paidSent' in request.resource.data) || (str(request.resource.data.paidSent, 10) && request.resource.data.paidSent.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')));
       }
       match /reviews/{locum} {
