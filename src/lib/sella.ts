@@ -2,6 +2,8 @@
 // Every figure in a tip is one the app already uses elsewhere, checked against GOV.UK
 // (the Tax page, the savings guide and the blog). They're a guide, not financial advice.
 import type { Tab } from "@/app/ctx"
+import { addDays, entryAmt, type Data } from "./model"
+import { placeName, shiftTimes, weekStart } from "./shifts"
 
 const DAY = 86_400_000
 const dayNo = (ymd: string) => Math.round(new Date(ymd + "T12:00:00Z").getTime() / DAY)
@@ -68,3 +70,33 @@ export const TIPS: Tip[] = [
 
 /** The tip for a given day: everyone sees the same one, and it changes at midnight. */
 export const tipFor = (today: string) => TIPS[((dayNo(today) % TIPS.length) + TIPS.length) % TIPS.length]
+
+/* ---------- end of shift and the Monday wrap-up ---------- */
+
+const ymd = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`
+
+/**
+ * A shift that finished today with no services logged for that day yet: Sella asks how it went
+ * while it's fresh. Hours from the shift itself (and mileage) don't count as services.
+ */
+export function shiftJustDone(d: Data, now = new Date()) {
+  const t = ymd(now)
+  const done = d.shifts
+    .filter((s) => { const { end } = shiftTimes(s); return end <= now && ymd(end) === t })
+    .sort((a, b) => shiftTimes(b).end.getTime() - shiftTimes(a).end.getTime())[0]
+  if (!done) return null
+  const logged = d.entries.some((e) => e.date === done.date && !e.hours && !e.journeyId && e.id !== done.entryId)
+  return logged ? null : { shift: done, place: placeName(d, done) }
+}
+
+/** Last week (Monday to Sunday) in numbers, plus what's still owed today. Null if nothing happened. */
+export function weekWrap(d: Data, today: string) {
+  const to = addDays(weekStart(today), -1), from = addDays(to, -6)
+  const inWeek = (x?: string | null) => !!x && x.slice(0, 10) >= from && x.slice(0, 10) <= to
+  const earned = d.entries.filter((e) => inWeek(e.date)).reduce((a, e) => a + entryAmt(e), 0)
+  const invoiced = d.invoices.filter((i) => inWeek(i.issued)).reduce((a, i) => a + i.total, 0)
+  const paidIn = d.invoices.filter((i) => i.status === "paid" && inWeek(i.paidDate)).reduce((a, i) => a + i.total, 0)
+  const owed = d.invoices.filter((i) => i.status !== "paid").reduce((a, i) => a + i.total, 0)
+  if (!earned && !invoiced && !paidIn) return null
+  return { from, to, earned, invoiced, paidIn, owed }
+}

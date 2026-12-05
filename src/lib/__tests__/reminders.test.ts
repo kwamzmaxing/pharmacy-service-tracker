@@ -45,4 +45,16 @@ describe("Reminders", () => {
     const r0 = buildReminders(d, { ...on, shifts: false, leave: true, leaveBefore: 0 }, now)
     expect(r0[0].title).toBe("Time to leave for Riverside")
   })
+  it("Sella: after a shift (15 min after it ends) and the Monday wrap-up at 9am", () => {
+    const d = newData("T")
+    d.shifts.push(shift("s1", "2026-11-25", "09:00"))
+    const r = buildReminders(d, { ...on, shifts: false, invoices: false, afterShift: true, weekly: true }, now)
+    const a = r.find((x) => x.id.startsWith("after-s1"))!
+    expect(new Date(a.at).toString()).toBe(new Date("2026-11-25T17:15:00").toString())
+    expect(a.tab).toBe("log")
+    const w = r.filter((x) => x.id.startsWith("week-"))
+    expect(w).toHaveLength(1) // now is a Sunday: the next Monday, 23 November
+    expect(new Date(w[0].at).toString()).toBe(new Date("2026-11-23T09:00:00").toString())
+    expect(buildReminders(d, on, now).some((x) => x.id.startsWith("after-") || x.id.startsWith("week-"))).toBe(false)
+  })
 })

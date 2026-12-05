@@ -373,7 +373,8 @@ export default function App() {
     import("@capacitor/local-notifications").then(({ LocalNotifications }) =>
       LocalNotifications.addListener("localNotificationActionPerformed", (a) => {
         const t = a.notification.extra?.tab
-        if (t === "shifts" || t === "invoices" || t === "board") go(t)
+        if (t === "shifts" || t === "invoices" || t === "board" || t === "home") go(t)
+        else if (t === "log") go("log", "service")
       })).then((h) => { off = () => void h.remove() }).catch(() => {})
     return () => off?.()
   }, [phase, go])
@@ -387,14 +388,14 @@ export default function App() {
   // Tapping a notification opens the right section
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return
-    const on = (e: MessageEvent) => { const t = e.data?.kasaGo; if (t === "invoices" || t === "shifts") go(t) }
+    const on = (e: MessageEvent) => { const t = e.data?.kasaGo; if (t === "invoices" || t === "shifts" || t === "home") go(t); else if (t === "log") go("log", "service") }
     navigator.serviceWorker.addEventListener("message", on)
     return () => navigator.serviceWorker.removeEventListener("message", on)
   }, [go])
   useEffect(() => {
     if (phase !== "ready") return
     const h = location.hash.slice(1)
-    if (h === "invoices" || h === "shifts") { go(h); history.replaceState(null, "", location.pathname + location.search) }
+    if (h === "invoices" || h === "shifts" || h === "log" || h === "home") { go(h); history.replaceState(null, "", location.pathname + location.search) }
   }, [phase, go])
   const leave = useCallback(async (notice: string) => {
     setInvoiceView(null); setEmailReq(null); setFollowOpen(false); setFeedbackOpen(false); setOutbox([])

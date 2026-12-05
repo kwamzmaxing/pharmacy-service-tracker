@@ -8,11 +8,12 @@ import { earlyOf, hhmm, journeyMins, leaveBy, minsText } from "./trip"
 import { followUpsDue, money, nextFollowUp, type Data } from "./model"
 import { placeName, shiftTimes, upcoming } from "./shifts"
 
-export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" }
+export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" | "log" | "home" }
 /** leaveBefore: minutes before the leave-by time for the "time to leave" reminder (0 = at the leave-by time). */
-export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean; leave: boolean; leaveBefore: number }
+/** afterShift: Sella's "how did today go?" 15 minutes after a shift ends. weekly: her Monday wrap-up at 9am. */
+export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean; leave: boolean; leaveBefore: number; afterShift?: boolean; weekly?: boolean }
 const PREFS = "pst_notify"
-const DEFAULTS: NotifyPrefs = { on: false, invoices: true, shifts: true, leave: true, leaveBefore: 20 }
+const DEFAULTS: NotifyPrefs = { on: false, invoices: true, shifts: true, leave: true, leaveBefore: 20, afterShift: true, weekly: true }
 export const LEAVE_OPTIONS: [string, string][] = [["0", "At leave time"], ["10", "10 min before"], ["20", "20 min before"], ["30", "30 min before"]]
 export function notifyPrefs(): NotifyPrefs {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) || "{}") } } catch { return { ...DEFAULTS } }
@@ -68,6 +69,27 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
         body: `Leave by ${hhmm(leave)} for your ${s.start} shift (${minsText(m)} journey, ${earlyOf(d)} min early). Tap for directions.`, tab: "shifts",
       })
     }
+  }
+  if (p.afterShift) {
+    // Sella, 15 minutes after a shift ends: log the services while they're fresh
+    for (const s of upcoming(d, now)) {
+      const when = shiftTimes(s).end.getTime() + 15 * 60_000
+      out.push({
+        id: `after-${s.id}-${s.date}-${s.end}`, at: when,
+        title: "Sella: how did today go?", body: `Log your services at ${placeName(d, s)} while they’re fresh. It only takes a minute.`, tab: "log",
+      })
+    }
+  }
+  if (p.weekly) {
+    // Sella's Monday wrap-up: next Monday at 9am (or later today if it's Monday before 9)
+    const mon = new Date(now); mon.setHours(9, 0, 0, 0)
+    mon.setDate(mon.getDate() + ((8 - mon.getDay()) % 7))
+    if (mon.getTime() <= now.getTime()) mon.setDate(mon.getDate() + 7)
+    const key = `${mon.getFullYear()}-${mon.getMonth() + 1}-${mon.getDate()}`
+    out.push({
+      id: `week-${key}`, at: mon.getTime(),
+      title: "Sella: your week in numbers", body: "What you earned, invoiced and got paid last week, and what’s still owed. Open KASA.Rx to see it.", tab: "home",
+    })
   }
   const horizon = now.getTime() + 14 * 86_400_000
   return out.filter((r) => r.at <= horizon).sort((a, b) => a.at - b.at)
