@@ -7,7 +7,7 @@ import { siteUrl } from "@/config"
 import { shownLines, type Invoice } from "./model"
 
 export type LinkSnapshot = Pick<Invoice, "number" | "issued" | "due" | "terms" | "period" | "from" | "to" | "pay" | "lines" | "total" | "status" | "paidDate">
-export type LinkDoc = { owner: string; invoiceId: string; snap: LinkSnapshot; logo?: string; updatedAt?: unknown }
+export type LinkDoc = { owner: string; invoiceId: string; snap: LinkSnapshot; toEmails?: string[]; logo?: string; updatedAt?: unknown }
 export type LinkEvent = { id: string; type: "viewed" | "paid" | "query"; at: Date | null; date?: string; text?: string; name?: string }
 
 /** 24 random bytes: impossible to guess, so only people sent the link can open it. */
@@ -24,12 +24,18 @@ export function snapshotOf(inv: Invoice): LinkSnapshot {
     from: inv.from, to: inv.to, pay: inv.pay, lines: shownLines(inv), total: inv.total, status: inv.status, paidDate: inv.paidDate,
   }
 }
+/** Who the invoice is for (its bill-to email and any address it was emailed to), in lower case:
+ * a company account logged in with one of these emails sees the invoice without needing the link. */
+export function toEmailsOf(inv: Invoice): string[] {
+  const all = [inv.to?.email || "", ...(inv.sentTo || [])].map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x) && x.length <= 200)
+  return [...new Set(all)].slice(0, 5)
+}
 const small = (logo?: string) => (logo && logo.length < 300_000 ? logo : undefined)
 
 /** Create or refresh the link's copy of the invoice. */
 export async function saveLink(owner: string, token: string, inv: Invoice, logo?: string) {
   const l = small(logo)
-  const data: Record<string, unknown> = { owner, invoiceId: inv.id, snap: JSON.parse(JSON.stringify(snapshotOf(inv))), updatedAt: serverTimestamp() }
+  const data: Record<string, unknown> = { owner, invoiceId: inv.id, snap: JSON.parse(JSON.stringify(snapshotOf(inv))), toEmails: toEmailsOf(inv), updatedAt: serverTimestamp() }
   if (l) data.logo = l
   await setDoc(doc(db, "invoiceLinks", token), data)
 }

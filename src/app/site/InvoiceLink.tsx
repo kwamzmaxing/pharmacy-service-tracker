@@ -1,13 +1,15 @@
 // The page a pharmacy sees at kasarx.co.uk/i/<token>: the invoice, a PDF download, and two buttons
 // to tell the locum it's been paid or ask a question. No account needed.
 import { useEffect, useState } from "react"
-import { CheckCircle2, Download, MessageSquare } from "lucide-react"
+import { Building2, CheckCircle2, Download, MessageSquare } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { onAuthStateChanged } from "firebase/auth"
 import { auth } from "@/lib/firebase"
 import { addLinkEvent, readLink, type LinkDoc } from "@/lib/invoiceLinks"
+import { getCompany, saveInvoice } from "@/lib/company"
 import { fmtDate, money, today, type Invoice } from "@/lib/model"
 import { saveFile } from "@/lib/store"
 import { InvoiceDoc } from "../invoice"
@@ -23,6 +25,21 @@ export function InvoiceLinkPage({ token }: { token: string }) {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState("")
   const [err, setErr] = useState("")
+  // Logged in with a company account: offer to keep this invoice with the others
+  const [co, setCo] = useState<"" | "out" | "company" | "saved" | "locum">("")
+  useEffect(() => onAuthStateChanged(auth, (u) => {
+    if (!u) return setCo("out")
+    getCompany(u.uid).then((c) => setCo(c ? "company" : "locum")).catch(() => setCo("locum"))
+  }), [])
+  async function keep() {
+    const u = auth.currentUser
+    if (!u) return
+    try { await saveInvoice(u.uid, token); setCo("saved") } catch { setErr("That didn’t save. Check your connection and try again.") }
+  }
+  function signUp() {
+    try { sessionStorage.setItem("pst_company", "1"); sessionStorage.setItem("pst_company_link", token) } catch { /* private mode */ }
+    location.href = `${import.meta.env.BASE_URL}#company`
+  }
 
   useEffect(() => {
     // Keep these links out of search engines, and show the invoice page light, like a paper invoice
@@ -106,6 +123,23 @@ export function InvoiceLinkPage({ token }: { token: string }) {
           <div className="flex gap-2"><Button disabled={busy} onClick={send}>{busy ? "Sending…" : mode === "paid" ? "Confirm payment" : "Send question"}</Button><Button variant="ghost" onClick={() => setMode("")}>Cancel</Button></div>
           <p className="text-[12px] text-muted-foreground">{mode === "paid" ? `${who} will see this and mark the invoice as paid once the money arrives.` : `${who} will see your question in KASA.Rx and reply to you directly.`}</p>
         </section>
+      )}
+
+      {co === "company" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card px-5 py-4 text-[14px]">
+          <span>Keep this invoice with your others, so you can see what’s due and mark it paid.</span>
+          <Button onClick={keep}><Building2 /> Save to my account</Button>
+        </div>
+      )}
+      {co === "saved" && <p role="status" className="flex items-center gap-2 rounded-xl bg-ok-tint px-4 py-3 text-[14px] text-ok-ink"><CheckCircle2 className="size-4 flex-none" />Saved to your account. <a href={import.meta.env.BASE_URL} className="font-semibold underline">Open it</a></p>}
+      {co === "out" && link.owner !== auth.currentUser?.uid && (
+        <div className="grid gap-2 rounded-2xl bg-card px-5 py-4 text-[14px] sm:flex sm:items-center sm:justify-between sm:gap-4">
+          <div>
+            <p className="font-medium">Pay locums? Keep all their invoices in one place.</p>
+            <p className="text-[13px] text-muted-foreground">A free company account shows every invoice you’ve been sent from KASA.Rx, what’s due and overdue, and the locums you’ve worked with.</p>
+          </div>
+          <Button variant="outline" className="flex-none" onClick={signUp}><Building2 /> Create a free account</Button>
+        </div>
       )}
 
       <div data-theme="light" className="min-w-0 overflow-x-auto rounded-2xl bg-white p-5 text-[#111] shadow-sm sm:p-8">

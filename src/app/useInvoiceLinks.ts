@@ -1,7 +1,7 @@
 // Keeps each invoice link's copy up to date when the invoice changes (edited, paid, deleted), and
 // loads what pharmacies have done on the links ("opened", "says it's paid", questions).
 import { useEffect, useRef, useSyncExternalStore } from "react"
-import { myLinkEvents, removeLink, saveLink, snapshotOf, type LinkEvent } from "@/lib/invoiceLinks"
+import { myLinkEvents, removeLink, saveLink, snapshotOf, toEmailsOf, type LinkEvent } from "@/lib/invoiceLinks"
 import type { Data, Invoice } from "@/lib/model"
 
 /* ---------- what pharmacies have done, shared by every screen ---------- */
@@ -26,6 +26,7 @@ export function useInvoiceLinks(owner: string | undefined, data: Data | null, lo
   const synced = useRef<Record<string, string>>({})
   const known = useRef<Record<string, string>>({})
   const first = useRef(true)
+  const backfillRef = useRef<boolean | null>(null)
   useEffect(() => {
     if (!owner) return
     refreshLinkEvents(owner)
@@ -37,14 +38,17 @@ export function useInvoiceLinks(owner: string | undefined, data: Data | null, lo
   }, [owner])
   useEffect(() => {
     if (!owner || !data) return
+    if (backfillRef.current === null) { try { backfillRef.current = localStorage.getItem(`pst_links_v2_${owner}`) !== "1"; localStorage.setItem(`pst_links_v2_${owner}`, "1") } catch { backfillRef.current = false } }
+    const backfill = backfillRef.current
     const t = setTimeout(() => {
       const now: Record<string, string> = {}
       for (const inv of data.invoices as Invoice[]) {
         if (!inv.shareId) continue
         now[inv.shareId] = inv.id
-        const key = JSON.stringify(snapshotOf(inv)) + (logo ? logo.length : 0)
-        // On opening, links are taken as up to date; after that, any change (or a link restored by Undo) is saved
-        if (first.current) { synced.current[inv.shareId] = key; continue }
+        const key = JSON.stringify(snapshotOf(inv)) + toEmailsOf(inv).join() + (logo ? logo.length : 0)
+        // On opening, links are taken as up to date (except, once per device, unpaid ones made before company
+        // accounts, which get the pharmacy's email added); after that, any change or a link restored by Undo is saved
+        if (first.current && !(backfill && inv.status === "unpaid")) { synced.current[inv.shareId] = key; continue }
         if (synced.current[inv.shareId] !== key) {
           synced.current[inv.shareId] = key
           saveLink(owner, inv.shareId, inv, logo).catch(() => { delete synced.current[inv.shareId!] })

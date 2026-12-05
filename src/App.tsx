@@ -16,6 +16,8 @@ import { getSettings, isAdmin as checkAdmin, myOutbox, openVault, recordPerson, 
 import { disconnect, GOOGLE_HELP, GoogleError, status as googleStatus, token as googleToken, type ConnStatus, type GoogleArea } from "@/lib/google"
 import { useCalendarSync } from "@/app/useCalendarSync"
 import { useInvoiceLinks } from "@/app/useInvoiceLinks"
+import { CompanyApp } from "@/app/company/CompanyApp"
+import { createCompany, getCompany, saveInvoice, type Company } from "@/lib/company"
 import { useTrips } from "@/app/useTrips"
 import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, type Me, type Tab } from "@/app/ctx"
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
@@ -134,7 +136,8 @@ const meFrom = (u: User): Me => ({
 export default function App() {
   const [me, setMe] = useState<Me | null>(null)
   const [data, setData] = useState<Data | null>(null)
-  const [phase, setPhase] = useState<"starting" | "auth" | "loading" | "ready" | "error">("starting")
+  const [phase, setPhase] = useState<"starting" | "auth" | "loading" | "ready" | "company" | "error">("starting")
+  const [company, setCompany] = useState<Company | null>(null)
   const [authNotice, setAuthNotice] = useState("")
   // Logged-out visitors to the website see the front page first; #login and #signup open the log-in screen.
   // The iPhone app and the installed web app go straight to logging in.
@@ -229,13 +232,44 @@ export default function App() {
     sessionStorage.removeItem("pst_new_name")
     sessionStorage.removeItem("pst_call_me")
     if (newName && !m.name) m.name = newName
-    const vault = openVault(u.uid, onProblem)
-    vaultRef.current = vault
-    let d: Data | null
+    // Company accounts (pharmacies paying locums) open the company view instead of a tracker
+    let wantsCompany = false, org = "", pendingLink = ""
     try {
-      d = await vault.load()
+      wantsCompany = sessionStorage.getItem("pst_company") === "1"
+      org = sessionStorage.getItem("pst_company_org") || ""
+      pendingLink = sessionStorage.getItem("pst_company_link") || ""
+      for (const k of ["pst_company", "pst_company_org", "pst_company_link"]) sessionStorage.removeItem(k)
+    } catch { /* private mode */ }
+    let co: Company | null
+    try {
+      co = await getCompany(u.uid)
     } catch {
       setPhase("error")
+      return
+    }
+    const vault = openVault(u.uid, onProblem)
+    vaultRef.current = vault
+    let d: Data | null = null
+    if (!co) {
+      try {
+        d = await vault.load()
+      } catch {
+        setPhase("error")
+        return
+      }
+      if (wantsCompany && !d) {
+        try { co = await createCompany(u.uid, { name: org || m.name, contact: m.name, email: m.email }) } catch { setPhase("error"); return }
+      } else if (wantsCompany) {
+        setTimeout(() => toast("This login already has a locum account, so it’s opened that. Use a different email for your company account."), 600)
+      }
+    }
+    if (co) {
+      vaultRef.current = null
+      if (pendingLink) await saveInvoice(u.uid, pendingLink).catch(() => {})
+      setMe(m)
+      setCompany(co)
+      setPhase("company")
+      if (location.hash === "#login" || location.hash === "#signup" || location.hash === "#company") { history.replaceState(null, "", location.pathname + location.search); setLoc({ path: location.pathname, hash: "" }) }
       return
     }
     const isNew = !d
@@ -289,6 +323,7 @@ export default function App() {
         setMe(null)
         setAdmin(false)
         setAdminNeedsGoogle(false)
+        setCompany(null)
         setPhase("auth")
         getSettings().then(setSettings)
       }
@@ -461,13 +496,15 @@ export default function App() {
   const sitePage = installed ? null : sitePageFor(loc.path)
   const toLogin = (mode: "login" | "signup") => navTo(`${import.meta.env.BASE_URL}#${mode}`)
   const site = (page: NonNullable<typeof sitePage>) => (
-    <><Site page={page} nav={navTo} signedIn={phase === "ready"} onLogin={() => toLogin("login")} onSignup={() => toLogin("signup")} onOpenApp={() => navTo(import.meta.env.BASE_URL)} />{toaster}</>
+    <><Site page={page} nav={navTo} signedIn={phase === "ready" || phase === "company"} onLogin={() => toLogin("login")} onSignup={() => toLogin("signup")} onOpenApp={() => navTo(import.meta.env.BASE_URL)} />{toaster}</>
   )
   if (sitePage && sitePage !== "home") return site(sitePage)
   if (phase === "auth") {
-    if (!installed && !authNotice && hash !== "#login" && hash !== "#signup") return site("home")
-    return <><AuthScreen key={hash} notice={authNotice} startMode={hash === "#signup" ? "up" : "in"} onHome={installed ? undefined : () => { setAuthNotice(""); navTo(import.meta.env.BASE_URL) }} />{toaster}</>
+    if (!installed && !authNotice && hash !== "#login" && hash !== "#signup" && hash !== "#company") return site("home")
+    return <><AuthScreen key={hash} notice={authNotice} company={hash === "#company"} startMode={hash === "#signup" || hash === "#company" ? "up" : "in"} onHome={installed ? undefined : () => { setAuthNotice(""); navTo(import.meta.env.BASE_URL) }} />{toaster}</>
   }
+  if (phase === "company" && company && me)
+    return <><CompanyApp me={me} company={company} onRenamed={setCompany} onLeave={(msg) => { setAuthNotice(msg); logOut() }} />{toaster}</>
   if (phase !== "ready" || !api || !data || !me) return <Splash message={phase === "loading" ? "Opening your tracker…" : "Starting…"} />
   if (locked) return <><LockScreen uid={me.uid} onUnlocked={() => setLocked(false)} onLogOut={() => { setLocked(false); leave("You’ve logged out.") }} />{toaster}</>
 

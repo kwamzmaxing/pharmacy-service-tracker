@@ -232,6 +232,9 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
         i.sentVia = via
       } else i.reminders.push(new Date().toISOString())
       if (to && !i.to.email) i.to.email = to
+      // Remember who it went to: a pharmacy with a KASA.Rx company account at that email sees it there
+      const sentTo = to.split(/[,;]/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x))
+      if (sentTo.length) i.sentTo = [...new Set([...(i.sentTo || []), ...sentTo])].slice(-4)
       const cl = i.clientId ? d.clients.find((c) => c.id === i.clientId) : undefined
       if (to && cl && !cl.email) cl.email = to
       else if (to && !cl && !d.profile.billToEmail) d.profile.billToEmail = to

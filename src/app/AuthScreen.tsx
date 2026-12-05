@@ -25,10 +25,16 @@ function message(code: string) {
 }
 
 type Mode = "in" | "up" | "forgot"
-export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: string; startMode?: "in" | "up"; onHome?: () => void }) {
+/** Company accounts (pharmacies and agencies paying locums) start here: the app opens them in the company view. */
+function markCompany(org: string) {
+  try { sessionStorage.setItem("pst_company", "1"); if (org.trim()) sessionStorage.setItem("pst_company_org", org.trim()) } catch { /* private mode */ }
+}
+
+export function AuthScreen({ notice, startMode = "in", onHome, company = false }: { notice?: string; startMode?: "in" | "up"; onHome?: () => void; company?: boolean }) {
   const [mode, setMode] = useState<Mode>(startMode)
   const [name, setName] = useState("")
   const [callMe, setCallMe] = useState("")
+  const [org, setOrg] = useState("")
   const [email, setEmail] = useState("")
   const [pw, setPw] = useState("")
   const [pw2, setPw2] = useState("")
@@ -57,6 +63,7 @@ export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: stri
     e.preventDefault()
     setErr("")
     if (mode === "up" && !name.trim()) return setErr("Enter your full name.")
+    if (company && mode === "up" && !org.trim()) return setErr("Enter your pharmacy or company name.")
     if (!validEmail(email)) return setErr("Enter a valid email address.")
     if (mode !== "forgot" && !pw) return setErr("Enter your password.")
     if (mode === "up" && pw.length < 8) return setErr("Use a password of at least 8 characters.")
@@ -73,8 +80,10 @@ export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: stri
         // Set before creating: the app opens the account as soon as Firebase reports the log-in
         sessionStorage.setItem("pst_new_name", name.trim())
         sessionStorage.setItem("pst_call_me", callMe.trim())
+        if (company) markCompany(org)
         await createAccount(name.trim(), email.trim(), pw, keep)
       } else {
+        if (company) markCompany("")
         await logInWithEmail(email.trim(), pw, keep)
       }
     } catch (x) {
@@ -93,6 +102,7 @@ export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: stri
     setErr("")
     setBusy(true)
     try {
+      if (company) markCompany(mode === "up" ? org : "")
       await logInWith(p, keep)
     } catch (x) {
       if (x instanceof AccountExists) { setExists(x); setJoinPw("") }
@@ -123,10 +133,19 @@ export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: stri
           {onHome ? (
             <a href="#" onClick={(e) => { e.preventDefault(); onHome() }} className="inline-block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label="KASA.Rx home page"><Wordmark tagline wrap /></a>
           ) : <Wordmark tagline wrap />}
+          {company ? <>
+            <p className="mt-10 text-[13px] font-semibold uppercase tracking-[0.12em] text-brand-teal">For pharmacies and agencies</p>
+            <h1 className="mt-2 max-w-[16ch] font-display text-[clamp(32px,6vw,52px)] font-medium leading-[1.1]">Every locum invoice, in one place.</h1>
+            <p className="mt-5 max-w-md text-[16px] leading-relaxed text-muted-foreground">
+              See what you owe and what’s overdue, tell locums when you’ve paid, and keep private notes on the locums you work with. Free for pharmacies.
+            </p>
+            <p className="mt-3 max-w-md text-[13.5px] text-muted-foreground">Are you a locum pharmacist? <a href="#signup" className="font-semibold text-brand-ink hover:underline">Create a locum account instead</a>.</p>
+          </> : <>
           <h1 className="mt-10 max-w-[14ch] font-display text-[clamp(32px,6vw,52px)] font-medium leading-[1.1]">Locum work, invoiced and paid.</h1>
           <p className="mt-5 max-w-md text-[16px] leading-relaxed text-muted-foreground">
             Log shifts, services and mileage as you go. Turn them into invoices in one tap, follow up when payments are late, and see what you owe in tax.
           </p>
+          </>}
         </div>
 
         <div className="rounded-2xl bg-card p-6 text-card-foreground sm:p-8">
@@ -182,8 +201,9 @@ export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: stri
 
           <form onSubmit={submit} noValidate className="grid gap-3">
             <div ref={fields} className="grid gap-3">
-              {mode === "up" && <Field id="a-name" label="Full name" autoComplete="name" placeholder="As it should appear on invoices" value={name} onChange={(e) => setName(e.target.value)} />}
-              {mode === "up" && <Field id="a-callme" label="What should we call you?" hint="(optional)" autoComplete="nickname" maxLength={40} placeholder={name.trim().split(/\s+/)[0] || "e.g. Sam"} value={callMe} onChange={(e) => setCallMe(e.target.value)} />}
+              {mode === "up" && company && <Field id="a-org" label="Pharmacy or company name" autoComplete="organization" maxLength={120} placeholder="As it appears on invoices" value={org} onChange={(e) => setOrg(e.target.value)} />}
+              {mode === "up" && <Field id="a-name" label={company ? "Your name" : "Full name"} autoComplete="name" placeholder={company ? "" : "As it should appear on invoices"} value={name} onChange={(e) => setName(e.target.value)} />}
+              {mode === "up" && !company && <Field id="a-callme" label="What should we call you?" hint="(optional)" autoComplete="nickname" maxLength={40} placeholder={name.trim().split(/\s+/)[0] || "e.g. Sam"} value={callMe} onChange={(e) => setCallMe(e.target.value)} />}
               <Field id="a-email" label="Email" type="email" autoComplete={mode === "up" ? "email" : "username"} placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
               {mode !== "forgot" && <Field id="a-pw" label="Password" type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} placeholder={mode === "up" ? "At least 8 characters" : ""} value={pw} onChange={(e) => setPw(e.target.value)} />}
               {mode === "up" && <Field id="a-pw2" label="Confirm password" type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />}
@@ -202,7 +222,7 @@ export function AuthScreen({ notice, startMode = "in", onHome }: { notice?: stri
             {mode === "forgot" && <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setMode("in")}>Back to log in</button>}
           </div>
           </>}
-          <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">Your account works on any phone or computer. Only you can see your entries and invoices. <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-medium text-brand-ink hover:underline">Privacy policy and disclaimer</a></p>
+          <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">{company ? "Only you can see your saved invoices and your notes on locums." : "Your account works on any phone or computer. Only you can see your entries and invoices."} <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-medium text-brand-ink hover:underline">Privacy policy and disclaimer</a></p>
         </div>
       </div>
     </div>
