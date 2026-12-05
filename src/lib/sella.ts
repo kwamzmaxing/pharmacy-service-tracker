@@ -89,6 +89,18 @@ export function shiftJustDone(d: Data, now = new Date()) {
   return logged ? null : { shift: done, place: placeName(d, done) }
 }
 
+/**
+ * The most recent booked shift that has finished in the last 3 days and hasn't been answered yet:
+ * not added to the log and not marked cancelled. Sella asks "did you work it?".
+ */
+export function shiftToConfirm(d: Data, now = new Date()) {
+  const from = addDays(ymd(now), -2)
+  const s = d.shifts
+    .filter((x) => !x.entryId && !x.cancelled && x.date >= from && shiftTimes(x).end <= now)
+    .sort((a, b) => shiftTimes(b).end.getTime() - shiftTimes(a).end.getTime())[0]
+  return s ? { shift: s, place: placeName(d, s), today: shiftTimes(s).end.toDateString() === now.toDateString() } : null
+}
+
 /** Last week (Monday to Sunday) in numbers, plus what's still owed today. Null if nothing happened. */
 export function weekWrap(d: Data, today: string) {
   const to = addDays(weekStart(today), -1), from = addDays(to, -6)

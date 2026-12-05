@@ -10,7 +10,8 @@ import { logShift, placeName, shiftHours, shiftPay } from "@/lib/shifts"
 import { useApp } from "./ctx"
 
 const hhmm = (s: string) => /^\d{2}:\d{2}$/.test(s)
-export function CheckHours({ shift, onClose }: { shift: Shift | null; onClose: () => void }) {
+/** onLogged: called after the shift is in the log (Sella then offers to invoice it and rate the pharmacy). */
+export function CheckHours({ shift, onClose, onLogged }: { shift: Shift | null; onClose: () => void; onLogged?: (shiftId: string) => void }) {
   const { data, commit } = useApp()
   const [f, setF] = useState({ start: "", end: "", breakMins: "0", rate: "" })
   useEffect(() => { if (shift) setF({ start: shift.start, end: shift.end, breakMins: String(shift.breakMins || 0), rate: String(shift.rate) }) }, [shift])
@@ -27,6 +28,7 @@ export function CheckHours({ shift, onClose }: { shift: Shift | null; onClose: (
       logShift(d, s.id)
     }, changed ? `Hours updated and added to your log: ${money(shiftPay(draft))} ✓` : `Added to your log: ${money(shiftPay(draft))} ✓`)
     onClose()
+    onLogged?.(shift.id)
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

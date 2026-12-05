@@ -41,7 +41,7 @@ export function upcoming(d: Data, now = new Date()) {
 }
 /** Finished shifts that haven't been added to the log yet. */
 export function toLog(d: Data, now = new Date()) {
-  return d.shifts.filter((s) => !s.entryId && shiftTimes(s).end <= now).sort(byTime)
+  return d.shifts.filter((s) => !s.entryId && !s.cancelled && shiftTimes(s).end <= now).sort(byTime)
 }
 export const onDay = (d: Data, date: string) => d.shifts.filter((s) => s.date === date).sort(byTime)
 /** Monday of the week containing a date. */
@@ -50,7 +50,8 @@ export function weekStart(date: string) {
   return addDays(date, -((d.getDay() + 6) % 7))
 }
 export function totals(d: Data, from: string, to: string) {
-  const list = d.shifts.filter((s) => s.date >= from && s.date <= to)
+  // Cancelled shifts weren't worked, so they don't count towards hours or pay
+  const list = d.shifts.filter((s) => s.date >= from && s.date <= to && !s.cancelled)
   return { count: list.length, hours: list.reduce((a, s) => a + shiftHours(s), 0), pay: list.reduce((a, s) => a + shiftPay(s), 0) }
 }
 /** Other shifts on the same day whose times overlap this one. */
@@ -170,3 +171,21 @@ export function logShift(d: Data, shiftId: string) {
   s.entryId = entry.id
 }
 
+
+/**
+ * The pharmacy cancelled a booked shift: keep it, marked as cancelled (it still says something about
+ * how reliable they are), and log a cancellation fee when one is owed under your terms.
+ */
+export function cancelShift(d: Data, shiftId: string, fee = 0, on = today()) {
+  const s = d.shifts.find((x) => x.id === shiftId)
+  if (!s || s.entryId) return
+  s.cancelled = { at: on }
+  if (fee > 0) {
+    let svc = d.services.find((x) => /cancel/i.test(x.name) && (x.unit ?? "each") === "each")
+    if (!svc) d.services.push((svc = { id: uid(), name: "Cancellation fee", fee, unit: "each" }))
+    const e: Entry = { id: uid(), serviceId: svc.id, date: s.date, qty: 1, fee: Math.round(fee * 100) / 100, desc: `Cancelled shift ${timeText(s)}${s.clientId ? "" : ` at ${placeName(d, s)}`}`.slice(0, 120), invoiced: false, ...(s.clientId ? { clientId: s.clientId } : {}) }
+    d.entries.push(e)
+    s.cancelled.fee = e.fee
+    s.cancelled.entryId = e.id
+  }
+}

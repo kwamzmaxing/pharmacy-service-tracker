@@ -7,7 +7,9 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { REMINDER_STAGE, daysBetween, fmtDate, followUpsDue, money, plural, reminderStage, today } from "@/lib/model"
 import { readyToInvoice } from "@/lib/finance"
-import { checkIn, MILESTONES, shiftJustDone, streakOf, tipFor, weekWrap } from "@/lib/sella"
+import { checkIn, MILESTONES, shiftToConfirm, streakOf, tipFor, weekWrap } from "@/lib/sella"
+import { CheckHours } from "./CheckHours"
+import { AfterShift, NotWorked } from "./ShiftCheckIn"
 import { useApp } from "./ctx"
 import type { Extra } from "./NextSteps"
 import { useCreateInvoice } from "./useCreateInvoice"
@@ -100,7 +102,7 @@ export function LiveSella({ mood, className, onTap, label }: { mood: SellaMood; 
 }
 
 /** scope: how long "not today" lasts (a day by default; the Monday wrap-up goes for the week). */
-type Say = { id: string; text: string; cta?: string; act?: () => void; mood?: SellaMood; scope?: string; later?: string }
+type Say = { id: string; text: string; cta?: string; act?: () => void; alt?: string; altAct?: () => void; mood?: SellaMood; scope?: string; later?: string }
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening" }
 const short = (ymd: string) => new Date(ymd + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })
@@ -116,6 +118,8 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
   const [, bump] = useState(0)
   const [at, setAt] = useState(0)
   const [tipOpen, setTipOpen] = useState(false)
+  // The after-shift check-in: which shift, and which step is open
+  const [check, setCheck] = useState<{ id: string; step: "hours" | "after" | "no" } | null>(null)
 
   // Check in for today (once a day, silently), and celebrate a milestone when one is reached
   const streak = streakOf(data.profile.checkIns, t)
@@ -130,9 +134,16 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
   // What Sella would mention, most useful first. Worked out from their own invoices, log and shifts.
   const all = useMemo<Say[]>(() => {
     const out: Say[] = []
-    // Just finished a shift: how did it go? (while the services are fresh)
-    const done = shiftJustDone(data)
-    if (done) out.push({ id: `after-${done.shift.id}`, mood: "wave", text: `How did today go at ${done.place}? Log your services while they’re fresh, so nothing gets missed off the invoice.`, cta: "Log services", act: () => go("log", "service") })
+    // A shift has finished: did you work it? Yes → hours filled in from the booking; No → cancelled or removed
+    const done = shiftToConfirm(data)
+    if (done) {
+      const s = done.shift
+      out.push({
+        id: `worked-${s.id}`, mood: "wave",
+        text: `Did you work at ${done.place} ${done.today ? "today" : `on ${short(s.date)}`} (${s.start}–${s.end})? I’ve got the hours and rate ready, so it’s one tap to log.`,
+        cta: "Yes, I did", act: () => setCheck({ id: s.id, step: "hours" }), alt: "No", altAct: () => setCheck({ id: s.id, step: "no" }),
+      })
+    }
     // Monday (to Wednesday): last week in numbers
     const dow = new Date(t + "T12:00:00").getDay()
     const wk = dow >= 1 && dow <= 3 ? weekWrap(data, t) : null
@@ -180,6 +191,7 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
               <p className="text-[15px] leading-relaxed">{cur.text}</p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 {cur.cta && cur.act && <button type="button" onClick={cur.act} className="rounded-full bg-primary px-4 py-1.5 text-[13.5px] font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{cur.cta}</button>}
+                {cur.alt && cur.altAct && <button type="button" onClick={cur.altAct} className="rounded-full border border-border px-4 py-1.5 text-[13.5px] font-medium hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{cur.alt}</button>}
                 <button type="button" onClick={() => later(cur)} className="rounded-full px-3 py-1.5 text-[13.5px] text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{cur.later || "Not today"}</button>
                 {says.length > 1 && (
                   <button type="button" onClick={() => setAt((at + 1) % says.length)} className="ml-auto flex items-center gap-1 rounded-full px-3 py-1.5 text-[13px] text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -223,6 +235,9 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
           </div>
         )}
       </div>
+      {check?.step === "hours" && <CheckHours shift={data.shifts.find((x) => x.id === check.id) || null} onClose={() => setCheck((c) => (c?.step === "hours" ? null : c))} onLogged={(id) => setCheck({ id, step: "after" })} />}
+      {check?.step === "after" && <AfterShift shiftId={check.id} onClose={() => setCheck(null)} onLogServices={() => go("log", "service")} />}
+      {check?.step === "no" && <NotWorked shiftId={check.id} onClose={() => setCheck(null)} />}
     </section>
   )
 }

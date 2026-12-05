@@ -51,7 +51,8 @@ describe("Reminders", () => {
     const r = buildReminders(d, { ...on, shifts: false, invoices: false, afterShift: true, weekly: true }, now)
     const a = r.find((x) => x.id.startsWith("after-s1"))!
     expect(new Date(a.at).toString()).toBe(new Date("2026-11-25T17:15:00").toString())
-    expect(a.tab).toBe("log")
+    expect(a.tab).toBe("home") // Sella asks "did you work it?" on Home
+    expect(a.title).toMatch(/^Sella: did you work at /)
     const w = r.filter((x) => x.id.startsWith("week-"))
     expect(w).toHaveLength(1) // now is a Sunday: the next Monday, 23 November
     expect(new Date(w[0].at).toString()).toBe(new Date("2026-11-23T09:00:00").toString())
