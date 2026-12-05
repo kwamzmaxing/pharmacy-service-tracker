@@ -70,7 +70,7 @@ export function NotificationsPanel() {
   return (
     <Panel title="Reminders" aside="this device">
       <div className="grid gap-3 text-[13.5px]">
-        <p className="text-muted-foreground">Get a notification when it’s time to leave for a shift, the evening before each shift (7pm), and when an invoice is overdue (9am on the day).</p>
+        <p className="text-muted-foreground">Get a notification when it’s time to leave for a shift, the evening before each shift (7pm), when an invoice is overdue (9am on the day), and from Sella after a shift and on Monday mornings.</p>
         {perm === "unsupported" ? (
           <p className="text-muted-foreground">
             {ios && !installed ? "On iPhone, add KASA.Rx to your Home Screen first (see “Use KASA.Rx as an app” above), then open it from there to turn on reminders." : "This browser doesn’t support notifications."}
@@ -89,6 +89,8 @@ export function NotificationsPanel() {
             )}
             <label className="flex items-center justify-between gap-3"><span>The evening before a shift</span><Switch checked={p.shifts} onCheckedChange={(v) => save({ ...p, shifts: v })} /></label>
             <label className="flex items-center justify-between gap-3"><span>Overdue invoices</span><Switch checked={p.invoices} onCheckedChange={(v) => save({ ...p, invoices: v })} /></label>
+            <label className="flex items-center justify-between gap-3"><span>After a shift: log your services <span className="block text-[12px] text-muted-foreground">From Sella, 15 minutes after it ends</span></span><Switch checked={!!p.afterShift} onCheckedChange={(v) => save({ ...p, afterShift: v })} /></label>
+            <label className="flex items-center justify-between gap-3"><span>Monday wrap-up <span className="block text-[12px] text-muted-foreground">Sella’s look back at last week, 9am</span></span><Switch checked={!!p.weekly} onCheckedChange={(v) => save({ ...p, weekly: v })} /></label>
             <div><Button variant="outline" onClick={() => { save({ ...p, on: false }); toast("Reminders turned off on this device") }}>Turn off reminders</Button></div>
           </>
         )}

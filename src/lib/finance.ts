@@ -90,7 +90,7 @@ export function finance(d: Data, from: string, to: string, t = today()): Finance
     const xs = open.filter(test)
     return { key, label, total: sum(xs.map((i) => i.total)), count: xs.length }
   }
-  const overdue = open.filter((i) => invStatus(i) === "overdue")
+  const overdue = open.filter((i) => invStatus(i, t) === "overdue")
 
   const revenue = sum(entries.map(entryAmt))
   return {
@@ -117,8 +117,8 @@ export function finance(d: Data, from: string, to: string, t = today()): Finance
       overdueTotal: sum(overdue.map((i) => i.total)),
       overdueCount: overdue.length,
       ageing: [
-        bucket("due", "Not due yet", (i) => invStatus(i) !== "overdue"),
-        bucket("1-30", "1–30 days overdue", (i) => invStatus(i) === "overdue" && late(i) <= 30),
+        bucket("due", "Not due yet", (i) => invStatus(i, t) !== "overdue"),
+        bucket("1-30", "1–30 days overdue", (i) => invStatus(i, t) === "overdue" && late(i) <= 30),
         bucket("31-60", "31–60 days overdue", (i) => late(i) > 30 && late(i) <= 60),
         bucket("60+", "Over 60 days overdue", (i) => late(i) > 60),
       ],

@@ -228,6 +228,10 @@ export function AccountTab() {
 
       <Panel title="Appearance">
         <Chips<ThemePref> label="Appearance" value={theme} onChange={setTheme} options={[["dark", "Dark"], ["light", "Light"], ["system", "Match my device"]]} />
+        <div className="mt-5 flex items-center justify-between gap-3 border-t pt-4">
+          <label htmlFor="p-sella" className="text-[13.5px]">Show Sella the owl on Home<span className="block text-[12.5px] text-muted-foreground">Your greeting, one reminder at a time, your check-in streak and a money tip each day.</span></label>
+          <Switch id="p-sella" checked={!p.sellaOff} onCheckedChange={(v) => set("sellaOff", !v)} />
+        </div>
       </Panel>
 
       <Panel title="Logged in" aside={me.viaGoogle ? "with Google" : me.emailVerified ? "email verified" : "email not verified yet"}>

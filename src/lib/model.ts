@@ -73,6 +73,10 @@ export type Profile = {
   boardMaxMins?: number
   /** Shift board bookings already added to Shifts (so one deleted on purpose isn't added again). */
   boardAdded?: string[]
+  /** Days they opened KASA.Rx (yyyy-mm-dd), for Sella’s check-in streak. */
+  checkIns?: string[]
+  /** Hide Sella the owl on Home. */
+  sellaOff?: boolean
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
   travelMode?: TravelMode
   arriveEarly?: number
@@ -500,7 +504,7 @@ export const TERMS_OPTIONS: [Terms, string][] = [
   ["14", "Within 14 days"],
   ["30", "Within 30 days"],
 ]
-export const invStatus = (i: Invoice): Status => (i.status === "paid" ? "paid" : today() > i.due ? "overdue" : "unpaid")
+export const invStatus = (i: Invoice, t = today()): Status => (i.status === "paid" ? "paid" : t > i.due ? "overdue" : "unpaid")
 export const overdueList = (d: Data) =>
   d.invoices.filter((i) => invStatus(i) === "overdue").sort((a, b) => a.due.localeCompare(b.due))
 /** The date the next follow-up is due for an unpaid invoice, or null when paid. */

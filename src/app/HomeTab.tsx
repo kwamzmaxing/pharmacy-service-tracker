@@ -16,6 +16,7 @@ import { useBookedShifts } from "./useBookedShifts"
 import { reachOf, reachText } from "@/lib/board"
 import { loadDriveTimes, markSeen, newNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
 import { STATUS_TEXT } from "./BoardTab"
+import { SellaCard } from "./Sella"
 
 function greeting() {
   const h = new Date().getHours()
@@ -140,11 +141,13 @@ export function HomeTab() {
 
   return (
     <div className="grid gap-5 sm:gap-6">
-      <div className="pt-2">
-        <p className="text-[13px] text-muted-foreground">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
-        <h2 className="mt-1 font-display text-[clamp(24px,5vw,32px)] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}.</h2>
-        <p className="mt-1 text-[14px] text-muted-foreground">Here’s how your locum work is going.</p>
-      </div>
+      {p.sellaOff ? (
+        <div className="pt-2">
+          <p className="text-[13px] text-muted-foreground">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
+          <h2 className="mt-1 font-display text-[clamp(24px,5vw,32px)] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}.</h2>
+          <p className="mt-1 text-[14px] text-muted-foreground">Here’s how your locum work is going.</p>
+        </div>
+      ) : <SellaCard first={first} extras={todo} />}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Action icon={<Plus />} label="Log a service" sub="Pharmacy First, NMS, flu jabs…" onClick={() => go("log", "service")} />
