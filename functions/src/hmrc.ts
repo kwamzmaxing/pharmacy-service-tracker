@@ -11,13 +11,16 @@
 // - Endpoints and Accept versions are from HMRC's published API specifications (github.com/hmrc):
 //   Business Details 2.0 (GET /individuals/business/details/{nino}/list) and
 //   Obligations 3.0 (GET /obligations/details/{nino}/income-and-expenditure), scope read:self-assessment;
-//   Create Test User 1.0 (POST /create-test-user/individuals, application-restricted).
+//   Create Test User 1.0 (POST /create-test-user/individuals, application-restricted);
+//   Self Employment Business 5.0 cumulative period summary (PUT /individuals/business/self-employment/
+//   {nino}/{businessId}/cumulative/{taxYear}, scope write:self-assessment, 204 on success).
 import { randomBytes, createHash } from "node:crypto"
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { defineSecret } from "firebase-functions/params"
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https"
 import { logger } from "firebase-functions"
 import { fraudHeaders, type ClientFraud } from "./hmrcFraud.js"
+import { BUSINESS_ID, cleanSummary } from "./hmrcQuarterly.js"
 
 export const HMRC_SANDBOX_CLIENT_ID = defineSecret("HMRC_SANDBOX_CLIENT_ID")
 export const HMRC_SANDBOX_CLIENT_SECRET = defineSecret("HMRC_SANDBOX_CLIENT_SECRET")
@@ -122,29 +125,46 @@ export const hmrcDisconnect = onCall(opts, async (req) => {
 })
 
 const NINO = /^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$/
-/** Read-only calls so far: the person's businesses, and their quarterly update deadlines. */
+/** The person's businesses and quarterly update deadlines, and sending a quarterly update. */
 export const hmrcCall = onCall(opts, async (req) => {
   const uid = await requireAdmin(req)
-  const { action, nino: given, fraud, businessId } = (req.data || {}) as { action?: string; nino?: string; fraud?: Partial<ClientFraud>; businessId?: string }
+  const { action, nino: given, fraud, businessId, taxYear, summary } = (req.data || {}) as {
+    action?: string; nino?: string; fraud?: Partial<ClientFraud>; businessId?: string; taxYear?: string; summary?: unknown
+  }
   const { token, nino: saved } = await accessToken(uid)
   const nino = (typeof given === "string" ? given.replace(/\s+/g, "").toUpperCase() : "") || saved || ""
   if (!NINO.test(nino)) throw new HttpsError("invalid-argument", "Enter a valid National Insurance number, like QQ123456C.")
   if (nino !== saved) await db().doc(`hmrcTokens/${uid}`).update({ nino })
-  let path: string, accept: string
+  const okBusiness = typeof businessId === "string" && BUSINESS_ID.test(businessId)
+  let path: string, accept: string, method = "GET", body: string | undefined
   if (action === "businesses") { path = `/individuals/business/details/${nino}/list`; accept = "application/vnd.hmrc.2.0+json" }
   else if (action === "obligations") {
     const q = new URLSearchParams({ typeOfBusiness: "self-employment" })
-    if (typeof businessId === "string" && /^[A-Z0-9]{15}$/.test(businessId)) q.set("businessId", businessId)
+    if (okBusiness) q.set("businessId", businessId)
     path = `/obligations/details/${nino}/income-and-expenditure?${q}`; accept = "application/vnd.hmrc.3.0+json"
+  } else if (action === "quarterly") {
+    if (!okBusiness) throw new HttpsError("invalid-argument", "Pick the business first (press Businesses).")
+    const c = cleanSummary(summary, String(taxYear || ""))
+    if ("error" in c) throw new HttpsError("invalid-argument", c.error)
+    path = `/individuals/business/self-employment/${nino}/${businessId}/cumulative/${taxYear}`; accept = "application/vnd.hmrc.5.0+json"
+    method = "PUT"; body = JSON.stringify(c.body)
   } else throw new HttpsError("invalid-argument", "Unknown request.")
-  const r = await fetch(API + path, { headers: { Accept: accept, Authorization: `Bearer ${token}`, ...fraudHeaders(fraud, uid, clientIp(req)) } })
-  const body = (await r.json().catch(() => null)) as { code?: string; message?: string } | null
+  const r = await fetch(API + path, {
+    method, body,
+    headers: { Accept: accept, Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}), ...fraudHeaders(fraud, uid, clientIp(req)) },
+  })
+  const res = (await r.json().catch(() => null)) as { code?: string; message?: string; errors?: { code?: string; message?: string }[] } | null
   if (!r.ok) {
-    logger.warn("HMRC call failed", { action, status: r.status, code: body?.code })
-    if (r.status === 404) return { ok: true, data: null, note: "HMRC has nothing for this yet." }
-    throw new HttpsError("unavailable", `HMRC said: ${body?.message || `error ${r.status}`}`)
+    logger.warn("HMRC call failed", { action, status: r.status, code: res?.code, errors: res?.errors?.map((e) => e.code) })
+    if (r.status === 404 && action !== "quarterly") return { ok: true, data: null, note: "HMRC has nothing for this yet." }
+    const why = [res?.message, ...(res?.errors || []).map((e) => e.message)].filter(Boolean).join(" ")
+    throw new HttpsError("unavailable", `HMRC said: ${why || `error ${r.status}`}`)
   }
-  return { ok: true, data: body }
+  if (action === "quarterly") {
+    await db().collection(`hmrcTokens/${uid}/sent`).add({ taxYear, businessId, body: JSON.parse(body!), at: FieldValue.serverTimestamp(), correlationId: r.headers.get("x-correlationid") || null })
+    return { ok: true, data: null, correlationId: r.headers.get("x-correlationid") || null }
+  }
+  return { ok: true, data: res }
 })
 
 /** Sandbox only: make a fake taxpayer signed up for MTD Income Tax, to sign in with when testing. */

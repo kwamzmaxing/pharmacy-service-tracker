@@ -2,16 +2,17 @@
 // KASA.Rx to HMRC as them, and read back their businesses and quarterly update deadlines.
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Copy, ExternalLink, Landmark, RefreshCw, Unplug, UserPlus } from "lucide-react"
+import { Copy, ExternalLink, Landmark, RefreshCw, Send, Unplug, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { fmtDate } from "@/lib/model"
-import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcObligations, hmrcStatus, hmrcTestUser, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
+import { fmtDate, money, taxYear, type Data } from "@/lib/model"
+import { apiTaxYear, cumulativeSummary, digitalRecords, updatePeriods, updateTotals } from "@/lib/mtd"
+import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcObligations, hmrcSendQuarterly, hmrcStatus, hmrcTestUser, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
 import { Panel } from "./bits"
 
 type TestUser = Awaited<ReturnType<typeof hmrcTestUser>>
 
-export function HmrcAdmin() {
+export function HmrcAdmin({ d }: { d: Data }) {
   const [status, setStatus] = useState<{ connected: boolean; nino: string | null } | null>(null)
   const [problem, setProblem] = useState("")
   const [busy, setBusy] = useState("")
@@ -19,6 +20,11 @@ export function HmrcAdmin() {
   const [nino, setNino] = useState("")
   const [businesses, setBusinesses] = useState<HmrcBusiness[] | null>(null)
   const [deadlines, setDeadlines] = useState<HmrcObligation[] | null>(null)
+  const [sent, setSent] = useState<Record<number, string>>({})
+  // Quarterly updates for this tax year, from your own KASA.Rx records (standard periods from 6 April)
+  const startYear = Number(taxYear().from.slice(0, 4))
+  const updates = updateTotals(digitalRecords(d, startYear, "standard"), updatePeriods(startYear, "standard"))
+  const business = businesses?.find((b) => b.typeOfBusiness === "self-employment")
 
   const load = () => hmrcStatus().then((s) => { setStatus(s); setNino((n) => n || s.nino || ""); setProblem("") }).catch((e: Error) => setProblem(e.message))
   useEffect(() => { void load() }, [])
@@ -90,6 +96,28 @@ export function HmrcAdmin() {
                 )) : <li className="text-muted-foreground">No deadlines found.</li>}
               </ul>
             )}
+
+            <div className="mt-2 grid gap-2">
+              <p className="font-medium">4. Send a quarterly update</p>
+              <p className="text-muted-foreground">
+                Your own KASA.Rx figures for {apiTaxYear(startYear)}, each from 6 April to the end of the quarter, sent to HMRC’s sandbox (test only, nothing goes on a real tax record).{!business && " Press Businesses first."}
+              </p>
+              <ul className="grid gap-1.5">
+                {updates.map((u) => (
+                  <li key={u.n} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="min-w-52">Q{u.n}: {fmtDate(u.from)} to {fmtDate(u.to)}</span>
+                    <span className="text-muted-foreground">income {money(u.income)} · expenses {money(u.expenses)}</span>
+                    {sent[u.n] ? <span className="text-brand-teal">Sent ✓ {sent[u.n]}</span> : (
+                      <Button variant="outline" size="sm" disabled={!!busy || !business || !nino} onClick={() => run(`q${u.n}`, async () => {
+                        const r = await hmrcSendQuarterly(nino, business!.businessId, apiTaxYear(startYear), cumulativeSummary(u))
+                        setSent((s) => ({ ...s, [u.n]: r.correlationId ? `ref ${r.correlationId.slice(0, 8)}` : "" }))
+                        toast.success(`Q${u.n} sent to HMRC’s sandbox ✓`)
+                      })}><Send /> {busy === `q${u.n}` ? "Sending…" : "Send"}</Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         )}
       </div>

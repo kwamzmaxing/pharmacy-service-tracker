@@ -131,7 +131,7 @@ export function AdminTab() {
       </p>
       <AdminDashboard people={people} feedback={feedback} outbox={outbox} />
       <BoardAdmin />
-      <HmrcAdmin />
+      <HmrcAdmin d={data} />
 
       {!s && (
         <Panel title="Finish setting up">

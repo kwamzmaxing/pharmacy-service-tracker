@@ -4,6 +4,7 @@
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions"
 import { app } from "./firebase"
 import { emulator } from "@/config"
+import type { CumulativeSummary } from "./mtd"
 
 export const CALLBACK_PATH = "/hmrc-callback"
 const DEVICE_KEY = "kasa_hmrc_device"
@@ -70,3 +71,6 @@ export const hmrcBusinesses = (nino: string) =>
   call<unknown, { data: { listOfBusinesses?: HmrcBusiness[] } | null; note?: string }>("hmrcCall", { action: "businesses", nino, fraud: fraudData() })
 export const hmrcObligations = (nino: string, businessId?: string) =>
   call<unknown, { data: { obligations?: { businessId: string; typeOfBusiness: string; obligationDetails: HmrcObligation[] }[] } | null; note?: string }>("hmrcCall", { action: "obligations", nino, businessId, fraud: fraudData() })
+/** Send one quarterly update (cumulative from the start of the tax year). */
+export const hmrcSendQuarterly = (nino: string, businessId: string, taxYear: string, summary: CumulativeSummary) =>
+  call<unknown, { correlationId: string | null }>("hmrcCall", { action: "quarterly", nino, businessId, taxYear, summary, fraud: fraudData() })

@@ -1,6 +1,6 @@
 // Making Tax Digital for Income Tax: digital records and quarterly update totals, worked out from
-// the tracker so they can be exported to HMRC-recognised bridging software. KASA.Rx never sends
-// anything to HMRC itself.
+// the tracker so they can be exported to HMRC-recognised bridging software, or (being tested in
+// HMRC's sandbox) sent straight to HMRC with the Self Employment Business API 5.0.
 //
 // Sources (checked on GOV.UK, November 2026):
 // - Quarterly update direction (the self-employment income and expense categories):
@@ -139,3 +139,44 @@ export function qualifyingIncome(d: Data, startYear: number) {
 /** Logged work in a tax year (for a hint when nothing has been invoiced yet). */
 export const loggedIn = (d: Data, startYear: number) =>
   d.entries.filter((e) => e.date >= `${startYear}-04-06` && e.date <= `${startYear + 1}-04-05`).reduce((a, e) => a + entryAmt(e), 0)
+
+/**
+ * HMRC's field for each category, in the Self Employment Business API 5.0 "cumulative period summary"
+ * (PUT /individuals/business/self-employment/{nino}/{businessId}/cumulative/{taxYear}).
+ */
+export const API_FIELD: Record<HmrcCategory, string> = {
+  "Turnover": "turnover",
+  "Other business income": "other",
+  "Cost of goods bought for resale or goods used": "costOfGoods",
+  "Construction industry — payments to subcontractors": "paymentsToSubcontractors",
+  "Wages, salaries, and other staff costs": "wagesAndStaffCosts",
+  "Car, van, and travel expenses": "carVanTravelExpenses",
+  "Rent, rates, power, and insurance costs": "premisesRunningCosts",
+  "Repairs and maintenance of property and equipment": "maintenanceCosts",
+  "Phone, fax, stationery, and other office costs": "adminCosts",
+  "Advertising": "advertisingCosts",
+  "Business entertainment costs": "businessEntertainmentCosts",
+  "Interest on bank and other loans": "interestOnBankOtherLoans",
+  "Bank, credit card and other financial charges": "financeCharges",
+  "Accountancy, legal and other professional fees": "professionalFees",
+  "Other business expenses": "otherExpenses",
+}
+export type CumulativeSummary = {
+  periodDates: { periodStartDate: string; periodEndDate: string }
+  periodIncome: { turnover: number; other: number }
+  periodExpenses: Record<string, number>
+}
+/** "2026-27" for the tax year starting in April 2026 (HMRC's taxYear format). */
+export const apiTaxYear = (startYear: number) => `${startYear}-${String(startYear + 1).slice(2)}`
+/**
+ * One quarterly update as HMRC's API wants it. HMRC requires income and expenses even when they're
+ * zero, so every field is sent.
+ */
+export function cumulativeSummary(u: UpdateTotals): CumulativeSummary {
+  const v = (c: HmrcCategory) => r2(u.totals[c] || 0)
+  return {
+    periodDates: { periodStartDate: u.from, periodEndDate: u.to },
+    periodIncome: { turnover: v("Turnover"), other: v("Other business income") },
+    periodExpenses: Object.fromEntries(HMRC_EXPENSES.map((c) => [API_FIELD[c], v(c)])),
+  }
+}
