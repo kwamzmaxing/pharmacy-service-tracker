@@ -142,7 +142,7 @@ export function ShiftsTab() {
                       {list.slice(0, 2).map((s) => (
                         <button key={s.id} type="button" aria-label={`Change ${placeName(data, s)}, ${s.start}`}
                           onClick={(e) => { e.stopPropagation(); setDay(date); setDraft({ ...s }) }}
-                          className={cn("truncate rounded px-1 py-0.5 text-left text-[11px] font-medium leading-tight hover:ring-1 hover:ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", s.entryId ? "bg-ok-tint text-ok-ink" : "bg-primary/15 text-foreground")}>
+                          className={cn("truncate rounded px-1 py-0.5 text-left text-[11px] font-medium leading-tight hover:ring-1 hover:ring-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", s.entryId ? "bg-ok-tint text-ok-ink" : s.cancelled ? "bg-secondary text-muted-foreground line-through" : "bg-primary/15 text-foreground")}>
                           {s.start} {placeName(data, s)}
                         </button>
                       ))}
@@ -266,7 +266,8 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
         </span>
         <span className="num whitespace-nowrap text-[14.5px]">{money(shiftPay(s))}</span>
       </button>
-      {done && !s.entryId && <Button size="sm" variant="outline" onClick={onLog}><NotebookPen /> Check hours</Button>}
+      {s.cancelled && <span className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">Cancelled by the pharmacy{s.cancelled.fee ? ` · ${money(s.cancelled.fee)} fee logged` : ""}</span>}
+      {done && !s.entryId && !s.cancelled && <Button size="sm" variant="outline" onClick={onLog}><NotebookPen /> Check hours</Button>}
       {s.entryId && <Button size="sm" variant="ghost" className="text-ok-ink" onClick={() => go("log")}>In log</Button>}
       <DropdownMenu>
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8 text-muted-foreground" aria-label={`More for ${placeName(data, s)} on ${fmtDate(s.date)}`}><MoreHorizontal /></Button></DropdownMenuTrigger>

@@ -12,6 +12,8 @@ export type Client = {
   address: string
   notes: string
   created: string
+  /** The pharmacy on the shift board's register (NHS ODS), matched once so it can be rated. */
+  pharmacyId?: string
 }
 export type Entry = {
   id: string
@@ -75,6 +77,8 @@ export type Profile = {
   boardAdded?: string[]
   /** Days they opened KASA.Rx (yyyy-mm-dd), for Sella’s check-in streak. */
   checkIns?: string[]
+  /** When Sella last asked to rate each board pharmacy (pharmacy id → date), so she asks at most monthly. */
+  rated?: Record<string, string>
   /** Hide Sella the owl on Home. */
   sellaOff?: boolean
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
@@ -258,6 +262,8 @@ export type Shift = {
   trip?: Trip
   /** Booked through the shift board: the board shift's id. */
   boardId?: string
+  /** Didn't go ahead: the pharmacy cancelled it (when they told you, and any cancellation fee logged). */
+  cancelled?: { at: string; fee?: number; entryId?: string }
   created: string
 }
 export type TravelMode = "drive" | "transit"

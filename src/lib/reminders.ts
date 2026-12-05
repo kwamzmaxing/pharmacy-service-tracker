@@ -10,7 +10,7 @@ import { placeName, shiftTimes, upcoming } from "./shifts"
 
 export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" | "log" | "home" }
 /** leaveBefore: minutes before the leave-by time for the "time to leave" reminder (0 = at the leave-by time). */
-/** afterShift: Sella's "how did today go?" 15 minutes after a shift ends. weekly: her Monday wrap-up at 9am. */
+/** afterShift: Sella's "did you work it?" 15 minutes after a shift ends. weekly: her Monday wrap-up at 9am. */
 export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean; leave: boolean; leaveBefore: number; afterShift?: boolean; weekly?: boolean }
 const PREFS = "pst_notify"
 const DEFAULTS: NotifyPrefs = { on: false, invoices: true, shifts: true, leave: true, leaveBefore: 20, afterShift: true, weekly: true }
@@ -71,12 +71,12 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
     }
   }
   if (p.afterShift) {
-    // Sella, 15 minutes after a shift ends: log the services while they're fresh
+    // Sella, 15 minutes after a shift ends: did you work it? (answered on Home, where the hours are filled in)
     for (const s of upcoming(d, now)) {
       const when = shiftTimes(s).end.getTime() + 15 * 60_000
       out.push({
         id: `after-${s.id}-${s.date}-${s.end}`, at: when,
-        title: "Sella: how did today go?", body: `Log your services at ${placeName(d, s)} while they’re fresh. It only takes a minute.`, tab: "log",
+        title: `Sella: did you work at ${placeName(d, s)}?`, body: "Tap to check your hours and add the shift to your log, ready to invoice.", tab: "home",
       })
     }
   }
