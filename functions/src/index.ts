@@ -6,6 +6,7 @@ import { getFirestore } from "firebase-admin/firestore"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { logger } from "firebase-functions"
 import { SCHEMA, SYSTEM, cleanReading } from "./receipt.js"
+import * as Inv from "./invoiceRead.js"
 import { ANTHROPIC_API_KEY } from "./board.js"
 export { hmrcStart, hmrcFinish, hmrcStatus, hmrcDisconnect, hmrcCall, hmrcTestUser } from "./hmrc.js"
 export { readShift, findPharmacy, postShifts, registerInterest, updateInterest, pinPharmacy, shiftAlerts, verificationEmails } from "./board.js"
@@ -63,6 +64,63 @@ export const readReceipt = onCall(
       if (e instanceof Anthropic.APIError) { logger.error("Anthropic error", { status: e.status, message: e.message }); throw new HttpsError("unavailable", "The receipt reader isn’t available right now. Try again later.") }
       logger.error("readReceipt failed", e)
       throw new HttpsError("internal", "Something went wrong reading the receipt. Try again.")
+    }
+  },
+)
+
+/**
+ * readInvoice: someone who joined partway through the tax year sends a past invoice (PDF or photo);
+ * Claude reads the number, dates, who it was to and the total, so the app can fill in a form that
+ * the person checks and confirms. The file isn't stored here.
+ */
+const INVOICE_DAILY_LIMIT = 40
+const MAX_PDF_BYTES = 5_000_000
+export const readInvoice = onCall(
+  { region: "europe-west2", secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB", maxInstances: 10 },
+  async (req) => {
+    if (!req.auth) throw new HttpsError("unauthenticated", "Log in to read invoices.")
+    const file = (req.data as { file?: unknown } | null)?.file
+    const m = typeof file === "string" ? /^data:(image\/(?:jpeg|png|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(file) : null
+    if (!m) throw new HttpsError("invalid-argument", "Send a PDF, or a JPEG, PNG or WebP photo.")
+    const pdf = m[1] === "application/pdf"
+    if (m[2].length > (pdf ? MAX_PDF_BYTES : MAX_BYTES) * 1.37) throw new HttpsError("invalid-argument", pdf ? "That PDF is too large (5 MB at most)." : "That photo is too large.")
+
+    const today = new Date().toISOString().slice(0, 10)
+    const quota = getFirestore().doc(`invoiceReads/${req.auth.uid}`)
+    await getFirestore().runTransaction(async (t) => {
+      const q = (await t.get(quota)).data() as { day?: string; n?: number } | undefined
+      const n = q?.day === today ? (q.n ?? 0) : 0
+      if (n >= INVOICE_DAILY_LIMIT) throw new HttpsError("resource-exhausted", `You can read up to ${INVOICE_DAILY_LIMIT} invoices a day. Add this one yourself, or try again tomorrow.`)
+      t.set(quota, { day: today, n: n + 1 })
+    })
+
+    const client = new Anthropic({ apiKey: ANTHROPIC_API_KEY.value() })
+    const doc: Anthropic.Beta.BetaContentBlockParam = pdf
+      ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: m[2] } }
+      : { type: "image", source: { type: "base64", media_type: m[1] as "image/jpeg" | "image/png" | "image/webp", data: m[2] } }
+    try {
+      const res = await client.beta.messages.create({
+        model: "claude-opus-5-5",
+        max_tokens: 4000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+        output_config: { effort: "low", format: { type: "json_schema", schema: Inv.SCHEMA } },
+        system: Inv.SYSTEM,
+        messages: [{ role: "user", content: [doc, { type: "text", text: "Read this invoice." }] }],
+      })
+      if (res.stop_reason === "refusal") throw new HttpsError("failed-precondition", "This invoice couldn’t be read. Add it yourself.")
+      const text = res.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("")
+      let json: unknown
+      try { json = JSON.parse(text) } catch { throw new HttpsError("internal", "The invoice reader gave an answer the app couldn’t use. Try again.") }
+      logger.info("invoice read", { uid: req.auth.uid, pdf, model: res.model, input: res.usage.input_tokens, output: res.usage.output_tokens })
+      return Inv.cleanInvoice(json, today)
+    } catch (e) {
+      if (e instanceof HttpsError) throw e
+      if (e instanceof Anthropic.RateLimitError) throw new HttpsError("resource-exhausted", "The invoice reader is busy. Try again in a minute.")
+      if (e instanceof Anthropic.AuthenticationError) { logger.error("Anthropic key rejected"); throw new HttpsError("unavailable", "Invoice reading isn’t set up yet.") }
+      if (e instanceof Anthropic.APIError) { logger.error("Anthropic error", { status: e.status, message: e.message }); throw new HttpsError("unavailable", "The invoice reader isn’t available right now. Try again later.") }
+      logger.error("readInvoice failed", e)
+      throw new HttpsError("internal", "Something went wrong reading the invoice. Try again.")
     }
   },
 )
