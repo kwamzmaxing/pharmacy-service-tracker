@@ -190,3 +190,17 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .sella .sella-wave { transform-origin: 96px 70px; animation: sella-wave 2.4s ease-in-out 3; }
 @keyframes sella-blink { 0%, 96%, 100% { transform: scaleY(1) } 98% { transform: scaleY(.1) } }
 @keyframes sella-wave { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(-14deg) } }
+/* Sella floats, hops when tapped and leans in on hover */
+.sella-live .sella-float { animation: sella-bob 3.4s ease-in-out infinite; transition: transform .25s ease; }
+.sella-live .sella-shadow { animation: sella-shadow 3.4s ease-in-out infinite; }
+.sella-live:hover .sella-float:not(.sella-hop) { animation-duration: 1.8s; }
+.sella-live .sella-float.sella-hop { animation: sella-hop .8s cubic-bezier(.3,1.6,.5,1) 1; }
+.sella-live .sella-hoo { animation: sella-hoo .9s ease-out forwards; }
+.sella .sella-pupils { transition: transform .2s ease-out; }
+@keyframes sella-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg) } 50% { transform: translateY(-7%) rotate(1.5deg) } }
+@keyframes sella-shadow { 0%, 100% { transform: scaleX(1); opacity: 1 } 50% { transform: scaleX(.75); opacity: .55 } }
+@keyframes sella-hop { 0% { transform: translateY(0) scale(1) } 25% { transform: translateY(2%) scale(1.08, .92) } 55% { transform: translateY(-22%) scale(.95, 1.06) rotate(-6deg) } 80% { transform: translateY(0) scale(1.05, .95) } 100% { transform: translateY(0) scale(1) } }
+@keyframes sella-hoo { 0% { opacity: 0; transform: translateY(4px) scale(.8) } 25% { opacity: 1; transform: translateY(-4px) scale(1) } 100% { opacity: 0; transform: translateY(-16px) } }
+@media (prefers-reduced-motion: reduce) {
+  .sella .sella-eyes, .sella .sella-wave, .sella-live .sella-float, .sella-live .sella-shadow, .sella-live .sella-hoo { animation: none !important; }
+}
