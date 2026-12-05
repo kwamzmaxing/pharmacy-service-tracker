@@ -1,9 +1,10 @@
 name: Publish server functions
 
-# Publishes the server function that reads receipt photos with Claude (functions/), separately from the
+# Publishes the server functions (receipt reading, the shift board, the HMRC connection) in functions/, separately from the
 # website, so a problem here never stops the site publishing. Needs two repository secrets:
 #   FIREBASE_SERVICE_ACCOUNT  (the same one the website uses, with the extra roles in SETUP.md)
-#   ANTHROPIC_API_KEY         (from platform.claude.com → API keys; saved into Google Secret Manager here)
+#   ANTHROPIC_API_KEY         (optional until set: from platform.claude.com → API keys; saved into Google Secret Manager here)
+#   HMRC_SANDBOX_CLIENT_ID / HMRC_SANDBOX_CLIENT_SECRET  (the HMRC Developer Hub sandbox application)
 # Emails from the shift board, optional: either GMAIL_APP_PASSWORD (a Google app password for KASA.Scripts@gmail.com),
 # or a proper email service such as Brevo: SMTP_HOST, SMTP_USER, SMTP_PASSWORD and SMTP_FROM (a sender you verified there).
 on:
@@ -24,7 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
-      HAS_ANTHROPIC: ${{ secrets.ANTHROPIC_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,10 +35,10 @@ jobs:
       - run: npm run build
         working-directory: functions
       - name: Not ready to publish
-        if: env.HAS_FIREBASE != 'true' || env.HAS_ANTHROPIC != 'true'
-        run: echo "::warning::Add the FIREBASE_SERVICE_ACCOUNT and ANTHROPIC_API_KEY repository secrets to publish the receipt reader. See SETUP.md, 'Reading receipts with AI'."
+        if: env.HAS_FIREBASE != 'true'
+        run: echo "::warning::Add the FIREBASE_SERVICE_ACCOUNT repository secret to publish the server functions. See SETUP.md."
       - name: Publish
-        if: env.HAS_FIREBASE == 'true' && env.HAS_ANTHROPIC == 'true'
+        if: env.HAS_FIREBASE == 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -47,15 +47,17 @@ jobs:
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          HMRC_SANDBOX_CLIENT_ID: ${{ secrets.HMRC_SANDBOX_CLIENT_ID }}
+          HMRC_SANDBOX_CLIENT_SECRET: ${{ secrets.HMRC_SANDBOX_CLIENT_SECRET }}
         run: |
           key="$RUNNER_TEMP/firebase-key.json"
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key"
           export GOOGLE_APPLICATION_CREDENTIALS="$key"
           trap 'rm -f "$key"' EXIT
-          # Keep the Anthropic key in Google Secret Manager (never in the code or the app)
-          printf '%s' "$ANTHROPIC_API_KEY" | npx --yes firebase-tools@15 functions:secrets:set ANTHROPIC_API_KEY --data-file=- --project service-tracker-invoice --non-interactive --force
+          # Keep the keys in Google Secret Manager (never in the code or the app); "unset" until each is added
+          printf '%s' "${ANTHROPIC_API_KEY:-unset}" | npx --yes firebase-tools@15 functions:secrets:set ANTHROPIC_API_KEY --data-file=- --project service-tracker-invoice --non-interactive --force
           # Emails from the shift board; "unset" switches them off until the secret is added
-          for name in GMAIL_APP_PASSWORD SMTP_HOST SMTP_USER SMTP_PASSWORD SMTP_FROM; do
+          for name in GMAIL_APP_PASSWORD SMTP_HOST SMTP_USER SMTP_PASSWORD SMTP_FROM HMRC_SANDBOX_CLIENT_ID HMRC_SANDBOX_CLIENT_SECRET; do
             printf '%s' "${!name:-unset}" | npx --yes firebase-tools@15 functions:secrets:set "$name" --data-file=- --project service-tracker-invoice --non-interactive --force
           done
           npx --yes firebase-tools@15 deploy --only functions --project service-tracker-invoice --non-interactive --force

@@ -7,6 +7,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { logger } from "firebase-functions"
 import { SCHEMA, SYSTEM, cleanReading } from "./receipt.js"
 import { ANTHROPIC_API_KEY } from "./board.js"
+export { hmrcStart, hmrcFinish, hmrcStatus, hmrcDisconnect, hmrcCall, hmrcTestUser } from "./hmrc.js"
 export { readShift, findPharmacy, postShifts, registerInterest, updateInterest, pinPharmacy, shiftAlerts, verificationEmails } from "./board.js"
 
 initializeApp()

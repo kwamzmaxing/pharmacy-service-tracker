@@ -21,6 +21,7 @@ import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, typ
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
 import { AuthScreen } from "@/app/AuthScreen"
 import { Site, sitePageFor } from "@/app/site/Site"
+import { CALLBACK_PATH, finishHmrc } from "@/lib/hmrc"
 import { setErrorPage } from "@/lib/errors"
 import { lockSettings } from "@/lib/appLock"
 import { isNative } from "@/lib/native"
@@ -392,6 +393,14 @@ export default function App() {
     navigator.serviceWorker.addEventListener("message", on)
     return () => navigator.serviceWorker.removeEventListener("message", on)
   }, [go])
+  // Back from signing in with HMRC (Making Tax Digital): finish the connection, then tidy the address
+  useEffect(() => {
+    if (phase !== "ready" || !location.pathname.endsWith(CALLBACK_PATH)) return
+    const params = new URLSearchParams(location.search)
+    history.replaceState(null, "", import.meta.env.BASE_URL)
+    syncLoc()
+    void finishHmrc(params).then((err) => { if (err) toast.error(err); else toast.success("Connected to HMRC ✓"); go(admin ? "admin" : "tax") })
+  }, [phase]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (phase !== "ready") return
     const h = location.hash.slice(1)
