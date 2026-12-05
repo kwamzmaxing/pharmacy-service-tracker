@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { Copy, ExternalLink, Landmark, RefreshCw, Send, Unplug, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { fmtDate, money, taxYear, type Data } from "@/lib/model"
+import { addDays, fmtDate, money, taxYear, today, type Data } from "@/lib/model"
 import { apiTaxYear, cumulativeSummary, digitalRecords, updatePeriods, updateTotals } from "@/lib/mtd"
 import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcObligations, hmrcSendQuarterly, hmrcStatus, hmrcTestUser, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
 import { Panel } from "./bits"
@@ -28,6 +28,11 @@ export function HmrcAdmin({ d }: { d: Data }) {
 
   const load = () => hmrcStatus().then((s) => { setStatus(s); setNino((n) => n || s.nino || ""); setProblem("") }).catch((e: Error) => setProblem(e.message))
   useEffect(() => { void load() }, [])
+  // Once connected with a saved NINO, fetch the businesses straight away so updates can be sent
+  useEffect(() => {
+    if (!status?.connected || !status.nino) return
+    hmrcBusinesses(status.nino).then((r) => setBusinesses((b) => b ?? (r.data?.listOfBusinesses || []))).catch(() => {})
+  }, [status?.connected, status?.nino])
   const run = async (name: string, f: () => Promise<unknown>) => {
     setBusy(name)
     try { await f() } catch (e) { toast.error((e as Error).message) } finally { setBusy("") }
@@ -107,7 +112,10 @@ export function HmrcAdmin({ d }: { d: Data }) {
                   <li key={u.n} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="min-w-52">Q{u.n}: {fmtDate(u.from)} to {fmtDate(u.to)}</span>
                     <span className="text-muted-foreground">income {money(u.income)} · expenses {money(u.expenses)}</span>
-                    {sent[u.n] ? <span className="text-brand-teal">Sent ✓ {sent[u.n]}</span> : (
+                    {sent[u.n] ? <span className="text-brand-teal">Sent ✓ {sent[u.n]}</span> : today() < addDays(u.to, -10) ? (
+                      // HMRC doesn't take an update more than 10 days before its period ends
+                      <span className="text-muted-foreground">can send from {fmtDate(addDays(u.to, -10))}</span>
+                    ) : (
                       <Button variant="outline" size="sm" disabled={!!busy || !business || !nino} onClick={() => run(`q${u.n}`, async () => {
                         const r = await hmrcSendQuarterly(nino, business!.businessId, apiTaxYear(startYear), cumulativeSummary(u))
                         setSent((s) => ({ ...s, [u.n]: r.correlationId ? `ref ${r.correlationId.slice(0, 8)}` : "" }))
