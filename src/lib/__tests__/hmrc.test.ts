@@ -62,3 +62,22 @@ describe("Quarterly updates to HMRC (Self Employment Business API 5.0)", () => {
     expect(extra.body.periodExpenses).toEqual({ adminCosts: 3 })
   })
 })
+
+import { calcSummary } from "../hmrc"
+import example from "./fixtures/hmrc-calculation-example.json"
+
+describe("HMRC's tax calculation (Individual Calculations API 9.0)", () => {
+  // HMRC's own example response from its published specification (sample values, not real tax)
+  it("picks out the figures and messages from HMRC's example response", () => {
+    const c = calcSummary(example)!
+    expect(c.id).toBe("f2fb30e5-4ab6-4a29-b3c1-c7264259ff1c")
+    expect(c.incomeTax).toBe(5000.99)
+    expect(c.class4).toBe(5000.99)
+    expect(c.taxable).toBe(12500)
+    expect(c.messages.map((m) => m.kind)).toEqual(["error", "warning", "info"])
+  })
+  it("returns nothing for an unfinished or empty response", () => {
+    expect(calcSummary(null)).toBeNull()
+    expect(calcSummary({ calculation: {} })).toBeNull()
+  })
+})

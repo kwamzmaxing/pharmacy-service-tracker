@@ -13,14 +13,17 @@
 //   Obligations 3.0 (GET /obligations/details/{nino}/income-and-expenditure), scope read:self-assessment;
 //   Create Test User 1.0 (POST /create-test-user/individuals, application-restricted);
 //   Self Employment Business 5.0 cumulative period summary (PUT /individuals/business/self-employment/
-//   {nino}/{businessId}/cumulative/{taxYear}, scope write:self-assessment, 204 on success).
+//   {nino}/{businessId}/cumulative/{taxYear}, scope write:self-assessment, 204 on success);
+//   Individual Calculations 9.0: trigger (POST /individuals/calculations/{nino}/self-assessment/{taxYear}/
+//   trigger/in-year, 202 with a calculationId; it runs asynchronously, so wait 5 seconds) and retrieve
+//   (GET .../self-assessment/{taxYear}/{calculationId}, 404 until it has finished).
 import { randomBytes, createHash } from "node:crypto"
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { defineSecret } from "firebase-functions/params"
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https"
 import { logger } from "firebase-functions"
 import { fraudHeaders, type ClientFraud } from "./hmrcFraud.js"
-import { BUSINESS_ID, cleanSummary } from "./hmrcQuarterly.js"
+import { BUSINESS_ID, TAX_YEAR, cleanSummary } from "./hmrcQuarterly.js"
 
 export const HMRC_SANDBOX_CLIENT_ID = defineSecret("HMRC_SANDBOX_CLIENT_ID")
 export const HMRC_SANDBOX_CLIENT_SECRET = defineSecret("HMRC_SANDBOX_CLIENT_SECRET")
@@ -124,12 +127,13 @@ export const hmrcDisconnect = onCall(opts, async (req) => {
   return { ok: true }
 })
 
+const CALC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const NINO = /^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$/
-/** The person's businesses and quarterly update deadlines, and sending a quarterly update. */
+/** The person's businesses and deadlines, sending a quarterly update, and HMRC's tax calculation. */
 export const hmrcCall = onCall(opts, async (req) => {
   const uid = await requireAdmin(req)
-  const { action, nino: given, fraud, businessId, taxYear, summary } = (req.data || {}) as {
-    action?: string; nino?: string; fraud?: Partial<ClientFraud>; businessId?: string; taxYear?: string; summary?: unknown
+  const { action, nino: given, fraud, businessId, taxYear, summary, calculationId } = (req.data || {}) as {
+    action?: string; nino?: string; fraud?: Partial<ClientFraud>; businessId?: string; taxYear?: string; summary?: unknown; calculationId?: string
   }
   const { token, nino: saved } = await accessToken(uid)
   const nino = (typeof given === "string" ? given.replace(/\s+/g, "").toUpperCase() : "") || saved || ""
@@ -148,6 +152,15 @@ export const hmrcCall = onCall(opts, async (req) => {
     if ("error" in c) throw new HttpsError("invalid-argument", c.error)
     path = `/individuals/business/self-employment/${nino}/${businessId}/cumulative/${taxYear}`; accept = "application/vnd.hmrc.5.0+json"
     method = "PUT"; body = JSON.stringify(c.body)
+  } else if (action === "calculate" || action === "calculation") {
+    const ty = String(taxYear || "")
+    if (!TAX_YEAR.test(ty)) throw new HttpsError("invalid-argument", "Unknown tax year.")
+    accept = "application/vnd.hmrc.9.0+json"
+    if (action === "calculate") { path = `/individuals/calculations/${nino}/self-assessment/${ty}/trigger/in-year`; method = "POST" }
+    else {
+      if (typeof calculationId !== "string" || !CALC_ID.test(calculationId)) throw new HttpsError("invalid-argument", "Unknown calculation.")
+      path = `/individuals/calculations/${nino}/self-assessment/${ty}/${calculationId}`
+    }
   } else throw new HttpsError("invalid-argument", "Unknown request.")
   const r = await fetch(API + path, {
     method, body,
