@@ -2,18 +2,19 @@
 // Much smaller than the locum app: invoices to pay, the locums they've worked with, and private notes on them.
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { CheckCircle2, Download, ExternalLink, FileSpreadsheet, LogOut, Mail, MessageSquare, Phone, Plus, Settings, Star, Trash2 } from "lucide-react"
+import { CalendarPlus, CheckCircle2, Download, ExternalLink, FileSpreadsheet, LogOut, Mail, MessageSquare, Phone, Plus, Settings, Star, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { deleteLogin, resendVerification } from "@/lib/authService"
 import { auth } from "@/lib/firebase"
 import {
-  askLocum, deleteCompanyData, forgetInvoice, invoicesCsv, locumStats, markPaid, removeReview, saveInvoice, saveReview, standing, tokenFromLink, totals, updateCompany, watchCompany,
+  addEmail, askLocum, confirmEmail, deleteCompanyData, removeEmail, setReminders, syncInvoices, forgetInvoice, invoicesCsv, locumStats, markPaid, removeReview, saveInvoice, saveReview, standing, tokenFromLink, totals, updateCompany, watchCompany,
   type CoInvoice, type Company, type LocumStats, type Review, type Standing,
 } from "@/lib/company"
 import { fmtDate, money, plural, today, type Invoice } from "@/lib/model"
@@ -35,6 +36,8 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
   // Invoices emailed to this account's address show up once the address is confirmed
   const [verified, setVerified] = useState(me.emailVerified)
   useEffect(() => watchCompany(me.uid, verified && me.email ? me.email : null, (i, r) => { setInvoices(i); setReviews(r) }), [me.uid, me.email, verified])
+  // Invoices sent to the extra emails (e.g. accounts@) are fetched by the server
+  useEffect(() => { if (company.emails?.length) syncInvoices().catch(() => {}) }, [company.emails])
   async function recheck() {
     const u = auth.currentUser
     if (!u) return
@@ -137,13 +140,13 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
           ) : (
             <div className="grid gap-4">
               <p className="text-[13.5px] text-muted-foreground">Your notes and star ratings are private: only people logged in to this account can see them. Locums and other KASA.Rx users never do.</p>
-              {locums.length ? locums.map((l) => <LocumCard key={l.id} l={l} uid={me.uid} review={reviews[l.id]} />)
+              {locums.length ? locums.map((l) => <LocumCard key={l.id} l={l} uid={me.uid} review={reviews[l.id]} company={company} />)
                 : <Panel><Empty title="No locums yet">Locums appear here once you’ve saved an invoice from them.</Empty></Panel>}
             </div>
           )}
       </main>
 
-      {settings && <AccountDialog me={me} company={company} onRenamed={onRenamed} onClose={() => setSettings(false)} onDeleted={() => onLeave("Your company account was deleted.")} />}
+      {settings && <AccountDialog me={me} company={company} verified={verified} onRenamed={onRenamed} onClose={() => setSettings(false)} onDeleted={() => onLeave("Your company account was deleted.")} />}
     </div>
   )
 }
@@ -264,8 +267,9 @@ function InvoiceRow({ i, uid, by, on }: { i: CoInvoice; uid: string; by: string;
 }
 
 const AGAIN: [Review["again"], string][] = [["yes", "Yes"], ["maybe", "Maybe"], ["no", "No"]]
-function LocumCard({ l, uid, review }: { l: LocumStats; uid: string; review?: Review }) {
+function LocumCard({ l, uid, review, company }: { l: LocumStats; uid: string; review?: Review; company: Company }) {
   const [editing, setEditing] = useState(false)
+  const [book, setBook] = useState(false)
   const [stars, setStars] = useState(review?.stars || 0)
   const [again, setAgain] = useState<Review["again"]>(review?.again || "")
   const [note, setNote] = useState(review?.note || "")
@@ -288,6 +292,7 @@ function LocumCard({ l, uid, review }: { l: LocumStats; uid: string; review?: Re
           <p className="text-[13px] text-muted-foreground">{[l.trading && l.trading !== l.name ? l.trading : "", l.gphc ? `GPhC ${l.gphc}` : ""].filter(Boolean).join(" · ") || "Locum"}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {l.email && <Button size="sm" onClick={() => setBook(true)}><CalendarPlus /> Book again</Button>}
           {l.email && <Button size="sm" variant="outline" asChild><a href={`mailto:${l.email}`}><Mail /> Email</a></Button>}
           {l.phone && <Button size="sm" variant="outline" asChild><a href={`tel:${l.phone.replace(/\s/g, "")}`}><Phone /> Call</a></Button>}
         </div>
@@ -337,6 +342,7 @@ function LocumCard({ l, uid, review }: { l: LocumStats; uid: string; review?: Re
           </div>
         )}
       </div>
+      {book && <BookAgain l={l} company={company} onClose={() => setBook(false)} />}
     </section>
   )
 }
@@ -358,8 +364,8 @@ function StarsPick({ n, onPick }: { n: number; onPick: (n: number) => void }) {
   )
 }
 
-function AccountDialog({ me, company, onRenamed, onClose, onDeleted }: {
-  me: Me; company: Company; onRenamed: (c: Company) => void; onClose: () => void; onDeleted: () => void
+function AccountDialog({ me, company, verified, onRenamed, onClose, onDeleted }: {
+  me: Me; company: Company; verified: boolean; onRenamed: (c: Company) => void; onClose: () => void; onDeleted: () => void
 }) {
   const [name, setName] = useState(company.name)
   const [contact, setContact] = useState(company.contact)
@@ -401,10 +407,91 @@ function AccountDialog({ me, company, onRenamed, onClose, onDeleted }: {
           <Field id="co-contact" label="Your name" maxLength={120} value={contact} onChange={(e) => setContact(e.target.value)} />
           <div className="flex gap-2"><Button onClick={save}>Save</Button><Button variant="ghost" onClick={onClose}>Cancel</Button></div>
         </div>
+        <div className="mt-4 grid gap-3 border-t border-border pt-4">
+          <label htmlFor="co-rem" className="flex cursor-pointer items-start justify-between gap-3">
+            <span><span className="block text-[14px] font-medium">Payment reminders by email</span><span className="block text-[12.5px] text-muted-foreground">To {me.email}, when an invoice is due and when it’s overdue (then weekly). At most one email a day.</span></span>
+            <Switch id="co-rem" checked={company.reminders !== false} onCheckedChange={(v) => { setReminders(me.uid, v).then(() => onRenamed({ ...company, reminders: v })).catch(() => toast("That didn’t save. Try again.")) }} />
+          </label>
+        </div>
+        <ExtraEmails me={me} company={company} verified={verified} onChange={(emails) => onRenamed({ ...company, emails })} />
         <div className="mt-4 grid gap-2 border-t border-border pt-4">
           <p className="text-[13px] text-muted-foreground">Deleting the account removes your saved invoice list and your reviews. The locums’ invoices aren’t affected, and their links still work.</p>
           {!confirmDelete ? <div><Button variant="outline" onClick={() => setConfirmDelete(true)}><Trash2 /> Delete company account</Button></div>
             : <div className="flex flex-wrap gap-2"><Button variant="destructive" disabled={busy} onClick={remove}>{busy ? "Deleting…" : "Yes, delete it for good"}</Button><Button variant="ghost" onClick={() => setConfirmDelete(false)}>Keep it</Button></div>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ExtraEmails({ me, company, verified, onChange }: { me: Me; company: Company; verified: boolean; onChange: (emails: string[]) => void }) {
+  const [email, setEmail] = useState("")
+  const [code, setCode] = useState("")
+  const [step, setStep] = useState<"" | "code">("")
+  const [busy, setBusy] = useState(false)
+  const list = company.emails || []
+  const run = async (f: () => Promise<void>) => { setBusy(true); try { await f() } catch (e) { toast(e instanceof Error ? e.message : "That didn’t work. Try again.") } finally { setBusy(false) } }
+  return (
+    <div className="mt-4 grid gap-2 border-t border-border pt-4">
+      <p className="text-[14px] font-medium">Emails that receive invoices</p>
+      <p className="text-[12.5px] text-muted-foreground">Invoices locums email from KASA.Rx to any of these appear here.</p>
+      <ul className="grid gap-1 text-[13.5px]">
+        <li>{me.email} <span className="text-muted-foreground">· {verified ? "your login" : "your login, not confirmed yet"}</span></li>
+        {list.map((e) => (
+          <li key={e} className="flex items-center justify-between gap-2">{e}
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(async () => { await removeEmail(e); onChange(list.filter((x) => x !== e)) })}>Remove</Button>
+          </li>
+        ))}
+      </ul>
+      {list.length < 3 && (step === "" ? (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-[200px] flex-1"><Field id="co-x" label="Add an email, e.g. your accounts address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
+          <Button className="h-11" variant="outline" disabled={busy || !email.trim()} onClick={() => run(async () => { await addEmail(email.trim()); setStep("code"); toast(`A code has been sent to ${email.trim()}.`) })}>Send code</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-40"><Field id="co-code" label={`Code sent to ${email.trim()}`} inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></div>
+          <Button className="h-11" disabled={busy || code.length !== 6} onClick={() => run(async () => {
+            const r = await confirmEmail(code)
+            onChange([...list, r.email]); setStep(""); setEmail(""); setCode("")
+            toast(`${r.email} added ✓${r.added ? ` ${plural(r.added, "invoice")} found.` : ""}`)
+          })}>Confirm</Button>
+          <Button className="h-11" variant="ghost" onClick={() => { setStep(""); setCode("") }}>Cancel</Button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function BookAgain({ l, company, onClose }: { l: LocumStats; company: Company; onClose: () => void }) {
+  const [date, setDate] = useState("")
+  const [start, setStart] = useState("09:00")
+  const [end, setEnd] = useState("18:00")
+  const [note, setNote] = useState("")
+  const first = l.name.split(" ")[0]
+  function send() {
+    if (!date) return toast("Choose the date you need cover.")
+    const when = `${fmtDate(date)}, ${start} to ${end}`
+    const subject = `Locum cover at ${company.name} on ${fmtDate(date)}?`
+    const body = `Hi ${first},\n\nAre you available to cover at ${company.name} on ${when}?${note.trim() ? `\n\n${note.trim()}` : ""}\n\nThanks,\n${company.contact || company.name}`
+    location.href = `mailto:${l.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    onClose()
+  }
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md rounded-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-display">Book {first} again</DialogTitle>
+          <DialogDescription>This opens an email to {l.email} asking if they’re free. Agree the details with them directly.</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <Field id="bk-date" label="Date" type="date" min={today()} value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field id="bk-start" label="Start" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+            <Field id="bk-end" label="Finish" type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          </div>
+          <div className="grid gap-1.5"><Label htmlFor="bk-note" className="text-[12.5px] font-normal text-muted-foreground">Anything else (optional)</Label><Textarea id="bk-note" rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Rate as before. Flu clinic in the afternoon." className="bg-field" /></div>
+          <div className="flex gap-2"><Button onClick={send}><Mail /> Write the email</Button><Button variant="ghost" onClick={onClose}>Cancel</Button></div>
         </div>
       </DialogContent>
     </Dialog>

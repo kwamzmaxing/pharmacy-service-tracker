@@ -204,6 +204,8 @@ export function InvoicesTab() {
 }
 
 function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPaid, onPaidDate }: { i: Invoice; s: Status; p: Profile; expected: ReturnType<typeof expectedPayment> | null; late: boolean; onView: () => void; onEdit: () => void; onEmail: (k: "invoice" | "followup") => void; onDelete: () => void; onPaid: (p: boolean) => void; onPaidDate: () => void }) {
+  const { commit } = useApp()
+  const onPaidOn = (on: string) => commit((d) => { const x = d.invoices.find((y) => y.id === i.id); if (x) { x.status = "paid"; x.paidDate = on } }, `${i.number} marked as paid on ${fmtDate(on)} ✓`)
   const link = linkStatus(useLinkEvents()[i.id])
   const next = nextFollowUp(i, p)
   const followDue = next !== null && today() >= next
@@ -234,7 +236,10 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
         </div>}
         {i.shareId && ((link.paid && s !== "paid") || link.queries.length > 0) && (
           <div className="text-[12.5px]">
-            {link.paid && s !== "paid" && <span className="font-semibold text-ok-ink">Pharmacy says paid {fmtDate(link.paid.date || "")}</span>}
+            {link.paid && s !== "paid" && <>
+              <span className="font-semibold text-ok-ink">{link.paid.name || "Pharmacy"} says paid {fmtDate(link.paid.date || "")}</span>
+              {" "}<button type="button" onClick={() => onPaidOn(link.paid!.date || today())} className="font-semibold text-brand-ink hover:underline">Money arrived? Mark paid</button>
+            </>}
             {link.paid && s !== "paid" && link.queries.length > 0 && " · "}
             {link.queries.length > 0 && <><button type="button" onClick={onView} className="font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
           </div>

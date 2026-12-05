@@ -25,7 +25,7 @@ export const SMTP_HOST = defineSecret("SMTP_HOST")
 export const SMTP_USER = defineSecret("SMTP_USER")
 export const SMTP_PASSWORD = defineSecret("SMTP_PASSWORD")
 export const SMTP_FROM = defineSecret("SMTP_FROM")
-const MAIL = [GMAIL_APP_PASSWORD, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
+export const MAIL = [GMAIL_APP_PASSWORD, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
 const SENDER = "KASA.Scripts@gmail.com"
 const ADMIN_EMAIL = "KASA.Scripts@gmail.com"
 const SITE = "https://kasarx.co.uk/"
@@ -276,7 +276,7 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
 
 /* ---------- emails ---------- */
 const set = (v: string | undefined) => !!v && v !== "unset"
-async function sendEmail(to: string, subject: string, text: string) {
+export async function sendEmail(to: string, subject: string, text: string) {
   const host = SMTP_HOST.value(), gmail = GMAIL_APP_PASSWORD.value()
   const smtp = set(host) && set(SMTP_USER.value()) && set(SMTP_PASSWORD.value())
   if ((!smtp && !set(gmail)) || emulated) { logger.info("email not sent (not set up)", { to, subject }); return false }
@@ -294,7 +294,7 @@ async function sendEmail(to: string, subject: string, text: string) {
 }
 // App notifications (iPhone app only): the latest device token is kept at pushTokens/{uid}.
 // Tokens Apple or Firebase say are no longer valid are removed.
-async function sendPush(uid: string, title: string, body: string, data: Record<string, string> = {}) {
+export async function sendPush(uid: string, title: string, body: string, data: Record<string, string> = {}) {
   const ref = db().doc(`pushTokens/${uid}`)
   const token = (await ref.get()).data()?.token as string | undefined
   if (!token) return false

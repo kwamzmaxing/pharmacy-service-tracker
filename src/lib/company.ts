@@ -6,8 +6,9 @@ import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverT
 import { db } from "./firebase"
 import { addLinkEvent, type LinkDoc } from "./invoiceLinks"
 import { today } from "./model"
+import { call } from "./board"
 
-export type Company = { name: string; contact: string; email: string }
+export type Company = { name: string; contact: string; email: string; reminders?: boolean; emails?: string[] }
 /** One saved invoice: its link token, and whether this company has said it paid it. */
 export type Saved = { token: string; addedAt?: string; paidSent?: string; hidden?: boolean }
 /** A locum's invoice as the company sees it. `link` is null when the locum has withdrawn it. */
@@ -25,6 +26,14 @@ export async function createCompany(uid: string, c: Company) {
 }
 export const updateCompany = (uid: string, c: Pick<Company, "name" | "contact">) =>
   setDoc(doc(db, "companies", uid), { name: c.name.trim().slice(0, 120), contact: c.contact.trim().slice(0, 120) }, { merge: true })
+
+export const setReminders = (uid: string, on: boolean) => setDoc(doc(db, "companies", uid), { reminders: on }, { merge: true })
+/** A second email (e.g. accounts@): a code is emailed to it, and entering the code adds it. */
+export const addEmail = (email: string) => call<{ email: string }, { sent: boolean }>("addCompanyEmail", { email })
+export const confirmEmail = (code: string) => call<{ code: string }, { email: string; added: number }>("confirmCompanyEmail", { code })
+export const removeEmail = (email: string) => call<{ email: string }, { ok: boolean }>("removeCompanyEmail", { email })
+/** Brings invoices sent to the extra emails into the list. */
+export const syncInvoices = () => call<unknown, { added: number }>("syncCompanyInvoices", {})
 
 const TOKEN = /^[A-Za-z0-9_-]{20,64}$/
 /** The token from a pasted invoice link (kasarx.co.uk/i/<token>), or from the bare token. */
