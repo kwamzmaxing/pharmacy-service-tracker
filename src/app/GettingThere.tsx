@@ -1,4 +1,5 @@
 // Getting to a shift: how long it takes, when to leave, and one tap to open the route in a maps app.
+import { compactUI } from "@/lib/compact"
 import { useState } from "react"
 import { Bus, Car, ExternalLink, Navigation } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -50,6 +51,9 @@ export function GettingTherePanel({ s }: { s: Shift }) {
   const [mins, setMins] = useState(s.travelMins ? String(s.travelMins) : "")
   const start = shiftTimes(s).start
   const setProfile = (patch: Partial<typeof p>, msg: string) => commit((d) => void Object.assign(d.profile, patch), msg)
+  // In the iPhone app the journey settings fold away (they rarely change)
+  const simple = compactUI()
+  const [showSet, setShowSet] = useState(!simple || !p.homePostcode)
 
   return (
     <section aria-labelledby="h-getting-there" className="grid gap-4 rounded-xl bg-card p-5 sm:p-6">
@@ -69,7 +73,8 @@ export function GettingTherePanel({ s }: { s: Shift }) {
 
       <MapButtons s={s} />
 
-      <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+      {!showSet && <button type="button" onClick={() => setShowSet(true)} className="justify-self-start text-[13px] font-medium text-brand-ink">Journey settings</button>}
+      {showSet && <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <span className="text-[12.5px] text-muted-foreground">I usually travel</span>
           <Chips<TravelMode> label="I usually travel" value={p.travelMode || "drive"} onChange={(v) => setProfile({ travelMode: v }, v === "drive" ? "Travel set to driving" : "Travel set to public transport")}
@@ -93,12 +98,12 @@ export function GettingTherePanel({ s }: { s: Shift }) {
             <Button type="submit" variant="outline">Save</Button>
           </div>
         </form>
-      </div>
-      <p className="text-[12px] text-muted-foreground">
+      </div>}
+      {showSet && <p className="text-[12px] text-muted-foreground">
         {t.mode === "drive" ? <><Car className="mr-1 inline size-3.5" aria-hidden />Drive times are estimates without traffic, so check the live route in your maps app before you set off{start.getHours() >= 7 && start.getHours() <= 9 ? ", especially at rush hour" : ""}.</>
           : <><Bus className="mr-1 inline size-3.5" aria-hidden />Public transport times change through the day, so check the live times in Google Maps or Apple Maps.</>}
         {" "}Places are looked up with postcodes.io, OpenStreetMap and OSRM; your name isn’t sent.
-      </p>
+      </p>}
     </section>
   )
 }

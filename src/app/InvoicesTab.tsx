@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Eye, EyeOff, Plus, Upload } from "lucide-react"
+import { ChevronRight, Eye, EyeOff, Plus, Upload } from "lucide-react"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { compactUI, openOnWeb } from "@/lib/compact"
 import { PastInvoicesDialog } from "./PastInvoices"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
@@ -78,6 +80,12 @@ export function InvoicesTab() {
       else for (const e of d.entries) if (e.invoiceId === i.id) { e.invoiced = false; delete e.invoiceId }
     }, `${i.number} deleted`, { undo: true })
   }
+
+  // The iPhone app: what's owed, and a simple list. Charts and analysis stay on the website.
+  if (compactUI()) return (
+    <SimpleInvoices all={all} owed={sum(out)} late={sum(od)} lateN={od.length} due={due.length}
+      onRemove={remove} onPast={() => setPast(true)} pastOpen={past} onPastClose={() => setPast(false)} />
+  )
 
   return (
     <div className="grid gap-5 sm:gap-6">
@@ -285,5 +293,121 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
         )}
       </div>
     </li>
+  )
+}
+
+/* ---------- the iPhone app's simpler version ---------- */
+type Item = { i: Invoice; s: Status }
+function SimpleInvoices({ all, owed, late, lateN, due, onRemove, onPast, pastOpen, onPastClose }: {
+  all: Item[]; owed: number; late: number; lateN: number; due: number; onRemove: (i: Invoice) => void; onPast: () => void; pastOpen: boolean; onPastClose: () => void
+}) {
+  const { data, go, showFollowUps } = useApp()
+  const [view, setView] = useState<"unpaid" | "paid">("unpaid")
+  const [open, setOpen] = useState<string | null>(null)
+  const unpaid = all.filter((x) => x.s !== "paid").sort((a, b) => a.i.due.localeCompare(b.i.due))
+  const paid = all.filter((x) => x.s === "paid").sort((a, b) => (b.i.paidDate || b.i.issued).localeCompare(a.i.paidDate || a.i.issued))
+  const list = view === "unpaid" ? unpaid : paid.slice(0, 25)
+  const sel = all.find((x) => x.i.id === open)
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display text-[22px] font-medium leading-tight">Invoices</h2>
+          <p className="text-[13.5px] text-muted-foreground">
+            <b className="num font-semibold text-foreground">{money(owed)}</b> owed{lateN > 0 && <> · <span className="font-semibold text-danger-ink">{money(late)} overdue</span></>}
+          </p>
+        </div>
+        <Button onClick={() => go("summary")}><Plus /> Create</Button>
+      </div>
+      {pastOpen && <PastInvoicesDialog onClose={onPastClose} />}
+
+      {due > 0 && (
+        <Callout tone="danger">
+          <span><b>{due === 1 ? "1 follow-up due" : `${due} follow-ups due`}</b></span>
+          <Button size="sm" variant="outline" className="border-destructive/40 bg-card text-danger-ink hover:text-danger-ink" onClick={showFollowUps}>Send</Button>
+        </Callout>
+      )}
+
+      <div role="tablist" aria-label="Show" className="flex rounded-full bg-secondary p-1">
+        {([["unpaid", `Unpaid (${unpaid.length})`], ["paid", "Paid"]] as const).map(([k, l]) => (
+          <button key={k} role="tab" type="button" aria-selected={view === k} onClick={() => setView(k)}
+            className={cn("flex-1 rounded-full py-2 text-[14px] font-medium text-muted-foreground", view === k && "bg-card text-foreground")}>{l}</button>
+        ))}
+      </div>
+
+      {!list.length ? (
+        <Empty title={view === "unpaid" ? "Nothing unpaid" : "No paid invoices yet"}>{view === "unpaid" ? "Everything you’ve invoiced has been paid." : ""}</Empty>
+      ) : (
+        <ul className="divide-y overflow-hidden rounded-xl bg-card">
+          {list.map(({ i, s }) => <SimpleRow key={i.id} i={i} s={s} onOpen={() => setOpen(i.id)} />)}
+        </ul>
+      )}
+      {view === "paid" && paid.length > 25 && (
+        <p className="text-center text-[13px] text-muted-foreground">Showing the latest 25. <button type="button" className="font-semibold text-brand-ink" onClick={() => openOnWeb("?open=invoices")}>See them all on kasarx.co.uk</button></p>
+      )}
+      <button type="button" onClick={onPast} className="justify-self-center text-[13px] font-medium text-brand-ink"><Upload className="mr-1 inline size-3.5" /> Add invoices you sent before using KASA.Rx</button>
+
+      {sel && <InvoiceActions it={sel} p={data.profile} onClose={() => setOpen(null)} onRemove={() => { setOpen(null); onRemove(sel.i) }} />}
+    </div>
+  )
+}
+
+function SimpleRow({ i, s, onOpen }: { i: Invoice; s: Status; onOpen: () => void }) {
+  const link = linkStatus(useLinkEvents()[i.id])
+  const dTo = daysBetween(today(), i.due)
+  const when = s === "paid" ? `Paid ${fmtDate(i.paidDate)}` : s === "overdue" ? `${plural(-dTo, "day")} overdue` : dTo === 0 ? "Due today" : `Due in ${plural(dTo, "day")}`
+  return (
+    <li>
+      <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14.5px] font-medium">{i.to.name || "No pharmacy"}</span>
+          <span className={cn("block text-[12.5px]", s === "overdue" ? "font-semibold text-danger-ink" : "text-muted-foreground")}>
+            {i.number} · {when}{!i.imported && s !== "paid" && !i.sentAt && i.sentVia !== "admin" ? " · not sent" : ""}
+          </span>
+          {link.paid && s !== "paid" && <span className="block text-[12.5px] font-semibold text-ok-ink">{link.paid.name || "Pharmacy"} says it’s paid</span>}
+          {link.queries.length > 0 && s !== "paid" && <span className="block text-[12.5px] font-semibold text-brand-ink">{plural(link.queries.length, "question")} from the pharmacy</span>}
+        </span>
+        <span className="num text-[15px] font-semibold">{money(i.total)}</span>
+        <ChevronRight className="size-4 flex-none text-muted-foreground" aria-hidden />
+      </button>
+    </li>
+  )
+}
+
+/** Everything you can do with one invoice, as big buttons. */
+function InvoiceActions({ it, p, onClose, onRemove }: { it: Item; p: Profile; onClose: () => void; onRemove: () => void }) {
+  const { commit, askFor, viewInvoice, editInvoice, email } = useApp()
+  const { i, s } = it
+  const link = linkStatus(useLinkEvents()[i.id])
+  const sent = !!i.sentAt || i.sentVia === "admin"
+  const next = nextFollowUp(i, p)
+  const act = (f: () => void) => () => { onClose(); f() }
+  const big = "h-12 justify-start gap-3 text-[15px]"
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-md rounded-2xl">
+        <DialogHeader>
+          <DialogTitle className="font-display">{i.number} · {money(i.total)}</DialogTitle>
+          <DialogDescription>
+            {i.to.name || "No pharmacy"} · {s === "paid" ? `paid ${fmtDate(i.paidDate)}` : `due ${fmtDate(i.due)}`}{i.period ? ` · ${i.period}` : ""}
+            {s !== "paid" && sent && next ? ` · next follow-up ${fmtDate(next)}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        {link.paid && s !== "paid" && <p className="rounded-lg bg-ok-tint px-3 py-2 text-[13px] text-ok-ink">{link.paid.name || "The pharmacy"} says it was paid on {fmtDate(link.paid.date || "")}.</p>}
+        <div className="grid gap-2">
+          {s !== "paid" && link.paid?.date && (
+            <Button className={big} onClick={act(() => commit((d) => { const x = d.invoices.find((y) => y.id === i.id); if (x) { x.status = "paid"; x.paidDate = link.paid!.date! } }, `${i.number} marked as paid ✓`))}>Money arrived: mark paid on {fmtDate(link.paid.date)}</Button>
+          )}
+          {s !== "paid" && <Button className={big} variant={link.paid ? "outline" : "default"} onClick={act(() => markPaid(commit, i.id, true, { askFor, inv: i }))}>Mark as paid</Button>}
+          {!i.imported && s !== "paid" && !sent && <Button className={big} variant="outline" onClick={act(() => email(i.id, "invoice"))}>Email the invoice</Button>}
+          {!i.imported && s !== "paid" && sent && <Button className={big} variant="outline" onClick={act(() => email(i.id, "followup"))}>Send {s === "overdue" ? REMINDER_STAGE[reminderStage(i)].toLowerCase() : "a follow-up"}</Button>}
+          {!i.imported && <Button className={big} variant="outline" onClick={act(() => viewInvoice(i.id))}>View invoice{link.queries.length ? ` (${plural(link.queries.length, "question")})` : ""}</Button>}
+          {!i.imported && <Button className={big} variant="outline" onClick={act(() => editInvoice(i.id))}>Edit</Button>}
+          {s === "paid" && <Button className={big} variant="outline" onClick={act(() => markPaid(commit, i.id, true, { askFor, inv: i, change: true }))}>Change the paid date</Button>}
+          {s === "paid" && <Button className={big} variant="outline" onClick={act(() => markPaid(commit, i.id, false))}>Mark as unpaid</Button>}
+          <Button className={cn(big, "text-danger-ink hover:text-danger-ink")} variant="ghost" onClick={onRemove}>Delete</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   )
 }

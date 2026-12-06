@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { logOut } from "@/lib/authService"
 import { disablePush, onPushTap } from "@/lib/push"
-import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
+import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, ExternalLink, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -19,6 +19,7 @@ import { useInvoiceLinks } from "@/app/useInvoiceLinks"
 import { CompanyApp } from "@/app/company/CompanyApp"
 import { createCompany, getCompany, saveInvoice, type Company } from "@/lib/company"
 import { useTrips } from "@/app/useTrips"
+import { compactUI, openOnWeb } from "@/lib/compact"
 import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, type Me, type Tab } from "@/app/ctx"
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
 import { AuthScreen } from "@/app/AuthScreen"
@@ -96,7 +97,11 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
 /** Phones: the four most-used sections and "More" in a bar at the bottom, within thumb reach. */
 const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "My shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
 function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean }) {
-  const more: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Accounting", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
+  const simple = compactUI()
+  const all: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Accounting", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
+  // The iPhone app keeps the day-to-day sections; the fuller ones open on the website
+  const more = simple ? all.filter(([k]) => !WEB_ONLY.includes(k)) : all
+  const onWeb = simple ? all.filter(([k]) => WEB_ONLY.includes(k)) : []
   const inMore = more.some(([k]) => k === tab)
   const item = "relative flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-[22px]"
   return (
@@ -118,11 +123,30 @@ function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; du
             {more.map(([k, l, icon]) => (
               <DropdownMenuItem key={k} onSelect={() => go(k)} className={cn("gap-3 py-2.5 text-[14px]", tab === k && "bg-secondary")}>{icon}{l}</DropdownMenuItem>
             ))}
+            {onWeb.length > 0 && <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[11.5px] font-medium text-muted-foreground">More on kasarx.co.uk</DropdownMenuLabel>
+              {onWeb.map(([k, l, icon]) => (
+                <DropdownMenuItem key={k} onSelect={() => openOnWeb(`?open=${k}`)} className="gap-3 py-2.5 text-[14px]">{icon}{l}<ExternalLink className="ml-auto size-3.5 text-muted-foreground" /></DropdownMenuItem>
+              ))}
+            </>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
     </nav>
   )
+}
+
+// The iPhone app links to sections kept on the website: kasarx.co.uk/?open=insights opens that section
+// once logged in (kept for the session, so it survives logging in first).
+const WEB_ONLY: Tab[] = ["insights", "budget", "blog"]
+const OPENABLE: string[] = [...WEB_ONLY, "tax", "invoices", "expenses", "clients"]
+try {
+  const want = new URLSearchParams(location.search).get("open")
+  if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)
+} catch { /* private mode */ }
+function wantedTab(): Tab | null {
+  try { const v = sessionStorage.getItem("pst_open"); sessionStorage.removeItem("pst_open"); return v && OPENABLE.includes(v) ? (v as Tab) : null } catch { return null }
 }
 
 const meFrom = (u: User): Me => ({
@@ -284,7 +308,7 @@ export default function App() {
     dataRef.current = d
     setData(d)
     setMe(m)
-    setTab("home")
+    setTab(wantedTab() || "home")
     setWelcome(isNew)
     setLocked(!!lockSettings(u.uid))
     setPhase("ready")
@@ -621,7 +645,7 @@ export default function App() {
           </>}
           </Suspense>
         </main>
-        <SiteFooter onFeedback={() => setFeedbackOpen(true)} onHome={() => go("home")} />
+        {!compactUI() && <SiteFooter onFeedback={() => setFeedbackOpen(true)} onHome={() => go("home")} />}
         </div>
       </div>
       <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} />

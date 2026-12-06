@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { compactUI } from "@/lib/compact"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
@@ -169,12 +170,12 @@ export function LogTab() {
         )}
       </Panel>
 
-      <Panel title="Recent entries" aside={list.length ? `${list.length} total` : undefined}>
+      <Panel title="Recent entries" aside={list.length ? (compactUI() ? `Latest ${Math.min(5, list.length)} of ${list.length}` : `${list.length} total`) : undefined}>
         {!list.length ? (
           <Empty title="Nothing logged yet">Add your first service above and it’ll appear here.</Empty>
         ) : (
           <ul className="divide-y">
-            {list.slice(0, 40).map((e) => {
+            {list.slice(0, compactUI() ? 5 : 40).map((e) => {
               const s = data.services.find((x) => x.id === e.serviceId)
               const inv = e.invoiceId ? data.invoices.find((i) => i.id === e.invoiceId) : undefined
               const cl = e.clientId ? data.clients.find((c) => c.id === e.clientId) : undefined
