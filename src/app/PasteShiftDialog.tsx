@@ -117,8 +117,8 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   <div className="col-span-2 grid gap-1 sm:col-span-1"><L htmlFor={`ps-date-${i}`}>Date</L><Input id={`ps-date-${i}`} type="date" min={today()} value={r.date || ""} onChange={(e) => set(i, { date: e.target.value || null })} className="h-10 bg-field" /></div>
-                  <div className="grid gap-1"><L htmlFor={`ps-start-${i}`}>Starts</L><Input id={`ps-start-${i}`} type="time" value={r.start || ""} onChange={(e) => set(i, { start: e.target.value || null })} className="h-10 bg-field" /></div>
-                  <div className="grid gap-1"><L htmlFor={`ps-end-${i}`}>Ends</L><Input id={`ps-end-${i}`} type="time" value={r.end || ""} onChange={(e) => set(i, { end: e.target.value || null })} className="h-10 bg-field" /></div>
+                  <div className="grid min-w-0 gap-1"><L htmlFor={`ps-start-${i}`}>Starts</L><Input id={`ps-start-${i}`} type="time" value={r.start || ""} onChange={(e) => set(i, { start: e.target.value || null })} className="h-10 w-full min-w-0 bg-field" /></div>
+                  <div className="grid min-w-0 gap-1"><L htmlFor={`ps-end-${i}`}>Ends</L><Input id={`ps-end-${i}`} type="time" value={r.end || ""} onChange={(e) => set(i, { end: e.target.value || null })} className="h-10 w-full min-w-0 bg-field" /></div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="grid gap-1"><L htmlFor={`ps-rate-${i}`}>{r.rateType === "day" ? "Pay for the day (£)" : "Rate per hour (£)"}</L><Input id={`ps-rate-${i}`} inputMode="decimal" value={r.rate ?? ""} onChange={(e) => { const n = parseFloat(e.target.value); set(i, { rate: n > 0 ? n : null }) }} className="h-10 bg-field" /></div>

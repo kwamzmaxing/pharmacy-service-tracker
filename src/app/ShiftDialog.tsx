@@ -103,8 +103,8 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2 grid gap-1.5 sm:col-span-1"><Label htmlFor="sh-date" className="text-[12.5px] font-normal text-muted-foreground">Date</Label><Input id="sh-date" type="date" className="h-11 bg-field px-2 text-[14px]" value={f.date} onChange={(e) => set({ date: e.target.value })} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="sh-start" className="text-[12.5px] font-normal text-muted-foreground">Starts</Label><Input id="sh-start" type="time" className="h-11 bg-field px-2 text-[14px]" value={f.start} onChange={(e) => set({ start: e.target.value })} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="sh-end" className="text-[12.5px] font-normal text-muted-foreground">Ends</Label><Input id="sh-end" type="time" className="h-11 bg-field px-2 text-[14px]" value={f.end} onChange={(e) => set({ end: e.target.value })} /></div>
+            <div className="grid min-w-0 gap-1.5"><Label htmlFor="sh-start" className="text-[12.5px] font-normal text-muted-foreground">Starts</Label><Input id="sh-start" type="time" className="h-11 w-full min-w-0 bg-field px-2 text-[14px]" value={f.start} onChange={(e) => set({ start: e.target.value })} /></div>
+            <div className="grid min-w-0 gap-1.5"><Label htmlFor="sh-end" className="text-[12.5px] font-normal text-muted-foreground">Ends</Label><Input id="sh-end" type="time" className="h-11 w-full min-w-0 bg-field px-2 text-[14px]" value={f.end} onChange={(e) => set({ end: e.target.value })} /></div>
           </div>
           <div className="grid gap-1.5">
             <span className="text-[12.5px] text-muted-foreground">Unpaid break</span>

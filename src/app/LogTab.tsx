@@ -15,7 +15,7 @@ const hoursService = (d: Data) => d.services.find((s) => /hour/i.test(s.name))
 export function LogTab() {
   const { data, commit, ask, logMode } = useApp()
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [mode, setMode] = useState<"service" | "hours" | "journey">(logMode)
+  const [mode, setMode] = useState<"service" | "hours" | "journey">(compactUI() && logMode === "hours" ? "service" : logMode)
   const editing = editingId ? data.entries.find((e) => e.id === editingId) : undefined
 
   const lastClient = (data.meta.lastClientId as string | undefined) ?? ""
@@ -112,7 +112,7 @@ export function LogTab() {
     <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
       <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : "Add to your log"} aside={!editing && (
         <div role="tablist" aria-label="What to add" className="flex rounded-full bg-secondary p-1">
-          {([["service", "Service"], ["hours", "Hours"], ["journey", "Journey"]] as const).map(([k, l]) => (
+          {([["service", "Service"], ["hours", "Hours"], ["journey", "Journey"]] as const).filter(([k]) => !(compactUI() && k === "hours")).map(([k, l]) => (
             <button key={k} role="tab" type="button" aria-selected={mode === k} onClick={() => setMode(k)}
               className={cn("rounded-full px-4 py-1.5 text-[13.5px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", mode === k && "bg-background text-foreground")}>
               {l}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Check, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react"
+import { Check, ExternalLink, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react"
+import { compactUI, openOnWeb } from "@/lib/compact"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -61,6 +62,29 @@ export function BudgetTab() {
       x.active = "custom"
     }, from === "suggestion" ? "Copied the suggestion. Change any pot you like ✓" : "Started a split you can change ✓")
   }
+
+  // iPhone app: the overview only. Planning and editing stay on the website.
+  if (compactUI()) return (
+    <div className="grid gap-5">
+      <h1 className="font-display text-[22px] font-medium">Accounting</h1>
+      <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
+      {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
+      <Ledger cells={[
+        { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
+        { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
+      ]} />
+      <Panel title={isCustom ? "Your split" : "Suggested split"}>
+        {m.total <= 0 || !pots.length ? (
+          <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>
+        ) : (
+          <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
+        )}
+      </Panel>
+      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
+      <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>
+      <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>
+    </div>
+  )
 
   return (
     <div className="grid gap-5 sm:gap-6">
