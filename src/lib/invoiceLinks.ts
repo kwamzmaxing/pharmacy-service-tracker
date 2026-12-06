@@ -57,11 +57,16 @@ export async function addLinkEvent(token: string, e: { type: "viewed" } | { type
   await addDoc(collection(db, "invoiceLinks", token, "events"), clean)
 }
 
-/** For the locum: everything pharmacies have done on their links, by invoice id. */
-export async function myLinkEvents(owner: string): Promise<Record<string, LinkEvent[]>> {
+/**
+ * For the locum: everything pharmacies have done on their links, by invoice id. Only invoices in `active`
+ * (unpaid, or paid recently) are checked, so the reads don't grow with every invoice ever sent.
+ */
+export async function myLinkEvents(owner: string, active?: Set<string>, keep: Record<string, LinkEvent[]> = {}): Promise<Record<string, LinkEvent[]>> {
   const links = await getDocs(query(collection(db, "invoiceLinks"), where("owner", "==", owner)))
   const out: Record<string, LinkEvent[]> = {}
   await Promise.all(links.docs.map(async (l) => {
+    const invoiceId = (l.data() as LinkDoc).invoiceId
+    if (active && !active.has(invoiceId)) { if (keep[invoiceId]) out[invoiceId] = keep[invoiceId]; return }
     const ev = await getDocs(collection(db, "invoiceLinks", l.id, "events"))
     out[(l.data() as LinkDoc).invoiceId] = ev.docs
       .map((d) => { const x = d.data() as { type: LinkEvent["type"]; at?: { toDate?: () => Date }; date?: string; text?: string; name?: string }; return { id: d.id, type: x.type, at: x.at?.toDate?.() ?? null, date: x.date, text: x.text, name: x.name } })
