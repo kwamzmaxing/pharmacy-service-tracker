@@ -80,7 +80,7 @@ export function HomeTab() {
     if (inv.status === "paid" || !inv.shareId) continue
     const st = linkStatus(linkEvents[inv.id])
     const on = st.paid?.date
-    if (on) todo.push({ tone: "info", text: `${inv.to.name || "The pharmacy"} says ${inv.number} (${money(inv.total)}) was paid on ${fmtDate(on)}. Check it’s arrived.`, cta: "Mark paid", act: () => commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x) { x.status = "paid"; x.paidDate = on } }, `${inv.number} marked as paid ✓`) })
+    if (on) todo.push({ tone: "info", text: `${st.paid?.name || inv.to.name || "The pharmacy"} says ${inv.number} (${money(inv.total)}) was paid on ${fmtDate(on)}. Check it’s arrived.`, cta: "Mark paid", act: () => commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x) { x.status = "paid"; x.paidDate = on } }, `${inv.number} marked as paid ✓`) })
     if (st.queries.length) todo.push({ tone: "warn", text: `${inv.to.name || "The pharmacy"} asked a question about ${inv.number}.`, cta: "Read it", act: () => viewInvoice(inv.id) })
   }
   const shiftsDone = toLog(data)

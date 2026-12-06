@@ -164,9 +164,14 @@ service cloud.firestore {
       allow create: if me(uid) && request.resource.data.keys().hasOnly(['name', 'contact', 'email', 'created'])
         && str(request.resource.data.name, 120) && str(request.resource.data.contact, 120) && str(request.resource.data.email, 200)
         && request.resource.data.created == request.time;
-      allow update: if me(uid) && request.resource.data.keys().hasOnly(['name', 'contact', 'email', 'created'])
+      // Extra emails and the last reminder date are set by the server only (functions/src/company.ts)
+      allow update: if me(uid) && request.resource.data.keys().hasOnly(['name', 'contact', 'email', 'created', 'reminders', 'emails', 'lastReminder'])
         && str(request.resource.data.name, 120) && str(request.resource.data.contact, 120)
-        && request.resource.data.email == resource.data.email && request.resource.data.created == resource.data.created;
+        && request.resource.data.get('email', null) == resource.data.get('email', null)
+        && request.resource.data.get('created', null) == resource.data.get('created', null)
+        && (!('reminders' in request.resource.data) || request.resource.data.reminders is bool)
+        && request.resource.data.get('emails', null) == resource.data.get('emails', null)
+        && request.resource.data.get('lastReminder', null) == resource.data.get('lastReminder', null);
       match /invoices/{token} {
         allow read, delete: if me(uid);
         allow create, update: if me(uid) && token.size() >= 20 && token.size() <= 64
