@@ -19,6 +19,7 @@ import { useApp, type AskOptions, type EmailKind } from "./ctx"
 import { InvoiceDoc } from "./invoice"
 import { InvoiceEditor } from "./InvoiceEditor"
 import { linkUrl, newToken } from "@/lib/invoiceLinks"
+import { siteUrl } from "@/config"
 import { InvoiceLinkPanel } from "./InvoiceLinkPanel"
 import { Pill } from "./bits"
 
@@ -215,6 +216,8 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
     let token = inv.shareId
     if (!token) { const fresh = (token = newToken()); commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x && !x.shareId) x.shareId = fresh }) }
     t.body = t.body.replace(/\n\nKind regards,/, `\n\nView or download this invoice, and let me know when it’s paid, here:\n${linkUrl(token)}\n\nKind regards,`)
+    // Pharmacies can see every invoice sent to this address in one place (company accounts)
+    if (kind === "invoice") t.body = t.body.trimEnd() + `\n\nP.S. To see all your locum invoices in one place, you can create a free pharmacy account at ${siteUrl}#company using this email address. Invoices sent to it from KASA.Rx will appear there automatically.`
     setTo(inv.to.email || data.clients.find((c) => c.id === inv.clientId)?.email || data.profile.billToEmail || "")
     setSubject(t.subject)
     setBody(t.body)
