@@ -8,8 +8,14 @@ import type { Data, Invoice } from "@/lib/model"
 let events: Record<string, LinkEvent[]> = {}
 const subs = new Set<() => void>()
 const emit = () => subs.forEach((f) => f())
+/** Invoices still worth checking: unpaid, or paid in the last 30 days. Set by the hook below. */
+let active: Set<string> | undefined
+export function activeInvoices(d: Data, on = new Date()) {
+  const cutoff = new Date(on.getTime() - 30 * 86_400_000).toISOString().slice(0, 10)
+  return new Set(d.invoices.filter((i) => i.shareId && (i.status !== "paid" || (i.paidDate || "") >= cutoff)).map((i) => i.id))
+}
 export async function refreshLinkEvents(owner: string) {
-  try { events = await myLinkEvents(owner); emit() } catch { /* offline or not signed in: try again later */ }
+  try { events = await myLinkEvents(owner, active, events); emit() } catch { /* offline or not signed in: try again later */ }
 }
 export function useLinkEvents() {
   return useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => events)
@@ -27,6 +33,8 @@ export function useInvoiceLinks(owner: string | undefined, data: Data | null, lo
   const known = useRef<Record<string, string>>({})
   const first = useRef(true)
   const backfillRef = useRef<boolean | null>(null)
+  // Before the first check, so it only looks at invoices that still matter
+  if (data) active = activeInvoices(data)
   useEffect(() => {
     if (!owner) return
     refreshLinkEvents(owner)
