@@ -139,8 +139,8 @@ function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; du
 
 // The iPhone app links to sections kept on the website: kasarx.co.uk/?open=insights opens that section
 // once logged in (kept for the session, so it survives logging in first).
-const WEB_ONLY: Tab[] = ["insights", "budget", "blog"]
-const OPENABLE: string[] = [...WEB_ONLY, "tax", "invoices", "expenses", "clients"]
+const WEB_ONLY: Tab[] = ["insights", "blog"]
+const OPENABLE: string[] = [...WEB_ONLY, "budget", "tax", "invoices", "expenses", "clients"]
 try {
   const want = new URLSearchParams(location.search).get("open")
   if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)

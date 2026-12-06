@@ -102,6 +102,8 @@
   * { @apply border-border; }
   html, body { background: hsl(var(--background)); color: hsl(var(--foreground)); }
   body { @apply font-sans antialiased; margin: 0; }
+  /* iOS gives date/time boxes a fixed minimum width, so side-by-side ones overlap: let them shrink to their column */
+  input[type="time"], input[type="date"] { min-width: 0; max-width: 100%; -webkit-appearance: none; appearance: none; }
   /* paints the phone's status-bar band in the header colour */
   body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 45; background: hsl(var(--background)); }
   [data-theme] { background-color: transparent; color: hsl(var(--foreground)); }
