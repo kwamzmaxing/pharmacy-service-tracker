@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { compactUI } from "@/lib/compact"
 import { toast } from "sonner"
 import { Camera, Download, Image as ImageIcon, Plus, Receipt, Sparkles, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -114,7 +115,7 @@ export function ExpensesTab() {
 
       {adding && <ExpenseForm onDone={() => setAdding(false)} />}
 
-      {byCat.length > 0 && (
+      {!compactUI() && byCat.length > 0 && (
         <Panel title="By category" aside={`${ty.label} tax year`}>
           <ul className="grid gap-2.5">
             {byCat.map((c) => (
@@ -128,10 +129,10 @@ export function ExpensesTab() {
         </Panel>
       )}
 
-      <Panel title="What can I claim?" aside="From GOV.UK">
+      {!compactUI() && <Panel title="What can I claim?" aside="From GOV.UK">
         <Tips tips={[EXPENSE_TIPS[0], { ...GPHC_TIP, id: "gphc-fee-exp" }, ...EXPENSE_TIPS.slice(1)]} />
         <GuideNote />
-      </Panel>
+      </Panel>}
 
       <Panel title="Expenses">
         {!groups.length ? (

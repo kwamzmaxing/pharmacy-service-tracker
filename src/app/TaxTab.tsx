@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { compactUI, openOnWeb } from "@/lib/compact"
 import { toast } from "sonner"
 import { FileDown, UserRoundCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,7 @@ const pence = (n: number) => `${Math.round(n * 100)}p`
 
 export function TaxTab() {
   const { data, commit, me, go, openAccountant } = useApp()
+  const simple = compactUI()
   const p = data.profile
   const years = taxYearsWithData(data)
   const [yearFrom, setYearFrom] = useState(years[0].from)
@@ -33,7 +35,8 @@ export function TaxTab() {
   const plans = p.studentLoans || []
   const [full, setFull] = useState(false)
   const togglePlan = (k: StudentPlan) => set("studentLoans", plans.includes(k) ? plans.filter((x) => x !== k) : [...plans, k])
-  const editSettings = () => document.getElementById("tax-settings")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  const [setOpen, setSetOpen] = useState(!simple)
+  const editSettings = () => { setSetOpen(true); setTimeout(() => document.getElementById("tax-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50) }
   const realCosts = t.expenses + t.mileage.amount
   /** Tax for the full year at this year's pace, deducting either real costs or a flat allowance. */
   const fullYear = (m: "expenses" | "allowance", allowance = t.allowance) => {
@@ -86,21 +89,29 @@ export function TaxTab() {
             <SelectContent>{years.map((y) => <SelectItem key={y.from} value={y.from}>{y.label} ({fmtDate(y.from)} – {fmtDate(y.to)})</SelectItem>)}</SelectContent>
           </Select>
         </div>
-        <Button variant="outline" size="sm" onClick={download}><FileDown /> Download summary (PDF)</Button>
+        {!simple && <Button variant="outline" size="sm" onClick={download}><FileDown /> Download summary (PDF)</Button>}
       </div>
 
+      {simple ? <p className="px-1 text-[12.5px] text-muted-foreground">An estimate to help you plan, not financial or tax advice. <a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">Disclaimer</a></p> :
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-secondary/60 px-4 py-3 text-[12.5px] text-muted-foreground">
         <p className="min-w-0 max-w-[62ch]">
           <b className="font-medium text-foreground">Estimates to help you plan, not financial or tax advice.</b> Figures checked against GOV.UK on {fmtDate(RATES_CHECKED)}. It’s always best to get advice for your own situation.{" "}
           <a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">Disclaimer</a>
         </p>
         <Button size="sm" variant="outline" onClick={openAccountant}><UserRoundCheck /> Talk to an accountant</Button>
-      </div>
+      </div>}
 
       <TaxReserve t={t} current={current} projected={canProject ? projTotal : current ? null : t.reserve} perMonth={setAside} monthsLeft={monthsLeft}
         situation={{ salary: other, plans, scotland: !!p.scotland, basis: p.taxBasis || "cash" }} onEdit={editSettings} />
 
-      <Panel title="How it’s worked out" aside={<button type="button" aria-expanded={full} aria-controls="tax-detail" onClick={() => setFull(!full)} className="font-medium text-brand-ink hover:underline">{full ? "Hide the full breakdown" : "Show the full breakdown"}</button>}>
+{/* The iPhone app shows what to put aside; the breakdown, comparisons and guides are on the website */}
+      {simple ? (
+        <button type="button" onClick={() => openOnWeb("?open=tax")} className="flex items-center justify-between gap-3 rounded-xl bg-card px-5 py-4 text-left text-[14px] hover:bg-secondary">
+          <span><span className="block font-medium">The full breakdown</span><span className="block text-[12.5px] text-muted-foreground">How it’s worked out, sole trader or limited company, Making Tax Digital and tax tips, on kasarx.co.uk</span></span>
+          <ExternalLink className="size-4 flex-none text-muted-foreground" aria-hidden />
+        </button>
+      ) : <>
+            <Panel title="How it’s worked out" aside={<button type="button" aria-expanded={full} aria-controls="tax-detail" onClick={() => setFull(!full)} className="font-medium text-brand-ink hover:underline">{full ? "Hide the full breakdown" : "Show the full breakdown"}</button>}>
         <ol className="grid gap-2 text-[13.5px] sm:grid-cols-4">
           {[
             ["1", "Your income", money(t.income + t.property.income)],
@@ -245,8 +256,10 @@ export function TaxTab() {
         </ul>
         <GuideNote />
       </Panel>
+      </>}
 
       <div id="tax-settings" className="scroll-mt-4" />
+      {!setOpen ? <Button variant="outline" className="justify-self-start" onClick={() => setSetOpen(true)}>Tax settings: student loan, salary, Scotland</Button> :
       <Panel title="Your tax settings">
         <div className="grid gap-4">
           <div className="grid gap-1.5">
@@ -283,9 +296,9 @@ export function TaxTab() {
             <Switch id="t-scot" checked={!!p.scotland} onCheckedChange={(v) => set("scotland", v)} />
           </div>
         </div>
-      </Panel>
+      </Panel>}
 
-      <p className="px-1 text-[12px] leading-relaxed text-muted-foreground">
+      <p className={cn("px-1 text-[12px] leading-relaxed text-muted-foreground", simple && "hidden")}>
         An estimate to help you plan, not financial or tax advice (<a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">disclaimer</a>). It uses 2026 to 2027 rates{startYear !== 2026 ? ` (applied to ${t.year.label} too, so treat it as a rough guide)` : ""}: personal allowance £12,570 (reduced above £100,000), Class 4 NI 6% on profits from £12,570 to £50,270 and 2% above, a {money(t.allowance)} trading allowance, and HMRC mileage of {pence(mileageRates("car", startYear).first)} a mile for the first 10,000 business miles by car ({pence(mileageRates("car", startYear).after)} after). Other self-employed work and rent added on the Accounting tab are included; rent uses the {money(PROPERTY_ALLOWANCE)} property allowance and no National Insurance (it’s voluntary on rent). Student loans use the 2026 to 2027 thresholds (Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000: 9% above; Postgraduate Loan £21,000: 6% above), on your salary plus profit, less what payroll already takes. <a href="https://www.gov.uk/repaying-your-student-loan/what-you-pay" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a>. Take-home is your income less expenses you’ve paid and the tax to put aside (mileage is a tax deduction, not money spent, so it isn’t taken off). It leaves out pensions, savings interest, dividends, rental expenses and payments on account. Self Assessment for {t.year.label} is due online by 31 January {Number(t.year.to.slice(0, 4)) + 1}.
       </p>
     </div>

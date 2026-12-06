@@ -1,5 +1,6 @@
 // Shifts: work that's booked, on a calendar, with what it should pay. Syncs to Google Calendar
 // and exports a calendar file for Apple Calendar and other apps. Finished shifts go into the log in one tap.
+import { compactUI } from "@/lib/compact"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Bus, Car, CalendarCheck2, CalendarPlus, Navigation, ChevronLeft, ChevronRight, Download, ExternalLink, MoreHorizontal, NotebookPen, Pencil, Plus, RefreshCw, Search } from "lucide-react"
@@ -26,6 +27,7 @@ const longDay = (iso: string) => parseISO(iso).toLocaleDateString("en-GB", { wee
 
 export function ShiftsTab() {
   const { data, commit, google, connect, me, go, calendar } = useApp()
+  const [calOpen, setCalOpen] = useState(false)
   const [month, setMonth] = useState(thisMonth())
   const [day, setDay] = useState(today())
   const [draft, setDraft] = useState<ShiftDraft | null>(null)
@@ -70,12 +72,13 @@ export function ShiftsTab() {
 
   const selected = onDay(data, day)
 
+  const simple = compactUI()
   return (
     <div className="grid gap-5 sm:gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-1">
           <h1 className="font-display text-[22px] font-medium">My shifts</h1>
-          <p className="max-w-xl text-[14px] text-muted-foreground">Work you’ve booked and what it should pay. It goes in your calendar now and into your log once it’s done.</p>
+          <p className="max-w-xl max-sm:hidden text-[14px] text-muted-foreground">Work you’ve booked and what it should pay. It goes in your calendar now and into your log once it’s done.</p>
         </div>
         <span className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => go("board")}><Search /> Find shifts</Button>
@@ -83,12 +86,16 @@ export function ShiftsTab() {
         </span>
       </div>
 
-      <Ledger cells={[
+      {!simple && <Ledger cells={[
         { label: "Next shift", value: next[0] ? dayLabel(next[0].date) : "None booked", sub: next[0] ? `${next[0].start} · ${placeName(data, next[0])}` : "Book one to see it here" },
         { label: "This week", value: money(week.pay), sub: week.count ? `${plural(week.count, "shift")} · ${hoursText(Math.round(week.hours * 10) / 10)}` : "Nothing booked" },
         { label: "This month", value: money(monthTot.pay), sub: `${plural(monthTot.count, "shift")} in ${monthLabel(t0.slice(0, 7)).split(" ")[0]}` },
         { label: "Next 4 weeks", value: money(four.pay), sub: four.count ? `${plural(four.count, "shift")} booked` : "Nothing booked" },
-      ]} />
+      ]} />}
+      {simple && <Ledger cells={[
+        { label: "This week", value: money(week.pay), sub: week.count ? `${plural(week.count, "shift")} · ${hoursText(Math.round(week.hours * 10) / 10)}` : "Nothing booked" },
+        { label: "Next 4 weeks", value: money(four.pay), sub: four.count ? `${plural(four.count, "shift")} booked` : "Nothing booked" },
+      ]} />}
 
       {next[0] && <GettingTherePanel key={next[0].id} s={next[0]} />}
 
@@ -192,13 +199,16 @@ export function ShiftsTab() {
           </Empty>
         ) : (
           <ul className="divide-y">
-            {next.slice(0, 12).map((s) => <ShiftRow key={s.id} s={s} withDate onEdit={() => setDraft({ ...s })} onLog={() => setChecking(s)} />)}
+            {next.slice(0, simple ? 6 : 12).map((s) => <ShiftRow key={s.id} s={s} withDate onEdit={() => setDraft({ ...s })} onLog={() => setChecking(s)} />)}
           </ul>
         )}
-        {next.length > 12 && <p className="mt-3 text-[12.5px] text-muted-foreground">And {plural(next.length - 12, "more shift")}: see them on the calendar.</p>}
+        {next.length > (simple ? 6 : 12) && <p className="mt-3 text-[12.5px] text-muted-foreground">And {plural(next.length - (simple ? 6 : 12), "more shift")}: see them on the calendar.</p>}
       </Panel>
 
-      <Panel title="Your calendars">
+      {/* In the iPhone app the calendar settings fold away until needed */}
+      {simple && !calOpen ? (
+        <Button variant="outline" className="justify-self-start" onClick={() => setCalOpen(true)}><CalendarCheck2 /> Calendar settings{waiting ? ` (${waiting} to send)` : ""}</Button>
+      ) : <Panel title="Your calendars">
         <div className="grid gap-6 md:grid-cols-2 md:gap-10">
           <div className="grid content-start gap-3">
             <h3 className="flex items-center gap-2 text-[14.5px] font-medium">Google Calendar {connected ? <span className="text-[12px] font-normal text-ok-ink">Connected</span> : null}</h3>
@@ -230,9 +240,9 @@ export function ShiftsTab() {
             <div><Button size="sm" variant="outline" onClick={exportIcs}><Download /> Download upcoming shifts (.ics)</Button></div>
           </div>
         </div>
-      </Panel>
+      </Panel>}
 
-      <p className="px-1 text-[12.5px] text-muted-foreground">
+      <p className="px-1 text-[12.5px] text-muted-foreground max-sm:hidden">
         Pay shown is before tax and expenses. Once a shift is in your log it’s invoiced like any other work, from the <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("invoices")}>Invoices</button> tab.
       </p>
 

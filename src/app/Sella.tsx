@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { REMINDER_STAGE, daysBetween, fmtDate, followUpsDue, money, plural, reminderStage, today } from "@/lib/model"
 import { readyToInvoice } from "@/lib/finance"
+import { compactUI } from "@/lib/compact"
 import { checkIn, MILESTONES, shiftToConfirm, streakOf, tipFor, weekWrap } from "@/lib/sella"
 import { CheckHours } from "./CheckHours"
 import { AfterShift, NotWorked } from "./ShiftCheckIn"
@@ -205,8 +206,8 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
             <p className="text-[15px] leading-relaxed">{all.length ? "That’s everything for today. I’ll keep an eye on things for you." : "You’re all caught up: everything’s invoiced and nothing is overdue. Nice work."}</p>
           )}
         </div>
-        {/* Streak and the money minute */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        {/* Streak and the money minute (not in the simpler iPhone app) */}
+        {!compactUI() && <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex items-center gap-3">
             <ol className="flex gap-1" aria-label="Check-ins this week">
               {streak.week.map((d, i) => (
@@ -223,7 +224,7 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
             className="flex items-center gap-1.5 rounded-full bg-secondary px-3.5 py-1.5 text-[13px] font-medium hover:bg-secondary/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             💡 Today’s money minute
           </button>
-        </div>
+        </div>}
         {tipOpen && (
           <div className="relative rounded-2xl border border-brand-teal/30 bg-card p-4 pr-10 text-[14px] leading-relaxed sm:p-5 sm:pr-12">
             <button type="button" onClick={() => setTipOpen(false)} className="absolute right-2 top-2 rounded-full p-1.5 text-muted-foreground hover:bg-secondary" aria-label="Close the money minute"><X className="size-4" /></button>

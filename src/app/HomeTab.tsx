@@ -17,6 +17,7 @@ import { reachOf, reachText } from "@/lib/board"
 import { loadDriveTimes, markSeen, newNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
 import { STATUS_TEXT } from "./BoardTab"
 import { SellaCard } from "./Sella"
+import { compactUI } from "@/lib/compact"
 
 function greeting() {
   const h = new Date().getHours()
@@ -127,6 +128,55 @@ export function HomeTab() {
   const recentActivity = activity.filter((a) => a.at && (a.at.length === 10 ? a.at <= t : true)).sort((a, b) => when(b.at) - when(a.at)).slice(0, 8)
 
   const nextShift = upcoming(data)[0]
+
+  // The iPhone app: just what's needed today. Charts, activity and the section list stay on the website.
+  if (compactUI()) {
+    const owed = open.reduce((a, i) => a + i.total, 0)
+    const lateTotal = overdue.reduce((a, i) => a + i.total, 0)
+    const m = nextShift ? journeyMins(data, nextShift) : null
+    return (
+      <div className="grid gap-4">
+        {p.sellaOff ? (
+          <div className="pt-1">
+            <p className="text-[13px] text-muted-foreground">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
+            <h2 className="mt-1 font-display text-[26px] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}.</h2>
+          </div>
+        ) : <SellaCard first={first} extras={todo} />}
+
+        <div className="grid grid-cols-2 gap-2">
+          <Action icon={<Plus />} label="Log work" sub="A service, hours or a journey" onClick={() => go("log", "service")} />
+          <Action icon={<FileText />} label="Create invoice" sub={readyTotal > 0 ? `${money(readyTotal)} ready to invoice` : "From the work you’ve logged"} onClick={() => go("summary")} />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <StatCard label="Owed to you" value={money(owed)} alert={overdue.length > 0} onClick={() => go("invoices")}
+            foot={<span className="text-[12px] text-muted-foreground">{overdue.length ? `${money(lateTotal)} overdue` : open.length ? `${plural(open.length, "invoice")}, none overdue` : "Nothing outstanding"}</span>} />
+          <StatCard label="Tax to put aside" value={money(tax.reserve)} onClick={() => go("tax")}
+            foot={<span className="text-[12px] text-muted-foreground">{tax.year.label} so far. A guide, not financial advice</span>} />
+        </div>
+
+        {/* With Sella on, she brings up the to-dos one at a time */}
+        {p.sellaOff && <NextSteps extras={todo} />}
+
+        {nextShift ? (
+          <button type="button" onClick={() => go("shifts")} className="flex items-center gap-4 rounded-xl bg-card p-4 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="flex size-10 flex-none items-center justify-center rounded-full bg-primary/15 text-brand-ink [&_svg]:size-[18px]"><CalendarDays /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12.5px] text-muted-foreground">Next shift</span>
+              <span className="block truncate text-[15px] font-medium">{placeName(data, nextShift)}</span>
+              <span className="block text-[13px] text-muted-foreground">{nextShift.date === t ? "Today" : fmtDate(nextShift.date)}, {nextShift.start}–{nextShift.end} · {money(shiftPay(nextShift))}{m !== null ? ` · leave by ${hhmm(leaveBy(nextShift, m, earlyOf(data)))}` : ""}</span>
+            </span>
+            <ArrowRight className="size-4 flex-none text-muted-foreground" aria-hidden />
+          </button>
+        ) : (
+          <button type="button" onClick={() => go("board")} className="rounded-xl bg-card p-4 text-left text-[14px] hover:bg-secondary">
+            <span className="block font-medium">No shifts booked</span>
+            <span className="block text-[13px] text-muted-foreground">Find one near you on the Shift Board</span>
+          </button>
+        )}
+      </div>
+    )
+  }
   const sections: { tab: Tab; icon: ReactNode; title: string; text: string; stat: string }[] = [
     { tab: "shifts", icon: <CalendarDays />, title: "My shifts", text: "Booked work on a calendar, with what it pays. Syncs to Google Calendar.", stat: nextShift ? `Next: ${fmtDate(nextShift.date)}, ${nextShift.start} · ${placeName(data, nextShift)} · ${money(shiftPay(nextShift))}` : "Nothing booked" },
     { tab: "log", icon: <PillIcon />, title: "Log", text: "Services, hours and journeys as you do them.", stat: `${plural(data.entries.filter((e) => e.date.startsWith(thisMonth.ym)).length, "entry", "entries")} this month` },
