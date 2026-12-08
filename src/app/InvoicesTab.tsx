@@ -6,8 +6,9 @@ import { compactUI, openOnWeb } from "@/lib/compact"
 import { PastInvoicesDialog } from "./PastInvoices"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, monthly, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
+import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
 import { MonthlyBars } from "./charts"
+import { EARN_RANGES, earnings, type EarnRange } from "@/lib/earnings"
 import { useApp } from "./ctx"
 import { Callout, Chips, Empty, Ledger, Panel, Pill } from "./bits"
 import { markPaid } from "./dialogs"
@@ -40,7 +41,6 @@ export function InvoicesTab() {
   const paidDays = data.invoices.map(daysToPay).filter((x): x is number => x !== null)
   const avgDays = paidDays.length ? Math.round(paidDays.reduce((a, b) => a + b, 0) / paidDays.length) : null
   const notes = insights(data)
-  const series = monthly(data, 6)
   const owedMap: Record<string, { key: string; clientId?: string; name: string; amount: number; overdue: number; count: number; oldest: string }> = {}
   for (const { i, s } of out) {
     const key = i.clientId || "name:" + (i.to.name || "—")
@@ -151,9 +151,7 @@ export function InvoicesTab() {
         </Panel>
       )}
 
-      <Panel title="Last six months" aside="By the month you did the work">
-        <MonthlyBars points={series} />
-      </Panel>
+      <EarningsPanel />
 
       {owedBy.length > 0 && (
         <Panel title="Owed to you, by pharmacy">
@@ -409,5 +407,38 @@ function InvoiceActions({ it, p, onClose, onRemove }: { it: Item; p: Profile; on
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Earnings by the month the work was done, over a chosen range, against the period before. */
+function EarningsPanel() {
+  const { data } = useApp()
+  const [range, setRangeState] = useState<EarnRange>(() => { try { const v = sessionStorage.getItem("kasa_earn") as EarnRange | null; return v && EARN_RANGES.some(([k]) => k === v) ? v : "6" } catch { return "6" } })
+  const setRange = (v: EarnRange) => { setRangeState(v); try { sessionStorage.setItem("kasa_earn", v) } catch { /* private mode */ } }
+  const e = earnings(data, range)
+  const pct = e.loggedChange === null ? null : Math.round(e.loggedChange * 100)
+  return (
+    <Panel title="Earnings" aside="By the month you did the work">
+      <div className="grid gap-4">
+        <Chips<EarnRange> label="Date range" value={range} options={EARN_RANGES} onChange={setRange} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="text-[12.5px] text-muted-foreground">Work logged, {e.label}</p>
+            <p className="num text-[22px] font-medium">{money(e.logged)}</p>
+            <p className="text-[13px]">
+              {pct === null ? <span className="text-muted-foreground">Nothing logged in {e.prevLabel} to compare with.</span>
+                : <><span className={cn("num font-medium", pct > 0 ? "text-ok-ink" : pct < 0 ? "text-warn" : "")}>{pct > 0 ? "Up" : pct < 0 ? "Down" : "Level"}{pct !== 0 && ` ${Math.abs(pct)}%`}</span> <span className="text-muted-foreground">on {e.prevLabel} ({money(e.prevLogged)})</span></>}
+            </p>
+          </div>
+          <div>
+            <p className="text-[12.5px] text-muted-foreground">Paid for so far</p>
+            <p className="num text-[22px] font-medium">{money(e.paid)}</p>
+            <p className="text-[13px] text-muted-foreground">{e.logged > 0 ? `${Math.round((e.paid / e.logged) * 100)}% of the work logged` : "Once work is logged"}</p>
+          </div>
+        </div>
+        <MonthlyBars points={e.points} prev={e.prev} />
+        <p className="text-[12px] text-muted-foreground">{range === "taxyear" ? "Compared with the same months of the last tax year." : `Compared with the ${range} months before.`} {monthLabel(today().slice(0, 7)).split(" ")[0]} isn’t over yet, so it’s compared part-way through. Payments aren’t compared, as older work has had longer to be paid.</p>
+      </div>
+    </Panel>
   )
 }

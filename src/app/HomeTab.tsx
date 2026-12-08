@@ -3,7 +3,7 @@ import type { ReactNode } from "react"
 import { useEffect, useState } from "react"
 import { ArrowRight, CalendarDays, Calculator, Car, ChartColumn, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
 import { upcomingPayments } from "@/lib/taxPlan"
-import { callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
+import { addDays, callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
 import { useApp, type Tab } from "./ctx"
 import { placeName, shiftPay, toLog, upcoming } from "@/lib/shifts"
 import { Panel } from "./bits"
@@ -15,7 +15,7 @@ import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
 import { linkStatus, useLinkEvents } from "./useInvoiceLinks"
 import { useBookedShifts } from "./useBookedShifts"
 import { reachOf, reachText } from "@/lib/board"
-import { loadDriveTimes, markSeen, newNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
+import { loadDriveTimes, markSeen, newNearby, openNearby, notifyNewShifts, refreshBoard, setBoardAdmin, useBoard } from "./useBoard"
 import { STATUS_TEXT } from "./BoardTab"
 import { SellaCard } from "./Sella"
 import { compactUI } from "@/lib/compact"
@@ -70,6 +70,12 @@ export function HomeTab() {
   // Shift board: new shifts near you, news on your applications, and people applying for your posts
   const fresh = newNearby(home, reach, me.uid)
   if (fresh.length) todo.push({ tone: "info", text: `${fresh.length === 1 ? `New shift near you: ${fresh[0].pharmacyName}, ${fmtDate(fresh[0].date)}` : `${fresh.length} new shifts within ${reachText(reach)}`} in Find a shift.`, cta: "See shifts", act: () => { markSeen(fresh.map((s) => s.id)); go("board") } })
+  // Nothing booked for the next two weeks: point them at Find a shift (with how many are open near them, if we know)
+  const bookedSoon = data.shifts.some((s) => !s.cancelled && s.date >= t && s.date <= addDays(t, 13))
+  if (!bookedSoon && !fresh.length && (data.shifts.length > 0 || board.open)) {
+    const near = openNearby(home, reach, me.uid, t)
+    todo.push({ tone: "info", text: `Nothing booked in the next two weeks.${near.length ? ` ${near.length === 1 ? "1 shift is" : `${near.length} shifts are`} open within ${reachText(reach)} in Find a shift.` : " Look for one near you in Find a shift."}`, cta: "Find a shift", act: () => go("board") })
+  }
   const waiting = board.applicants.filter((i) => i.status === "pending" && i.shift.date >= today())
   if (waiting.length) todo.push({ tone: "warn", text: `${waiting.length === 1 ? `${waiting[0].name} wants your shift at ${waiting[0].shift.pharmacyName}, ${fmtDate(waiting[0].shift.date)}` : `${waiting.length} locums want your shifts`}. Book one or say no.`, cta: "See applicants", act: () => go("board") })
   for (const i of board.interests) {

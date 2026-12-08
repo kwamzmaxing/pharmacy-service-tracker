@@ -732,13 +732,17 @@ export type MonthPoint = { ym: string; label: string; logged: number; paid: numb
  */
 export function monthly(d: Data, n = 6): MonthPoint[] {
   const now = new Date()
+  return monthlyFrom(d, now.getFullYear(), now.getMonth() - (n - 1), n)
+}
+/** `n` months starting from `month` (0-based, may be negative or over 11) of `year`, as `monthly`. */
+export function monthlyFrom(d: Data, year: number, month: number, n: number): MonthPoint[] {
   const out: MonthPoint[] = []
   const paidIds = new Set(d.invoices.filter((i) => i.status === "paid").map((i) => i.id))
   // Paid invoices whose entries are no longer in the log (e.g. older data) count in the month they were issued
   const linked = new Set(d.entries.map((e) => e.invoiceId).filter(Boolean))
   const unlinkedPaid = d.invoices.filter((i) => i.status === "paid" && !linked.has(i.id))
-  for (let k = n - 1; k >= 0; k--) {
-    const m = new Date(now.getFullYear(), now.getMonth() - k, 1)
+  for (let k = 0; k < n; k++) {
+    const m = new Date(year, month + k, 1)
     const ym = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`
     out.push({
       ym,

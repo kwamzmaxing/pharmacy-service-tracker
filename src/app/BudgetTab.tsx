@@ -17,6 +17,8 @@ import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
+import { SpendPanel } from "./SpendPanel"
+import { spendView } from "@/lib/spend"
 import { Chips, Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
 
@@ -73,9 +75,10 @@ export function BudgetTab() {
   if (compactUI()) return (
     <div className="grid gap-5">
       <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
-      <YearSoFar />
       <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
       {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
+      {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(pots, amountOf, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />}
+      <YearSoFar />
       <Ledger cells={[
         { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
         { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
@@ -116,6 +119,7 @@ export function BudgetTab() {
       )}
 
       {section === "overview" && <>
+        {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(pots, amountOf, m.total)} basis={b.basis} period={m.label} onPlan={() => setSection("plan")} />}
         <YearSoFar />
         <Ledger cells={[
           { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },

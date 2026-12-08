@@ -15,7 +15,7 @@ function niceMax(v: number) {
 const short = (v: number) => (v >= 1000 ? `£${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : `£${Math.round(v)}`)
 
 /** Per month worked: work logged vs how much of it has been paid for. Grouped bars, one y-axis, hover for exact values. */
-export function MonthlyBars({ points }: { points: MonthPoint[] }) {
+export function MonthlyBars({ points, prev }: { points: MonthPoint[]; prev?: MonthPoint[] }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(600)
   const [hover, setHover] = useState<number | null>(null)
@@ -29,13 +29,16 @@ export function MonthlyBars({ points }: { points: MonthPoint[] }) {
   }, [])
 
   const h = 200, padL = 44, padR = 8, padT = 10, padB = 26
-  const max = niceMax(Math.max(...points.flatMap((p) => [p.logged, p.paid])))
+  const max = niceMax(Math.max(...points.flatMap((p) => [p.logged, p.paid]), ...(prev || []).map((p) => p.logged)))
   const ticks = [0, max / 2, max]
   const plotW = Math.max(120, w - padL - padR)
   const band = plotW / points.length
   const barW = Math.min(18, Math.max(6, (band - 14) / 2))
   const y = (v: number) => padT + (h - padT - padB) * (1 - v / max)
   const empty = points.every((p) => !p.logged && !p.paid)
+  // With many months on a narrow screen, label every other month
+  const every = band < 34 ? 2 : 1
+  const prevName = (i: number) => prev?.[i] ? new Date(Number(prev[i].ym.slice(0, 4)), Number(prev[i].ym.slice(5)) - 1, 1).toLocaleDateString("en-GB", { month: "short", year: "numeric" }) : ""
 
   return (
     <div className="grid gap-3">
@@ -44,6 +47,7 @@ export function MonthlyBars({ points }: { points: MonthPoint[] }) {
           {SERIES.map((s) => (
             <li key={s.key} className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: s.color }} />{s.label}</li>
           ))}
+          {prev?.some((q) => q.logged > 0) && <li className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded-full bg-foreground/70" />Logged, previous period</li>}
         </ul>
         <button type="button" className="text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>
           {table ? "Show chart" : "Show as table"}
@@ -53,8 +57,8 @@ export function MonthlyBars({ points }: { points: MonthPoint[] }) {
       {table ? (
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
-            <thead><tr className="text-left text-[11px] uppercase tracking-[0.06em] text-muted-foreground"><th className="py-1.5 font-bold">Month</th><th className="py-1.5 text-right font-bold">Logged</th><th className="py-1.5 text-right font-bold">Paid for</th></tr></thead>
-            <tbody className="divide-y">{points.map((p) => <tr key={p.ym}><td className="py-1.5">{p.label}</td><td className="num py-1.5 text-right">{money(p.logged)}</td><td className="num py-1.5 text-right">{money(p.paid)}</td></tr>)}</tbody>
+            <thead><tr className="text-left text-[11px] uppercase tracking-[0.06em] text-muted-foreground"><th className="py-1.5 font-bold">Month</th><th className="py-1.5 text-right font-bold">Logged</th><th className="py-1.5 text-right font-bold">Paid for</th>{prev && <th className="py-1.5 text-right font-bold">Logged, previous</th>}</tr></thead>
+            <tbody className="divide-y">{points.map((p, i) => <tr key={p.ym}><td className="py-1.5">{p.label}</td><td className="num py-1.5 text-right">{money(p.logged)}</td><td className="num py-1.5 text-right">{money(p.paid)}</td>{prev && <td className="num py-1.5 text-right">{prev[i] ? `${money(prev[i].logged)} (${prevName(i)})` : "—"}</td>}</tr>)}</tbody>
           </table>
         </div>
       ) : (
@@ -81,13 +85,14 @@ export function MonthlyBars({ points }: { points: MonthPoint[] }) {
                     const d = bh <= 0 ? "" : `M${x},${y(0)} V${top + r} Q${x},${top} ${x + r},${top} H${x + barW - r} Q${x + barW},${top} ${x + barW},${top + r} V${y(0)} Z`
                     return d ? <path key={s.key} d={d} style={{ fill: s.color }} /> : null
                   })}
-                  <text x={cx} y={h - 8} textAnchor="middle" className="fill-muted-foreground text-[11px]">{p.label}</text>
+                  {prev?.[i] && prev[i].logged > 0 && <line x1={cx - barW - 4} x2={cx + barW + 4} y1={y(prev[i].logged)} y2={y(prev[i].logged)} stroke="hsl(var(--foreground) / 0.7)" strokeWidth={2} strokeLinecap="round" />}
+                  {i % every === 0 && <text x={cx} y={h - 8} textAnchor="middle" className="fill-muted-foreground text-[11px]">{p.label}</text>}
                   <rect x={padL + band * i} y={0} width={band} height={h} fill="transparent" onMouseEnter={() => setHover(i)} onClick={() => setHover(hover === i ? null : i)} />
                 </g>
               )
             })}
           </svg>
-          {empty && <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-[13px] text-muted-foreground">Nothing logged in the last six months yet.</p>}
+          {empty && <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-[13px] text-muted-foreground">Nothing logged in these months yet.</p>}
           {hover !== null && !empty && (
             <div
               className="pointer-events-none absolute top-0 z-10 min-w-[150px] -translate-x-1/2 rounded-md border bg-popover px-3 py-2 text-[12.5px] shadow-md"
@@ -101,6 +106,12 @@ export function MonthlyBars({ points }: { points: MonthPoint[] }) {
                   <span className="num font-semibold">{money(points[hover][s.key])}</span>
                 </div>
               ))}
+              {prev?.[hover] && (
+                <div className="mt-1 flex items-center justify-between gap-4 border-t pt-1">
+                  <span className="text-muted-foreground">Logged in {prevName(hover)}</span>
+                  <span className="num font-semibold">{money(prev[hover].logged)}</span>
+                </div>
+              )}
             </div>
           )}
         </div>

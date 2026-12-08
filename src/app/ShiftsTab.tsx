@@ -17,6 +17,8 @@ import {
   shiftMonth, shiftPay, shiftTimes, thisMonth, timeText, toLog, totals, upcoming, weekStart,
 } from "@/lib/shifts"
 import { useApp } from "./ctx"
+import { openNearby, useBoard } from "./useBoard"
+import { reachOf } from "@/lib/board"
 import { Callout, Empty, Ledger, Panel } from "./bits"
 import { ShiftDialog, type ShiftDraft } from "./ShiftDialog"
 import { GettingTherePanel, useTravel } from "./GettingThere"
@@ -38,6 +40,8 @@ export function ShiftsTab() {
 
   const now = new Date()
   const next = upcoming(data, now)
+  useBoard() // re-render when the board loads, for the count of open shifts nearby
+  const nearby = openNearby(data.profile.boardHome, reachOf(data.profile), me.uid, today())
   const pending = toLog(data, now)
   const t0 = today()
   const wk = weekStart(t0)
@@ -195,8 +199,11 @@ export function ShiftsTab() {
       <Panel title="Coming up" aside={next.length ? `${plural(next.length, "shift")} · ${money(next.reduce((a, s) => a + shiftPay(s), 0))}` : undefined}>
         {!next.length ? (
           <Empty title="No shifts booked">
-            <p className="mb-4">Add the shifts you’ve agreed to, with the rate, and see what’s coming in.</p>
-            <Button size="sm" onClick={() => setDraft({ date: t0 })}><Plus /> Book a shift</Button>
+            <p className="mb-4">{nearby.length ? `${nearby.length === 1 ? "1 shift is" : `${nearby.length} shifts are`} open near you in Find a shift. ` : "Look for work near you in Find a shift, or "}{nearby.length ? "Or add" : "add"} the shifts you’ve already agreed to.</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button size="sm" onClick={() => go("board")}><Search /> Find a shift</Button>
+              <Button size="sm" variant="outline" onClick={() => setDraft({ date: t0 })}><Plus /> Book a shift</Button>
+            </div>
           </Empty>
         ) : (
           <ul className="divide-y">
