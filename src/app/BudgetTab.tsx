@@ -10,7 +10,7 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, monthLabel, today, uid, type Budget, type IncomeKind, type MonthPlan, blankPlan, type OtherIncome, type Pot, type SaverStyle } from "@/lib/model"
-import { allocated, BASES, KIND_COLOR, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
+import { allocated, BASES, goalsInSplit, KIND_COLOR, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
 import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
@@ -57,10 +57,29 @@ export function BudgetTab() {
   const alloc = isCustom ? allocated(b.custom) : sug.pots.length ? 100 : 0
   const free = Math.max(0, 100 - alloc)
   const over = Math.max(0, alloc - 100)
-  const saving = pots.filter((p) => p.kind === "savings" || p.kind === "emergency" || p.kind === "invest").reduce((a, p) => a + amountOf(p), 0)
 
-  const slices: Slice[] = pots.map((p) => ({ id: p.id, label: p.name || "Unnamed pot", value: amountOf(p), color: potColor(p.color) }))
-  if (isCustom && free > 0 && m.total > 0) slices.push({ id: "free", label: "Not allocated yet", value: (m.total * free) / 100, color: UNALLOCATED })
+  // Savings goals show in the pie as their own slices, carved out of the savings pots (then out of what isn't allocated)
+  const freeAmt = isCustom && m.total > 0 ? (m.total * free) / 100 : 0
+  const gs = goalsInSplit(b.goals, b.basis === "next" ? nextYm : thisYm, pots, amountOf, freeAmt)
+  const goalFromFree = gs.shares.filter((x) => x.from === "free").reduce((a, x) => a + x.amount, 0)
+  const tint = (c: string, i: number) => `color-mix(in oklab, ${c} ${Math.max(45, 82 - i * 14)}%, hsl(var(--card)))`
+  const rows: (Slice & { sub?: boolean })[] = []
+  for (const p of pots) {
+    const mine = gs.shares.filter((x) => x.from === p.id)
+    const rest = mine.length ? gs.left[p.id] : amountOf(p)
+    if (!mine.length || rest > 0.004) rows.push({ id: p.id, label: mine.length ? `${p.name || "Unnamed pot"} (rest)` : p.name || "Unnamed pot", value: rest, color: potColor(p.color) })
+    mine.forEach((x, i) => rows.push({ id: "g:" + x.id, label: x.name, value: x.amount, color: tint(potColor(p.color), i), sub: true }))
+  }
+  gs.shares.filter((x) => x.from === "free").forEach((x, i) => rows.push({ id: "g:" + x.id, label: x.name, value: x.amount, color: tint(potColor(KIND_COLOR.savings), i), sub: true }))
+  if (isCustom && gs.free > 0.004) rows.push({ id: "free", label: "Not allocated yet", value: gs.free, color: UNALLOCATED })
+  const saving = pots.filter((p) => p.kind === "savings" || p.kind === "emergency" || p.kind === "invest").reduce((a, p) => a + amountOf(p), 0) + goalFromFree
+  const slices: Slice[] = rows.map(({ id, label, value, color }) => ({ id, label, value, color }))
+  // Goals paid from unallocated money count as savings in "Available to spend"
+  const goalPot: Pot = { id: "goals-free", name: "Savings goals", pct: 0, color: KIND_COLOR.savings, kind: "savings" }
+  const spendPots = goalFromFree > 0 ? [...pots, goalPot] : pots
+  const spendAmount = (p: Pot) => (p.id === goalPot.id ? goalFromFree : amountOf(p))
+  const goalNote = gs.short > 0 ? <p className="text-[12.5px] text-warn">Your savings goals need {money(gs.short)} a month more than your split leaves for savings. {isCustom ? "Give a savings pot more in Plan, or lower a goal." : "Try a later date, or look at what you pay each month."}</p>
+    : gs.shares.length ? <p className="text-[12.5px] text-muted-foreground">Your savings goals are shown as their own slices{isCustom ? `, taken from your savings and investing pots${goalFromFree > 0 ? ", then from what isn’t allocated yet" : ""}` : ", inside the savings pot"}. They update as you change them in Goals & savings.</p> : null
 
   function startOwnSplit(from: "suggestion" | "starter") {
     setB((x) => {
@@ -77,7 +96,7 @@ export function BudgetTab() {
       <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
       <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
       {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
-      {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(pots, amountOf, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />}
+      {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />}
       <YearSoFar />
       <Ledger cells={[
         { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
@@ -88,7 +107,7 @@ export function BudgetTab() {
         {m.total <= 0 || !pots.length ? (
           <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>
         ) : (
-          <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
+          <div className="grid gap-3"><Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />{goalNote}</div>
         )}
       </Panel>
       {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
@@ -119,7 +138,7 @@ export function BudgetTab() {
       )}
 
       {section === "overview" && <>
-        {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(pots, amountOf, m.total)} basis={b.basis} period={m.label} onPlan={() => setSection("plan")} />}
+        {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => setSection("plan")} />}
         <YearSoFar />
         <Ledger cells={[
           { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
@@ -131,15 +150,18 @@ export function BudgetTab() {
           <Panel title={isCustom ? "Your split" : "Suggested split"} aside={<button type="button" onClick={() => setSection("plan")} className="text-[13px] font-medium text-brand-ink hover:underline">Change it →</button>}>
             <div className="grid items-center gap-6 md:grid-cols-[220px_1fr] md:gap-10">
               <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
-              <ul className="grid gap-1 text-[14px]" aria-label="Pots">
-                {pots.map((p) => (
-                  <li key={p.id} onMouseEnter={() => setHot(p.id)} onMouseLeave={() => setHot(null)} className={cn("grid grid-cols-[12px_1fr_auto] items-baseline gap-x-3 rounded-lg px-2 py-1.5", hot === p.id && "bg-secondary")}>
-                    <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: potColor(p.color) }} />
-                    <span className="min-w-0 truncate">{p.name || "Unnamed pot"}</span>
-                    <span className="num whitespace-nowrap">{money(amountOf(p))}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="grid gap-3">
+                <ul className="grid gap-1 text-[14px]" aria-label="Pots">
+                  {rows.map((r) => (
+                    <li key={r.id} onMouseEnter={() => setHot(r.id)} onMouseLeave={() => setHot(null)} className={cn("grid grid-cols-[12px_1fr_auto] items-baseline gap-x-3 rounded-lg px-2 py-1.5", r.sub && "ml-4", hot === r.id && "bg-secondary")}>
+                      <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: r.color }} />
+                      <span className="min-w-0 truncate">{r.sub ? <><span className="text-muted-foreground">Goal: </span>{r.label}</> : r.label}</span>
+                      <span className="num whitespace-nowrap">{money(r.value)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {goalNote}
+              </div>
             </div>
           </Panel>
         )}

@@ -9,6 +9,7 @@ import { useApp } from "./ctx"
 import { Empty, Field, MoneyField, Panel, Pill } from "./bits"
 import { JourneyForm } from "./JourneyForm"
 import { QuickLog } from "./QuickLog"
+import { LogToday } from "./LogToday"
 import { identifierWarnings, PRESET_DESCRIPTIONS } from "@/lib/quickLog"
 import { cn } from "@/lib/utils"
 
@@ -18,7 +19,8 @@ export function LogTab() {
   const { data, commit, ask, logMode } = useApp()
   const [editingId, setEditingId] = useState<string | null>(null)
   // "Log a service" opens the quick tally; the full form is one tab along
-  const [mode, setMode] = useState<"quick" | "service" | "hours" | "journey">(logMode === "service" || (compactUI() && logMode === "hours") ? "quick" : logMode)
+  // "Today" (the shift, its mileage and the quick tally) unless they asked for the journey form
+  const [mode, setMode] = useState<"quick" | "service" | "hours" | "journey">(logMode === "journey" ? "journey" : "quick")
   const editing = editingId ? data.entries.find((e) => e.id === editingId) : undefined
 
   const lastClient = (data.meta.lastClientId as string | undefined) ?? ""
@@ -115,17 +117,22 @@ export function LogTab() {
 
   return (
     <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
-      <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : mode === "quick" ? "Quick service log" : "Add to your log"} aside={!editing && (
-        <div role="tablist" aria-label="What to add" className="flex rounded-full bg-secondary p-1">
-          {([["quick", "Quick"], ["service", "Service"], ["hours", "Hours"], ["journey", "Journey"]] as const).filter(([k]) => !(compactUI() && k === "hours")).map(([k, l]) => (
-            <button key={k} role="tab" type="button" aria-selected={mode === k} onClick={() => setMode(k)}
-              className={cn("rounded-full px-4 py-1.5 text-[13.5px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", mode === k && "bg-background text-foreground")}>
-              {l}
-            </button>
-          ))}
-        </div>
-      )}>
-        {mode === "quick" && !editing ? <QuickLog onFullForm={() => setMode("service")} /> : mode === "journey" && !editing ? <JourneyForm /> : mode === "hours" && !editing ? (
+      <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : mode === "quick" ? "Today" : mode === "service" ? "Add a service" : mode === "hours" ? "Hours without a booked shift" : "Add a journey"}
+        aside={!editing && mode !== "quick" && <button type="button" onClick={() => setMode("quick")} className="text-[13px] font-medium text-brand-ink hover:underline">← Back to today</button>}>
+        {mode === "quick" && !editing && (
+          <div className="mb-5 grid gap-5">
+            <LogToday />
+          </div>
+        )}
+        {mode === "quick" && !editing ? <>
+          <QuickLog onFullForm={() => setMode("service")} />
+          <div className="mt-5 flex flex-wrap items-center gap-2 border-t pt-4 text-[13px]">
+            <span className="text-muted-foreground">Something else?</span>
+            {([["service", "A service with details"], ...(compactUI() ? [] : [["hours", "Hours without a shift"]]), ["journey", "A journey"]] as [typeof mode, string][]).map(([k, l]) => (
+              <button key={k} type="button" onClick={() => setMode(k)} className="rounded-full border px-3 py-1.5 font-medium transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{l}</button>
+            ))}
+          </div>
+        </> : mode === "journey" && !editing ? <JourneyForm /> : mode === "hours" && !editing ? (
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); saveHours() }}>
           {pharmacyPicker}
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">

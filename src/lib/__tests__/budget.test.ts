@@ -276,3 +276,34 @@ describe("Goals planner and shifts", () => {
     expect(typicalShift(newData("T"), "2026-12-08")).toBeNull()
   })
 })
+
+describe("goalsInSplit", () => {
+  it("carves goals out of savings pots, then unallocated money, and reports any shortfall", async () => {
+    const { goalsInSplit } = await import("../budget")
+    const pots = [
+      { id: "t", name: "Tax", pct: 30, color: 0, kind: "tax" as const },
+      { id: "s", name: "Savings", pct: 10, color: 1, kind: "savings" as const },
+    ]
+    const amt = (p: { pct: number }) => (4000 * p.pct) / 100
+    const goal = (id: string, monthly: number) => ({ id, name: id, target: 10000, saved: 0, by: "2030-01", monthly })
+    const r = goalsInSplit([goal("Car", 300), goal("Holiday", 400)], "2026-12", pots, amt, 200)
+    expect(r.shares).toEqual([
+      { id: "Car@s", name: "Car", amount: 300, from: "s" },
+      { id: "Holiday@s", name: "Holiday", amount: 100, from: "s" },
+      { id: "Holiday@free", name: "Holiday", amount: 200, from: "free" },
+    ])
+    expect(r.left.s).toBe(0)
+    expect(r.free).toBe(0)
+    expect(r.short).toBe(100)
+  })
+  it("keeps a goal in one pot when one pot covers it", async () => {
+    const { goalsInSplit } = await import("../budget")
+    const pots = [
+      { id: "s", name: "Savings", pct: 6, color: 1, kind: "savings" as const },
+      { id: "i", name: "Investing", pct: 8, color: 2, kind: "invest" as const },
+    ]
+    const r = goalsInSplit([{ id: "H", name: "Holiday", target: 3000, saved: 0, by: "2030-01", monthly: 250 }], "2026-12", pots, (p) => (4000 * p.pct) / 100, 0)
+    expect(r.shares).toEqual([{ id: "H@i", name: "Holiday", amount: 250, from: "i" }])
+    expect(r.left).toEqual({ s: 240, i: 70 })
+  })
+})

@@ -2,6 +2,7 @@ import { useState } from "react"
 import { toast } from "sonner"
 import { ArrowLeft, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { clientStats, fmtDate, invStatus, money, plural, uid, type Client, type Data } from "@/lib/model"
 import { useApp } from "./ctx"
@@ -111,7 +112,7 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
     commit((d) => void ((d.clients.find((x) => x.id === c.id) as Record<string, unknown>)[k] = v), "Saved ✓")
   }
   const text = (k: keyof Client, label: string, o: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}) => (
-    <Field key={k + c[k]} id={"cl-" + k} label={label} defaultValue={c[k]} onBlur={(e) => set(k, e.target.value.trim())} {...o} />
+    <Field key={k + String(c[k] ?? "")} id={"cl-" + k} label={label} defaultValue={String(c[k] ?? "")} onBlur={(e) => set(k, e.target.value.trim())} {...o} />
   )
   async function remove() {
     const ok = await ask({
@@ -182,6 +183,10 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
           <AreaField key={"address" + c.address} id="cl-address" label="Address" className="sm:col-span-2" defaultValue={c.address} onBlur={(e) => set("address", e.target.value.trim())} />
           <AreaField key={"notes" + c.notes} id="cl-notes" label="Notes" className="sm:col-span-2" placeholder="e.g. parking, who signs off hours, preferred invoice day" defaultValue={c.notes} onBlur={(e) => set("notes", e.target.value.trim())} />
         </div>
+        <label className="mt-3 flex items-center justify-between gap-4 rounded-xl border px-3.5 py-3 text-[13.5px]">
+          <span><span className="block font-medium">They pay mileage</span><span className="block text-[12.5px] text-muted-foreground">After a shift here, the Log offers to add the drive there and back.</span></span>
+          <Switch checked={!c.noMileage} onCheckedChange={(v) => commit((d) => { const x = d.clients.find((q) => q.id === c.id); if (x) x.noMileage = v ? undefined : true }, "Saved ✓")} aria-label="They pay mileage" />
+        </label>
         <p className="mt-3 text-[12.5px] text-muted-foreground">New invoices use these details. Invoices you’ve already sent keep the details they were made with.</p>
       </Panel>
 

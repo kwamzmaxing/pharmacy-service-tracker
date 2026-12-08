@@ -57,7 +57,7 @@ export function GoalsPanel({ goals, setB, ask, plan, usesList }: {
         </div>
       ) : (
         <>
-          {!usesList && <p className="mb-4 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">Your goals are built into “Suggested for me”. “My own” uses the percentages you set, so it doesn’t change for them.</p>}
+          {!usesList && <p className="mb-4 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">Your goals show in your split’s pie on Overview, taken from your savings pots first, then from what isn’t allocated yet. Your percentages stay as you set them.</p>}
           {over && (
             <p role="alert" className="mb-4 flex gap-2 rounded-xl bg-warn-tint px-4 py-3 text-[13.5px]">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />

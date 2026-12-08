@@ -257,6 +257,35 @@ export function goalPlanned(g: SavingsGoal, ym: string) {
   const own = num(g.monthly)
   return goalLeft(g) <= 0 ? 0 : own > 0 ? Math.min(own, goalLeft(g)) : goalMonthly(g, ym)
 }
+/**
+ * Savings goals in the split: what each goal takes a month, carved out of the savings pots (savings first,
+ * then investing; a goal stays in one pot where one covers it), then out of whatever isn't allocated yet. `short` is what the goals need beyond that.
+ * In "Suggested for me" the savings pot already includes the goals, so it always covers them.
+ */
+export type GoalShare = { id: string; name: string; amount: number; from: string | "free" }
+export function goalsInSplit(goals: SavingsGoal[], ym: string, pots: Pot[], amountOf: (p: Pot) => number, free: number) {
+  const left: Record<string, number> = {}
+  for (const p of pots) left[p.id] = Math.max(0, amountOf(p))
+  const order = [...pots.filter((p) => p.kind === "savings"), ...pots.filter((p) => p.kind === "invest")]
+  let spare = Math.max(0, free), short = 0
+  const shares: GoalShare[] = []
+  for (const g of goals) {
+    let need = Math.round(goalPlanned(g, ym) * 100) / 100
+    if (need <= 0) continue
+    const name = g.name.trim() || "Savings goal"
+    // One pot that covers the whole goal is clearer than splitting it; otherwise take it pot by pot
+    const whole = order.find((p) => left[p.id] + 0.004 >= need)
+    if (whole) { shares.push({ id: `${g.id}@${whole.id}`, name, amount: need, from: whole.id }); left[whole.id] = Math.max(0, left[whole.id] - need); continue }
+    for (const p of order) {
+      const take = Math.min(need, left[p.id])
+      if (take > 0.004) { shares.push({ id: `${g.id}@${p.id}`, name, amount: take, from: p.id }); left[p.id] -= take; need -= take }
+    }
+    const fromFree = Math.min(need, spare)
+    if (fromFree > 0.004) { shares.push({ id: `${g.id}@free`, name, amount: fromFree, from: "free" }); spare -= fromFree; need -= fromFree }
+    if (need > 0.004) short += need
+  }
+  return { shares, left, free: spare, short: Math.round(short * 100) / 100 }
+}
 const ymShift = (ym: string, n: number) => { const i = ymIndex(ym) + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}` }
 /**
  * Missed months: when nothing's been recorded since an earlier month, how many months were missed, and

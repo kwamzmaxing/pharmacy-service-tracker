@@ -158,8 +158,10 @@ export type Column = { label: string; long?: string; value: number; note?: strin
  * Monthly totals as columns on one axis (magnitude per period), with a dashed average line,
  * a hover/tap tooltip, and a table view. One series, so one colour.
  */
-export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel = "Monthly average" }: {
+export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel = "Monthly average", average }: {
   points: Column[]; format: (v: number) => string; axis: (v: number) => string; ariaLabel: string; empty?: string; avgLabel?: string
+  /** Use this average instead of the plain mean of the columns (e.g. one weighted by hours). */
+  average?: number
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(600)
@@ -174,7 +176,7 @@ export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel =
   }, [table])
   const h = 230, padL = 46, padR = 10, padT = 16, padB = 26
   const isEmpty = points.every((p) => !p.value)
-  const avg = points.length ? points.reduce((a, p) => a + p.value, 0) / points.length : 0
+  const avg = average ?? (points.length ? points.reduce((a, p) => a + p.value, 0) / points.length : 0)
   const max = niceMax(Math.max(0, ...points.map((p) => p.value)))
   const plotW = Math.max(120, w - padL - padR)
   const slot = plotW / Math.max(1, points.length)

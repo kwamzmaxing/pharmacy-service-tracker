@@ -1,13 +1,12 @@
 // Home: where things stand, what needs doing, and a way into every part of the tracker.
 import type { ReactNode } from "react"
-import { useEffect, useState } from "react"
-import { ArrowRight, CalendarDays, Calculator, Car, ChartColumn, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
+import { useEffect } from "react"
+import { ArrowRight, CalendarDays, Calculator, Car, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
 import { upcomingPayments } from "@/lib/taxPlan"
 import { addDays, callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
 import { useApp, type Tab } from "./ctx"
 import { placeName, shiftPay, toLog, upcoming } from "@/lib/shifts"
 import { Panel } from "./bits"
-import { Donut, type Slice } from "./charts"
 import { ActivityList, LineChart, StatCard, type Activity } from "./dashCharts"
 import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
@@ -108,16 +107,6 @@ export function HomeTab() {
   if (missing.length) todo.push({ tone: "info", text: `Your invoices are missing ${missing.join(" and ")}.`, cta: "Add details", act: () => go("account") })
   if (!data.clients.length) todo.push({ tone: "info", text: "Save the pharmacies you work for so their details fill in on invoices.", cta: "Add a pharmacy", act: () => go("clients") })
 
-  // Where this tax year's work came from, by pharmacy (top four, then everything else)
-  const [hotSlice, setHotSlice] = useState<string | null>(null)
-  const byClient: Record<string, number> = {}
-  for (const e of data.entries) if (e.date >= tax.year.from && e.date <= tax.year.to) byClient[e.clientId || ""] = (byClient[e.clientId || ""] || 0) + entryAmt(e)
-  const ranked = Object.entries(byClient).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
-  const slices: Slice[] = ranked.slice(0, 4).map(([id, v], i) => ({ id: id || "none", label: id ? data.clients.find((c) => c.id === id)?.name || "Pharmacy" : "Not linked to a pharmacy", value: v, color: `var(--pot-${i})` }))
-  const rest = ranked.slice(4).reduce((a, [, v]) => a + v, 0)
-  if (rest > 0) slices.push({ id: "other", label: "Other pharmacies", value: rest, color: "hsl(var(--muted-foreground))" })
-  const workTotal = slices.reduce((a, x) => a + x.value, 0)
-
   // Recent activity across the tracker, newest first
   const activity: Activity[] = []
   for (const e of data.entries) {
@@ -188,8 +177,7 @@ export function HomeTab() {
   const sections: { tab: Tab; icon: ReactNode; title: string; text: string; stat: string }[] = [
     { tab: "shifts", icon: <CalendarDays />, title: "My shifts", text: "Booked work on a calendar, with what it pays. Syncs to Google Calendar.", stat: nextShift ? `Next: ${fmtDate(nextShift.date)}, ${nextShift.start} · ${placeName(data, nextShift)} · ${money(shiftPay(nextShift))}` : "Nothing booked" },
     { tab: "log", icon: <PillIcon />, title: "Log", text: "Services, hours and journeys as you do them.", stat: `${plural(data.entries.filter((e) => e.date.startsWith(thisMonth.ym)).length, "entry", "entries")} this month` },
-    { tab: "invoices", icon: <FileText />, title: "Invoices", text: "Create, send, chase and mark as paid.", stat: open.length ? `${plural(open.length, "unpaid invoice")}` : "Nothing outstanding" },
-    { tab: "insights", icon: <ChartColumn />, title: "Insights", text: "Services delivered, revenue by service, payment times and monthly trends.", stat: `${money(workTotal)} of work in ${tax.year.label}` },
+    { tab: "invoices", icon: <FileText />, title: "Invoices", text: "Create, send, chase and mark as paid. Reports show which pharmacies are worth it.", stat: open.length ? `${plural(open.length, "unpaid invoice")}` : "Nothing outstanding" },
     { tab: "expenses", icon: <Receipt />, title: "Expenses", text: "Costs and receipt photos, ready for your tax return.", stat: `${money(tax.expenses)} in ${tax.year.label}` },
     { tab: "tax", icon: <Calculator />, title: "Tax", text: "Income tax and National Insurance, estimated as you go.", stat: `Put aside about ${money(tax.reserve)} so far` },
     { tab: "budget", icon: <ChartPie />, title: "Financial hub", text: "Share out what comes in: tax, bills, savings and spending.", stat: data.budget.active === "custom" && data.budget.custom.length ? plural(data.budget.custom.length, "pot") + " in your split" : "Suggested split ready" },
@@ -227,30 +215,13 @@ export function HomeTab() {
 
       <NextSteps extras={todo} />
 
-      <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid gap-5 sm:gap-6">
         <Panel title="Earnings overview" aside="Last 12 months, by the month you did the work">
           <LineChart
             points={months.map((m) => ({ label: m.label, long: new Date(m.ym + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }), values: { logged: m.logged, paid: m.paid } }))}
             series={[{ key: "logged", label: "Work logged", color: "var(--series-logged)" }, { key: "paid", label: "Paid for so far", color: "var(--series-paid)" }]}
             format={money} axis={(v) => (v >= 1000 ? `£${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : `£${Math.round(v)}`)}
             ariaLabel="Work logged and paid for, by month worked, over the last 12 months" empty="Log some work to see your earnings here." />
-        </Panel>
-        <Panel title="Where your work comes from" aside={`${tax.year.label} tax year`}>
-          {slices.length ? (
-            <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-              <Donut slices={slices} total={workTotal} centreLabel="Work logged" active={hotSlice} onActive={setHotSlice} />
-              <ul className="grid grid-cols-[minmax(0,1fr)] gap-1.5 text-[13px]">
-                {slices.map((x) => (
-                  <li key={x.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2" onMouseEnter={() => setHotSlice(x.id)} onMouseLeave={() => setHotSlice(null)}>
-                    <span className="size-2.5 self-center rounded-[3px]" style={{ background: x.color }} />
-                    <span className="truncate">{x.label}</span>
-                    <span className="num text-muted-foreground">{Math.round((x.value / workTotal) * 100)}%</span>
-                    <span className="num col-start-2 font-medium text-foreground">{money(x.value)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : <p className="text-[13.5px] text-muted-foreground">Log work against a pharmacy to see the split here.</p>}
         </Panel>
       </div>
 
