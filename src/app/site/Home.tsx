@@ -85,7 +85,7 @@ const BOXES: Box[] = [
   { title: "My shifts", text: "Book work on a calendar synced to Google Calendar, with a reminder the evening before and a leave-by time for each shift.", shot: "shifts", alt: "The My shifts page: next shift, this week's pay and the leave-by time" },
   { title: "Tax, as you earn", text: "Income tax and National Insurance estimates, with the rates checked against GOV.UK. A guide, not financial advice.", shot: "tax", alt: "The Tax page: how much to put aside so far and a simple rule for each payment" },
   { title: "Financial hub", text: "Share out what comes in: tax first, then your bills, then saving and spending. Plan next month from the payments you’re expecting.", shot: "budget", alt: "The Accounting page: a chart sharing a month's income between tax, savings and spending", className: "lg:col-span-2" },
-  { title: "Insights", text: "Services delivered, revenue, outstanding invoices and who pays slowest, for this tax year or any period.", shot: "insights", alt: "The Insights page: services delivered, revenue, outstanding invoices and average time to pay" },
+  { title: "Reports", text: "Which pharmacies are really worth it after travel, who pays late, your hourly rate over time and your service mix.", shot: "insights", alt: "Reports: services delivered, revenue and average time to pay" },
 ]
 
 const TRUST = [

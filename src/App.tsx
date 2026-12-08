@@ -46,13 +46,12 @@ const ClientsTab = named(() => import("@/app/ClientsTab"), "ClientsTab")
 const ExpensesTab = named(() => import("@/app/ExpensesTab"), "ExpensesTab")
 const TaxTab = named(() => import("@/app/TaxTab"), "TaxTab")
 const BudgetTab = named(() => import("@/app/BudgetTab"), "BudgetTab")
-const InsightsTab = named(() => import("@/app/InsightsTab"), "InsightsTab")
 const ShiftsTab = named(() => import("@/app/ShiftsTab"), "ShiftsTab")
 const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
 const BlogTab = named(() => import("@/app/BlogTab"), "BlogTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
 /** An icon for each section (the sidebar on computers, "More" on phones). */
 const ICONS: Partial<Record<Tab, React.ReactNode>> = {
   home: <House />, shifts: <CalendarDays />, board: <MapPinned />, log: <NotebookPen />, invoices: <FileText />, insights: <ChartColumn />, expenses: <Receipt />,
@@ -98,7 +97,7 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
 const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "My shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
 function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean }) {
   const simple = compactUI()
-  const all: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Financial hub", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
+  const all: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Financial hub", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
   // The iPhone app keeps the day-to-day sections; the fuller ones open on the website
   const more = simple ? all.filter(([k]) => !WEB_ONLY.includes(k)) : all
   const onWeb = simple ? all.filter(([k]) => WEB_ONLY.includes(k)) : []
@@ -137,16 +136,21 @@ function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; du
   )
 }
 
-// The iPhone app links to sections kept on the website: kasarx.co.uk/?open=insights opens that section
+// The iPhone app links to sections kept on the website: kasarx.co.uk/?open=reports opens that section
 // once logged in (kept for the session, so it survives logging in first).
-const WEB_ONLY: Tab[] = ["insights", "blog"]
-const OPENABLE: string[] = [...WEB_ONLY, "budget", "tax", "invoices", "expenses", "clients"]
+const WEB_ONLY: Tab[] = ["blog"]
+const OPENABLE: string[] = [...WEB_ONLY, "insights", "reports", "budget", "tax", "invoices", "expenses", "clients"]
 try {
   const want = new URLSearchParams(location.search).get("open")
   if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)
 } catch { /* private mode */ }
 function wantedTab(): Tab | null {
-  try { const v = sessionStorage.getItem("pst_open"); sessionStorage.removeItem("pst_open"); return v && OPENABLE.includes(v) ? (v as Tab) : null } catch { return null }
+  try {
+    const v = sessionStorage.getItem("pst_open"); sessionStorage.removeItem("pst_open")
+    // Insights is now Reports, inside Invoices (older app links still say insights)
+    if (v === "insights" || v === "reports") { sessionStorage.setItem("kasa_inv_view", "reports"); return "invoices" }
+    return v && OPENABLE.includes(v) ? (v as Tab) : null
+  } catch { return null }
 }
 
 const meFrom = (u: User): Me => ({
@@ -382,7 +386,7 @@ export default function App() {
   useEffect(() => {
     if (phase !== "ready") return
     const t = setTimeout(() => {
-      for (const load of [() => import("@/app/SummaryTab"), () => import("@/app/AccountTab"), () => import("@/app/ClientsTab"), () => import("@/app/ExpensesTab"), () => import("@/app/TaxTab"), () => import("@/app/BudgetTab"), () => import("@/app/InsightsTab"), () => import("@/app/ShiftsTab"), () => import("@/app/BoardTab"), () => import("@/app/ServicesTab"), () => import("@/lib/pdf")]) load().catch(() => {})
+      for (const load of [() => import("@/app/SummaryTab"), () => import("@/app/AccountTab"), () => import("@/app/ClientsTab"), () => import("@/app/ExpensesTab"), () => import("@/app/TaxTab"), () => import("@/app/BudgetTab"), () => import("@/app/ShiftsTab"), () => import("@/app/BoardTab"), () => import("@/app/ServicesTab"), () => import("@/lib/pdf")]) load().catch(() => {})
     }, 2500)
     return () => clearTimeout(t)
   }, [phase])
@@ -425,7 +429,11 @@ export default function App() {
     vaultRef.current.save(d)
     if (message) toast(message)
   }, [])
-  const go = useCallback((t: Tab, mode: LogMode = "service") => { setWelcome(false); setLogMode(mode); setTab(t); setClientView(null); window.scrollTo({ top: 0 }) }, [])
+  const go = useCallback((t: Tab, mode: LogMode = "service") => {
+    // Insights became Reports, inside Invoices
+    if (t === "insights") { t = "invoices"; try { sessionStorage.setItem("kasa_inv_view", "reports") } catch { /* private mode */ } }
+    else if (t === "invoices") { try { sessionStorage.setItem("kasa_inv_view", "list") } catch { /* private mode */ } }
+    setWelcome(false); setLogMode(mode); setTab(t); setClientView(null); window.scrollTo({ top: 0 }) }, [])
   // iPhone app: tapping a reminder opens the right section
   useEffect(() => {
     if (phase !== "ready" || !isNative()) return
@@ -638,7 +646,6 @@ export default function App() {
           {tab === "expenses" && <ExpensesTab />}
           {tab === "tax" && <TaxTab />}
           {tab === "budget" && <BudgetTab />}
-          {tab === "insights" && <InsightsTab />}
           {tab === "account" && <AccountTab />}
           {tab === "admin" && admin && <AdminTab />}
           {tab === "blog" && <BlogTab />}

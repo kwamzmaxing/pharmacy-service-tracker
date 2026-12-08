@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
 import { MonthlyBars } from "./charts"
+import { Reports } from "./Reports"
 import { EARN_RANGES, earnings, type EarnRange } from "@/lib/earnings"
 import { useApp } from "./ctx"
 import { Callout, Chips, Empty, Ledger, Panel, Pill } from "./bits"
@@ -23,6 +24,9 @@ export function InvoicesTab() {
   const { data, me, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
   const [filter, setFilter] = useState<Filter>("all")
   const [past, setPast] = useState(false)
+  // Invoices, or Reports (which pharmacies are worth it, who pays late, rate per hour, mix)
+  const [view, setViewState] = useState<"list" | "reports">(() => { try { return sessionStorage.getItem("kasa_inv_view") === "reports" ? "reports" : "list" } catch { return "list" } })
+  const setView = (v: "list" | "reports") => { setViewState(v); try { sessionStorage.setItem("kasa_inv_view", v) } catch { /* private mode */ } }
   // Whether pharmacies have opened their links: checked now, then every minute while this page is open
   useEffect(() => {
     refreshLinkEvents(me.uid)
@@ -87,8 +91,20 @@ export function InvoicesTab() {
       onRemove={remove} onPast={() => setPast(true)} pastOpen={past} onPastClose={() => setPast(false)} />
   )
 
+  const switcher = <Chips<"list" | "reports"> label="Invoices or reports" value={view} onChange={setView} options={[["list", "Invoices"], ["reports", "Reports"]]} />
+  if (view === "reports") return (
+    <div className="grid gap-5 sm:gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-[20px] font-medium">Reports</h2>
+        {switcher}
+      </div>
+      <Reports />
+    </div>
+  )
+
   return (
     <div className="grid gap-5 sm:gap-6">
+      {switcher}
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-display text-[20px] font-medium">Invoices</h2>
         <div className="flex flex-wrap justify-end gap-2">
@@ -343,6 +359,7 @@ function SimpleInvoices({ all, owed, late, lateN, due, onRemove, onPast, pastOpe
       {view === "paid" && paid.length > 25 && (
         <p className="text-center text-[13px] text-muted-foreground">Showing the latest 25. <button type="button" className="font-semibold text-brand-ink" onClick={() => openOnWeb("?open=invoices")}>See them all on kasarx.co.uk</button></p>
       )}
+      <button type="button" onClick={() => openOnWeb("?open=reports")} className="justify-self-center text-[13px] font-medium text-brand-ink">Reports: which pharmacies are worth it, on kasarx.co.uk</button>
       <button type="button" onClick={onPast} className="justify-self-center text-[13px] font-medium text-brand-ink"><Upload className="mr-1 inline size-3.5" /> Add invoices you sent before using KASA.Rx</button>
 
       {sel && <InvoiceActions it={sel} p={data.profile} onClose={() => setOpen(null)} onRemove={() => { setOpen(null); onRemove(sel.i) }} />}
