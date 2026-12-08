@@ -43,6 +43,9 @@ export function BudgetTab() {
   const [section, setSectionState] = useState<HubSection>(() => { try { const v = sessionStorage.getItem("kasa_hub"); return v === "plan" || v === "goals" ? v : "overview" } catch { return "overview" } })
   const setSection = (v: HubSection) => { setSectionState(v); setHot(null); try { sessionStorage.setItem("kasa_hub", v) } catch { /* private mode */ } }
 
+  // The iPhone app's sections, remembered for this visit
+  const [appSec, setAppSecState] = useState<AppSection>(() => { try { const v = sessionStorage.getItem("kasa_hub_app"); return v === "split" || v === "goals" ? v : "overview" } catch { return "overview" } })
+  const setAppSec = (v: AppSection) => { setAppSecState(v); setHot(null); try { sessionStorage.setItem("kasa_hub_app", v) } catch { /* private mode */ } }
   const thisYm = today().slice(0, 7), nextYm = nextYmOf()
   // On the 1st, "Next month" has become this month: show it there, and next month starts blank
   useEffect(() => {
@@ -90,31 +93,62 @@ export function BudgetTab() {
     }, from === "suggestion" ? "Copied the suggestion. Change any pot you like ✓" : "Started a split you can change ✓")
   }
 
-  // iPhone app: the overview only. Planning and editing stay on the website.
-  if (compactUI()) return (
-    <div className="grid gap-5">
-      <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
-      <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
-      {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
-      {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />}
-      <YearSoFar />
-      <Ledger cells={[
-        { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
-        { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
-      ]} />
-      <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
-      <Panel title={isCustom ? "Your split" : "Suggested split"}>
-        {m.total <= 0 || !pots.length ? (
-          <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>
-        ) : (
-          <div className="grid gap-3"><Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />{goalNote}</div>
-        )}
-      </Panel>
-      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
-      <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>
-      <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>
-    </div>
-  )
+  // iPhone app: three short sections instead of one long scroll. Planning and editing stay on the website.
+  if (compactUI()) {
+    const basisPicker = (
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="text-muted-foreground">Worked out from</span>
+        <Select value={b.basis} onValueChange={(v) => setB((x) => { x.basis = v as typeof b.basis; x.basisFor = v === "next" ? nextYm : undefined })}>
+          <SelectTrigger aria-label="Work it out from" className="h-9 w-auto gap-2 rounded-full bg-secondary px-4 text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
+          <SelectContent>{BASES.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+        </Select>
+      </div>
+    )
+    return (
+      <div className="grid gap-5">
+        <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
+        <HubTabs value={appSec} onChange={setAppSec} sections={APP_SECTIONS} />
+
+        {appSec === "overview" && <>
+          {basisPicker}
+          {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
+          {m.total > 0 && pots.length > 0
+            ? <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />
+            : <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>}
+          <YearSoFar />
+        </>}
+
+        {appSec === "split" && <>
+          {basisPicker}
+          <Panel title={isCustom ? "Your split" : "Suggested split"}>
+            {m.total <= 0 || !pots.length ? (
+              <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>
+            ) : (
+              <div className="grid gap-3">
+                <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
+                <ul className="grid gap-1 text-[14px]" aria-label="Pots">
+                  {rows.map((r) => (
+                    <li key={r.id} className={cn("grid grid-cols-[12px_1fr_auto] items-baseline gap-x-3 px-1 py-1", r.sub && "ml-4")}>
+                      <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: r.color }} />
+                      <span className="min-w-0">{r.sub ? <><span className="text-muted-foreground">Goal: </span>{r.label}</> : r.label}</span>
+                      <span className="num whitespace-nowrap">{money(r.value)}</span>
+                    </li>
+                  ))}
+                </ul>
+                {goalNote}
+              </div>
+            )}
+          </Panel>
+          {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
+        </>}
+
+        {appSec === "goals" && <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />}
+
+        <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>
+        <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>
+      </div>
+    )
+  }
 
   return (
     <div className="grid gap-5 sm:gap-6">
@@ -123,7 +157,7 @@ export function BudgetTab() {
         <p className="max-w-2xl text-[14px] text-muted-foreground">What’s come in, where it should go, and what you’re saving for. Tax first, then what you pay each month, then saving and spending.</p>
       </div>
 
-      <HubTabs value={section} onChange={setSection} />
+      <HubTabs value={section} onChange={setSection} sections={SECTIONS} />
 
       {section !== "goals" && (
         <div className="grid gap-3">
@@ -286,10 +320,10 @@ export function BudgetTab() {
 }
 
 const SECTIONS: [HubSection, string][] = [["overview", "Overview"], ["plan", "Plan"], ["goals", "Goals & savings"]]
-function HubTabs({ value, onChange }: { value: HubSection; onChange: (v: HubSection) => void }) {
+function HubTabs<T extends string>({ value, onChange, sections }: { value: T; onChange: (v: T) => void; sections: [T, string][] }) {
   return (
     <div role="tablist" aria-label="Financial hub sections" className="flex gap-1 overflow-x-auto border-b">
-      {SECTIONS.map(([k, l]) => (
+      {sections.map(([k, l]) => (
         <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}
           className={cn("-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             value === k ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>{l}</button>
@@ -299,6 +333,8 @@ function HubTabs({ value, onChange }: { value: HubSection; onChange: (v: HubSect
 }
 
 export type HubSection = "overview" | "plan" | "goals"
+type AppSection = "overview" | "split" | "goals"
+const APP_SECTIONS: [AppSection, string][] = [["overview", "Overview"], ["split", "Your split"], ["goals", "Savings goals"]]
 
 /* ---------- my own split ---------- */
 function CustomPots({ pots, total, hot, setHot, setB, free, over, ask }: {

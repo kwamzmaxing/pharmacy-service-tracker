@@ -183,7 +183,8 @@ export function TaxPot() {
     setForm(null); setAmt(""); setDate(today())
   }
   const open = (k: TaxMove["kind"]) => { setForm(k); setAmt(k === "fix" ? String(Math.round(balance * 100) / 100) : ""); setDate(today()) }
-  const status = !tracking ? null : Math.abs(gap) < 1 ? { tone: "ok", text: "On track" } : gap > 0 ? { tone: "warn", text: `${money(gap)} short` } : { tone: "ok", text: `${money(-gap)} ahead` }
+  // The amount alone in the big figure (so it fits on a phone); whether it's short or ahead goes in the label
+  const status = !tracking ? null : Math.abs(gap) < 1 ? { tone: "ok", label: "How you’re doing", text: "On track" } : gap > 0 ? { tone: "warn", label: "Short by", text: money(gap) } : { tone: "ok", label: "Ahead by", text: money(-gap) }
 
   return (
     <Panel title={<span className="flex items-center gap-2"><Landmark className="size-5 text-brand-ink" aria-hidden /> Your tax pot</span>} aside="What you’ve really put aside">
@@ -195,7 +196,7 @@ export function TaxPot() {
       <Ledger cells={[
         { label: "In your tax pot", value: money(balance), sub: tracking ? `${moves.length} ${moves.length === 1 ? "entry" : "entries"}` : "Nothing recorded yet" },
         { label: "Should be there by now", value: money(target.total), sub: target.lastYear > 0 ? `${money(target.lastYear)} for ${target.lastLabel} + ${money(target.thisYear)} this year so far` : "For the tax on this year’s income so far" },
-        ...(status ? [{ label: "How you’re doing", value: status.text, sub: gap > 1 ? "Top it up to be ready for HMRC" : "Enough for what you owe so far", alert: status.tone === "warn" }] : []),
+        ...(status ? [{ label: status.label, value: status.text, sub: gap > 1 ? "Top it up to be ready for HMRC" : "Enough for what you owe so far", alert: status.tone === "warn" }] : []),
       ]} />
       <div className="mt-4 flex flex-wrap gap-2">
         <Button size="sm" onClick={() => open("in")}><Plus /> Add money</Button>
