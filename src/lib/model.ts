@@ -62,6 +62,8 @@ export type Profile = {
   logo?: string
   /** For HMRC mileage rates. */
   vehicle: Vehicle
+  /** What they'd like to earn each month (£, before tax and expenses), for the target on My shifts. */
+  monthTarget?: number
   /** Postcode the journey calculator starts from. */
   homePostcode?: string
   /** No longer used: postcode districts the shift board used to highlight. */

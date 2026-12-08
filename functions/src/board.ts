@@ -182,11 +182,13 @@ async function matchPlace(postedAs: string | null, address: string | null, postc
 /* ---------- read a pasted message ---------- */
 export const readShift = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 120, memory: "512MiB", maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
-  await requireVerified(auth)
+  // Booking your own shift from a message doesn't need the board, so it doesn't need verifying: it has its own allowance
+  const forBooking = (req.data as { for?: unknown })?.for === "book"
+  if (!forBooking) await requireVerified(auth)
   const text = String((req.data as { text?: unknown })?.text ?? "").trim()
   if (text.length < 15) throw new HttpsError("invalid-argument", "Paste the whole shift message.")
   if (text.length > 6000) throw new HttpsError("invalid-argument", "That message is too long. Paste one shift message at a time.")
-  await allowance("boardReads", auth.uid, 40)
+  await (forBooking ? allowance("bookReads", auth.uid, 20) : allowance("boardReads", auth.uid, 40))
   const today = todayUK()
   // Automated tests on the emulator send "TESTJSON:" followed by a reading instead of calling Claude
   const raw = emulated && text.startsWith("TESTJSON:") ? JSON.parse(text.slice(9))

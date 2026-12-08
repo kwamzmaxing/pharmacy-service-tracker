@@ -67,7 +67,9 @@ export async function call<I, O>(name: string, data: I): Promise<O> {
   }
 }
 
-export const readShift = (text: string) => call<{ text: string }, { shifts: Draft[]; contact: string | null }>("readShift", { text })
+/** Read a pasted shift message. "book" is for booking your own shift, so it doesn't need verifying. */
+export const readShift = (text: string, purpose: "board" | "book" = "board") =>
+  call<{ text: string; for: string }, { shifts: Draft[]; contact: string | null }>("readShift", { text, for: purpose })
 export const findPharmacy = (name: string, postcode: string) =>
   call<{ name: string; postcode: string }, { pharmacy: (Pharmacy & { note: string }) | null; area: Area | null }>("findPharmacy", { name, postcode })
 /** Add the full postcode to a shift listed by area (the poster, the booked locum or the admin). */

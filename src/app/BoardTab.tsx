@@ -13,6 +13,7 @@ import { pinPharmacy, DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, ho
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
+import { TrueRate } from "./TrueRate"
 import { useBookedShifts } from "./useBookedShifts"
 import { loadDriveTimes } from "./useBoard"
 import { Chips, Empty, Panel, Pill } from "./bits"
@@ -222,6 +223,8 @@ export function BoardTab() {
                               : <button type="button" onClick={() => setPharmacy(s.pharmacyId)} className="text-muted-foreground hover:underline">No reviews yet</button>}
                           </div>
                           {s.notes && <p className="text-[13px] text-muted-foreground">{s.notes}</p>}
+                          {projection(s).fee !== null && projection(s).hours > 0 && s.status === "open" && s.postedBy !== me.uid &&
+                            <TrueRate pay={projection(s).fee!} hours={projection(s).hours} date={s.date} journeyMins={board.drive[s.id] !== undefined ? board.drive[s.id] / 60 : null} className="my-0.5" />}
                           <p className="text-[12px] text-muted-foreground">{FOLLOW_TEXT[s.followUpBy || "kasa"]}</p>
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {mineApp ? <Pill tone={TONE[mineApp.status]}>{statusOf(mineApp)}</Pill>

@@ -19,6 +19,7 @@ import {
 import { useApp } from "./ctx"
 import { openNearby, useBoard } from "./useBoard"
 import { reachOf } from "@/lib/board"
+import { MonthTarget } from "./MonthTarget"
 import { Callout, Empty, Ledger, Panel } from "./bits"
 import { ShiftDialog, type ShiftDraft } from "./ShiftDialog"
 import { GettingTherePanel, useTravel } from "./GettingThere"
@@ -101,6 +102,7 @@ export function ShiftsTab() {
         { label: "This week", value: money(week.pay), sub: week.count ? `${plural(week.count, "shift")} · ${hoursText(Math.round(week.hours * 10) / 10)}` : "Nothing booked" },
         { label: "Next 4 weeks", value: money(four.pay), sub: four.count ? `${plural(four.count, "shift")} booked` : "Nothing booked" },
       ]} />}
+      <MonthTarget />
 
       {next[0] && <GettingTherePanel key={next[0].id} s={next[0]} />}
 
