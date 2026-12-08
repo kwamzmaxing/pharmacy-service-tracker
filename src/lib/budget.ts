@@ -2,7 +2,7 @@
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
 import { shiftPay } from "./shifts"
-import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, blankPlan } from "./model"
+import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -225,6 +225,26 @@ export type Plan = {
 }
 export type PlanItem = { id: string; name: string; amount: number; cat: OutCat; fits: number }
 
+
+/* ---------- savings goals ---------- */
+const ymIndex = (ym: string) => { const [y, m] = ym.split("-").map(Number); return y * 12 + (m - 1) }
+/** Monthly payments left before the goal's month, counting this month: Dec to Jun is 6. At least 1. */
+export function goalMonths(g: SavingsGoal, ym: string) {
+  return Math.max(1, ymIndex(g.by) - ymIndex(ym))
+}
+export const goalLeft = (g: SavingsGoal) => Math.max(0, num(g.target) - num(g.saved))
+/** What to put away each month to reach the goal by its date (rounded up to the penny). */
+export function goalMonthly(g: SavingsGoal, ym: string) {
+  const left = goalLeft(g)
+  return left > 0 ? Math.ceil((left / goalMonths(g, ym)) * 100) / 100 : 0
+}
+/** The month a goal would be reached at a given monthly amount, or null if that's nothing. */
+export function goalReachedBy(g: SavingsGoal, perMonth: number, ym: string) {
+  if (perMonth <= 0.005) return null
+  const i = ymIndex(ym) + Math.ceil(goalLeft(g) / perMonth)
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`
+}
+
 export function suggest(d: Data, m: MoneyIn): Suggestion {
   const b = d.budget
   const income = m.total
@@ -238,6 +258,13 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
     if (!a) continue
     committed[g] += a
     items[g].push({ id: o.id, name: o.name.trim() || catLabel(o.cat), amount: a, cat: o.cat, fits: 0 })
+  }
+  // Savings goals: what each needs a month counts as saving they've decided on, like a listed payment
+  const ym = today().slice(0, 7)
+  const goals = (b.goals || []).map((g) => ({ g, need: goalMonthly(g, ym) })).filter((x) => x.need > 0)
+  for (const { g, need } of goals) {
+    committed.savings += need
+    items.savings.push({ id: "goal-" + g.id, name: g.name.trim() || "Savings goal", amount: need, cat: "savings", fits: 0 })
   }
   let left = income
 
@@ -299,7 +326,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   why.emergency = (committed.emergency ? `You put in ${money(committed.emergency)}${topUp.emergency ? `; your style suggests ${money(topUp.emergency)} more` : ""}. ` : "") + (monthsCovered
     ? `MoneyHelper suggests 3 to 6 months of essential outgoings (${money(monthsCovered)} to ${money(monthsCovered * 2)} for you), in an easy-access account.`
     : "A cushion for quiet weeks or late payers. MoneyHelper suggests 3 to 6 months of essential outgoings, in an easy-access account.")
-  why.savings = committed.savings ? `You put in ${money(committed.savings)}${topUp.savings ? `; your style suggests ${money(topUp.savings)} more` : ""}.` : "For goals in the next few years: a holiday, a car, a house deposit."
+  why.savings = goals.length ? `${money(goals.reduce((a, x) => a + x.need, 0))} a month for your savings goals${committed.savings - goals.reduce((a, x) => a + x.need, 0) > 0.005 ? " and what you already put in" : ""}${topUp.savings ? `; your style suggests ${money(topUp.savings)} more` : ""}.` : committed.savings ? `You put in ${money(committed.savings)}${topUp.savings ? `; your style suggests ${money(topUp.savings)} more` : ""}.` : "For goals in the next few years: a holiday, a car, a house deposit."
   why.invest = (committed.invest ? `You put in ${money(committed.invest)}${topUp.invest ? `; your style suggests ${money(topUp.invest)} more` : ""}. ` : "") + "Self-employed work doesn’t come with a workplace pension, so this is yours to build. A guide, not financial advice."
   why.spending = lifestyle ? `${money(lifestyle)} of regular spending you’ve listed, and ${money(freeSpending)} free to spend on anything else.` : "Guilt-free money for everything else."
 
@@ -313,6 +340,12 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   for (const g of Object.keys(items) as Group[]) {
     let room = fitted[g]
     for (const it of items[g]) { it.fits = Math.max(0, Math.min(it.amount, room)); room -= it.fits; lines[it.id] = { fits: it.fits, kind: KIND_OF[g] } }
+  }
+  for (const { g, need } of goals) {
+    const fits = lines["goal-" + g.id]?.fits ?? 0
+    if (fits + 0.005 >= need) continue
+    const when = goalReachedBy(g, fits, ym)
+    notes.push(`${g.name.trim() || "Your savings goal"} needs ${money(need)} a month to reach ${money(num(g.target))} by ${monthLabel(g.by)}, but only ${money(fits)} fits this period.` + (when ? ` At that pace you’d get there around ${monthLabel(when)}.` : " Try a later date, or look at what you pay each month."))
   }
   const listed = sum(Object.values(committed))
   const listedFits = sum(Object.values(lines).map((x) => x.fits))

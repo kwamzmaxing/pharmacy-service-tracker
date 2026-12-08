@@ -1,7 +1,7 @@
 // The smarter split: listed outgoings, goals by saving style, the balance score and tips.
 import { describe, expect, it } from "vitest"
-import { balanceScore, cutBackTips, suggest, type MoneyIn } from "../budget"
-import { newData, type Outgoing } from "../model"
+import { balanceScore, cutBackTips, goalMonthly, goalMonths, goalReachedBy, suggest, type MoneyIn } from "../budget"
+import { newData, today, type Outgoing, type SavingsGoal } from "../model"
 
 const moneyIn = (total: number): MoneyIn => ({ label: "Test", total, invoices: total, other: 0, trading: total, property: 0, extra: 0, business: 0 })
 const out = (name: string, cat: Outgoing["cat"], amount: number): Outgoing => ({ id: name, name, cat, amount })
@@ -146,5 +146,37 @@ describe("Month plans rotate on the 1st", () => {
     const ym = Object.keys(d.budget.plans)[0]
     expect(d.budget.plans[ym]).toMatchObject({ picks: { x: true }, extra: 75 })
     expect((d.budget as Record<string, unknown>).nextExtra).toBeUndefined()
+  })
+})
+
+describe("Savings goals", () => {
+  const goal = (o: Partial<SavingsGoal>): SavingsGoal => ({ id: "g1", name: "Holiday", target: 1200, saved: 0, by: "2027-06", ...o })
+  it("works out months left and the monthly amount, rounded up to the penny", () => {
+    expect(goalMonths(goal({}), "2026-12")).toBe(6) // Dec, Jan, Feb, Mar, Apr, May
+    expect(goalMonthly(goal({}), "2026-12")).toBe(200)
+    expect(goalMonthly(goal({ saved: 200 }), "2026-12")).toBeCloseTo(166.67) // 1000 / 6 = 166.666… → 166.67
+    expect(goalMonthly(goal({ by: "2026-12" }), "2026-12")).toBe(1200) // this month or past: what's left, now
+    expect(goalMonthly(goal({ saved: 1500 }), "2026-12")).toBe(0) // reached
+    expect(goalReachedBy(goal({}), 100, "2026-12")).toBe("2027-12") // 12 months at £100
+    expect(goalReachedBy(goal({}), 0, "2026-12")).toBeNull()
+  })
+  it("adds each goal's monthly amount to savings in the pie, after essentials", () => {
+    const d = locum()
+    const ym = today().slice(0, 7), [y, m] = ym.split("-").map(Number)
+    const by = `${y + 1}-${String(m).padStart(2, "0")}` // 12 months away
+    const before = suggest(d, moneyIn(4000))
+    d.budget.goals = [goal({ by, target: 2400 })] // £200 a month
+    const s = suggest(d, moneyIn(4000))
+    expect(total(s.amounts)).toBeCloseTo(4000)
+    expect(s.pots.find((p) => p.kind === "savings")!.items!.some((i) => i.name === "Holiday" && Math.abs(i.amount - 200) < 0.01)).toBe(true)
+    expect(s.amounts["s-savings"]).toBeGreaterThanOrEqual(300) // the holiday pot (100) plus the goal (200)
+    expect(s.amounts["s-essentials"]).toBeCloseTo(before.amounts["s-essentials"]) // essentials still paid first
+  })
+  it("says when a goal doesn't fit, and when it would be reached at what does", () => {
+    const d = locum()
+    const ym = today().slice(0, 7), [y, m] = ym.split("-").map(Number)
+    d.budget.goals = [goal({ name: "House deposit", target: 30000, by: `${y + 1}-${String(m).padStart(2, "0")}` })] // £2,500 a month
+    const s = suggest(d, moneyIn(4000))
+    expect(s.notes.some((n) => n.startsWith("House deposit needs £2,500.00 a month") && n.includes("At that pace"))).toBe(true)
   })
 })
