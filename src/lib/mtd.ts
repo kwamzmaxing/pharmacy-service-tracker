@@ -180,3 +180,53 @@ export function cumulativeSummary(u: UpdateTotals): CumulativeSummary {
     periodExpenses: Object.fromEntries(HMRC_EXPENSES.map((c) => [API_FIELD[c], v(c)])),
   }
 }
+
+/* ---------- checking a quarterly update before it's sent ---------- */
+/** What a quarterly update was, as saved by the server after HMRC accepted it (hmrcSubmissions/{uid}/sent). */
+export type Submission = {
+  id: string; at: string | null; env: "sandbox" | "production"; taxYear: string; businessId: string
+  ninoEnd: string; correlationId: string | null; body: CumulativeSummary
+}
+export type ReviewLine = { label: HmrcCategory; field: string; amount: number; before?: number }
+export const LABEL_FOR = Object.fromEntries(Object.entries(API_FIELD).map(([k, v]) => [v, k])) as Record<string, HmrcCategory>
+const fieldsOf = (b: CumulativeSummary): Record<string, number> => ({ ...b.periodIncome, ...b.periodExpenses })
+
+/**
+ * Everything to show before a quarterly update goes to HMRC: each figure (with what was sent last time
+ * for the same period, if anything), the records behind it, and income that's left out on cash basis
+ * because those invoices aren't paid yet.
+ */
+export function reviewUpdate(d: Data, u: UpdateTotals, records: DigitalRecord[], previous?: Submission | null) {
+  const body = cumulativeSummary(u)
+  const prev = previous && previous.body.periodDates.periodEndDate === u.to ? fieldsOf(previous.body) : null
+  const now = fieldsOf(body)
+  const lines: ReviewLine[] = Object.entries(now).map(([field, amount]) => ({ label: LABEL_FOR[field], field, amount, ...(prev ? { before: prev[field] ?? 0 } : {}) }))
+  const changed = prev ? lines.filter((l) => Math.abs(l.amount - (l.before ?? 0)) > 0.005) : []
+  const used = records.filter((r) => r.date >= u.from && r.date <= u.to)
+  const cash = (d.profile.taxBasis || "cash") === "cash"
+  const unpaid = cash ? d.invoices.filter((i) => i.status !== "paid" && i.issued >= u.from && i.issued <= u.to) : []
+  return {
+    body, lines, records: used, replaces: prev ? previous! : null, changed,
+    unpaid: { count: unpaid.length, total: r2(unpaid.reduce((a, i) => a + (Number(i.total) || 0), 0)) },
+    profit: r2(u.income - u.expenses),
+  }
+}
+
+/** A receipt for one update, as a CSV someone can keep with their records. */
+export function receiptCsv(s: Submission) {
+  const q = (v: string | number) => (typeof v === "number" ? v.toFixed(2) : /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+  const rows: (string | number)[][] = [
+    ["KASA.Rx: quarterly update sent to HMRC"],
+    ["Environment", s.env === "sandbox" ? "HMRC sandbox (test only)" : "HMRC"],
+    ["Sent", s.at || ""],
+    ["HMRC reference (correlation ID)", s.correlationId || ""],
+    ["Tax year", s.taxYear],
+    ["Business ID", s.businessId],
+    ["National Insurance number ending", s.ninoEnd],
+    ["Period", `${s.body.periodDates.periodStartDate} to ${s.body.periodDates.periodEndDate}`],
+    [],
+    ["Category", "HMRC field", "Amount (£)"],
+    ...Object.entries(fieldsOf(s.body)).map(([f, v]) => [LABEL_FOR[f] || f, f, v]),
+  ]
+  return rows.map((r) => r.map(q).join(",")).join("\n") + "\n"
+}

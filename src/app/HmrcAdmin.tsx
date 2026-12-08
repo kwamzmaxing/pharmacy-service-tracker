@@ -6,9 +6,11 @@ import { Calculator, Copy, ExternalLink, Landmark, RefreshCw, Send, Unplug, User
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { addDays, fmtDate, money, taxSummary, taxYear, today, type Data } from "@/lib/model"
-import { apiTaxYear, cumulativeSummary, digitalRecords, updatePeriods, updateTotals } from "@/lib/mtd"
-import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcCalculate, hmrcObligations, hmrcSendQuarterly, hmrcStatus, hmrcTestUser, type CalcSummary, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
+import { apiTaxYear, digitalRecords, updatePeriods, updateTotals, type Submission, type UpdateTotals } from "@/lib/mtd"
+import { connectHmrc, disconnectHmrc, hmrcBusinesses, hmrcCalculate, hmrcObligations, hmrcStatus, hmrcSubmissions, hmrcTestUser, type CalcSummary, type HmrcBusiness, type HmrcObligation } from "@/lib/hmrc"
+import { auth } from "@/lib/firebase"
 import { Panel } from "./bits"
+import { Receipt, ReviewDialog } from "./MtdReview"
 
 type TestUser = Awaited<ReturnType<typeof hmrcTestUser>>
 
@@ -20,11 +22,18 @@ export function HmrcAdmin({ d }: { d: Data }) {
   const [nino, setNino] = useState("")
   const [businesses, setBusinesses] = useState<HmrcBusiness[] | null>(null)
   const [deadlines, setDeadlines] = useState<HmrcObligation[] | null>(null)
-  const [sent, setSent] = useState<Record<number, string>>({})
+  const [subs, setSubs] = useState<Submission[] | null>(null)
+  const [reviewing, setReviewing] = useState<UpdateTotals | null>(null)
+  const [openReceipt, setOpenReceipt] = useState<string | null>(null)
   const [calc, setCalc] = useState<CalcSummary | null>(null)
   // Quarterly updates for this tax year, from your own KASA.Rx records (standard periods from 6 April)
   const startYear = Number(taxYear().from.slice(0, 4))
-  const updates = updateTotals(digitalRecords(d, startYear, "standard"), updatePeriods(startYear, "standard"))
+  const records = digitalRecords(d, startYear, "standard")
+  const updates = updateTotals(records, updatePeriods(startYear, "standard"))
+  // The latest receipt for each update period this tax year (newest first from the server)
+  const lastFor = (u: UpdateTotals) => subs?.find((x) => x.taxYear === apiTaxYear(startYear) && x.body.periodDates.periodEndDate === u.to) || null
+  const loadSubs = () => { const uid = auth.currentUser?.uid; if (uid) hmrcSubmissions(uid).then(setSubs).catch(() => setSubs([])) }
+  useEffect(loadSubs, [])
   const business = businesses?.find((b) => b.typeOfBusiness === "self-employment")
 
   const load = () => hmrcStatus().then((s) => { setStatus(s); setNino((n) => n || s.nino || ""); setProblem("") }).catch((e: Error) => setProblem(e.message))
@@ -113,19 +122,42 @@ export function HmrcAdmin({ d }: { d: Data }) {
                   <li key={u.n} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="min-w-52">Q{u.n}: {fmtDate(u.from)} to {fmtDate(u.to)}</span>
                     <span className="text-muted-foreground">income {money(u.income)} · expenses {money(u.expenses)}</span>
-                    {sent[u.n] ? <span className="text-brand-teal">Sent ✓ {sent[u.n]}</span> : today() < addDays(u.to, -10) ? (
+                    {(() => {
+                      const last = lastFor(u)
                       // HMRC doesn't take an update more than 10 days before its period ends
-                      <span className="text-muted-foreground">can send from {fmtDate(addDays(u.to, -10))}</span>
-                    ) : (
-                      <Button variant="outline" size="sm" disabled={!!busy || !business || !nino} onClick={() => run(`q${u.n}`, async () => {
-                        const r = await hmrcSendQuarterly(nino, business!.businessId, apiTaxYear(startYear), cumulativeSummary(u))
-                        setSent((s) => ({ ...s, [u.n]: r.correlationId ? `ref ${r.correlationId.slice(0, 8)}` : "" }))
-                        toast.success(`Q${u.n} sent to HMRC’s sandbox ✓`)
-                      })}><Send /> {busy === `q${u.n}` ? "Sending…" : "Send"}</Button>
-                    )}
+                      if (today() < addDays(u.to, -10)) return <span className="text-muted-foreground">can send from {fmtDate(addDays(u.to, -10))}</span>
+                      return <>
+                        {last && <span className="text-brand-teal">Sent ✓ {fmtDate(last.at?.slice(0, 10) || today())}</span>}
+                        <Button variant="outline" size="sm" disabled={!!busy || !business || !nino} onClick={() => setReviewing(u)}>
+                          <Send /> {last ? "Review and resend" : "Review and send"}
+                        </Button>
+                      </>
+                    })()}
                   </li>
                 ))}
               </ul>
+            </div>
+
+            {reviewing && business && (
+              <ReviewDialog d={d} u={reviewing} records={records} previous={lastFor(reviewing)} nino={nino} businessId={business.businessId} taxYear={apiTaxYear(startYear)}
+                onClose={() => setReviewing(null)} onSent={(x) => setSubs((list) => [x, ...(list || [])])} />
+            )}
+
+            <div className="mt-2 grid gap-2">
+              <p className="font-medium">Your submissions</p>
+              {!subs ? <p className="text-muted-foreground">Loading…</p> : !subs.length ? <p className="text-muted-foreground">Nothing sent yet. Each update you send is kept here with HMRC’s reference.</p> : (
+                <ul className="grid gap-1.5">
+                  {subs.map((x) => (
+                    <li key={x.id} className="rounded-xl border px-3 py-2">
+                      <button type="button" className="flex w-full flex-wrap items-baseline justify-between gap-x-3 text-left" aria-expanded={openReceipt === x.id} onClick={() => setOpenReceipt((o) => (o === x.id ? null : x.id))}>
+                        <span>{x.taxYear}: to {fmtDate(x.body.periodDates.periodEndDate)}</span>
+                        <span className="text-[12.5px] text-muted-foreground">{x.at ? new Date(x.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""} · income {money(x.body.periodIncome.turnover + x.body.periodIncome.other)}</span>
+                      </button>
+                      {openReceipt === x.id && <div className="mt-2 border-t pt-2"><Receipt s={x} /></div>}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="mt-2 grid gap-2">

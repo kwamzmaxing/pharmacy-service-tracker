@@ -274,6 +274,12 @@ service cloud.firestore {
     match /hmrcStates/{state} {
       allow read, write: if false;
     }
+    // Receipts for updates sent to HMRC: written only by the server function after HMRC accepts one,
+    // so the person can read their own but nobody can change them
+    match /hmrcSubmissions/{uid}/sent/{id} {
+      allow read: if me(uid);
+      allow write: if false;
+    }
 
     match /admins/{uid} {
       allow read: if me(uid);

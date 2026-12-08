@@ -2,9 +2,10 @@
 // HMRC requires fraud prevention data with every call. The browser collects the parts only it knows
 // (WEB_APP_VIA_SERVER connection method, per HMRC's developer guide) and the server adds the rest.
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions"
-import { app } from "./firebase"
+import { collection, getDocs, limit, orderBy, query, type Timestamp } from "firebase/firestore"
+import { app, db } from "./firebase"
 import { emulator } from "@/config"
-import type { CumulativeSummary } from "./mtd"
+import type { CumulativeSummary, Submission } from "./mtd"
 
 export const CALLBACK_PATH = "/hmrc-callback"
 const DEVICE_KEY = "kasa_hmrc_device"
@@ -72,8 +73,17 @@ export const hmrcBusinesses = (nino: string) =>
 export const hmrcObligations = (nino: string, businessId?: string) =>
   call<unknown, { data: { obligations?: { businessId: string; typeOfBusiness: string; obligationDetails: HmrcObligation[] }[] } | null; note?: string }>("hmrcCall", { action: "obligations", nino, businessId, fraud: fraudData() })
 /** Send one quarterly update (cumulative from the start of the tax year). */
-export const hmrcSendQuarterly = (nino: string, businessId: string, taxYear: string, summary: CumulativeSummary) =>
-  call<unknown, { correlationId: string | null }>("hmrcCall", { action: "quarterly", nino, businessId, taxYear, summary, fraud: fraudData() })
+export const hmrcSendQuarterly = (nino: string, businessId: string, taxYear: string, summary: CumulativeSummary, confirmed: boolean) =>
+  call<unknown, { correlationId: string | null; receiptId: string; at: string }>("hmrcCall", { action: "quarterly", nino, businessId, taxYear, summary, confirmed, fraud: fraudData() })
+
+/** Receipts for the updates sent to HMRC, newest first (saved by the server; read-only for the app). */
+export async function hmrcSubmissions(uid: string): Promise<Submission[]> {
+  const snap = await getDocs(query(collection(db, `hmrcSubmissions/${uid}/sent`), orderBy("at", "desc"), limit(40)))
+  return snap.docs.map((x) => {
+    const v = x.data() as Omit<Submission, "id" | "at"> & { at?: Timestamp | null }
+    return { ...v, id: x.id, at: v.at ? v.at.toDate().toISOString() : null }
+  })
+}
 
 /* ---------- HMRC's tax calculation (Individual Calculations API 9.0) ---------- */
 type Msg = { id?: string; text?: string }

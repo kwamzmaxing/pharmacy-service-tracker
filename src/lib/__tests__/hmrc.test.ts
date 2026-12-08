@@ -81,3 +81,42 @@ describe("HMRC's tax calculation (Individual Calculations API 9.0)", () => {
     expect(calcSummary({ calculation: {} })).toBeNull()
   })
 })
+
+import { digitalRecords, receiptCsv, reviewUpdate, updateTotals, type Submission } from "../mtd"
+import { newData } from "../model"
+
+describe("Checking a quarterly update before it's sent", () => {
+  const d = newData()
+  d.profile.taxBasis = "cash"
+  const inv = (id: string, issued: string, total: number, paidDate: string | null) =>
+    ({ id, number: id, issued, due: issued, total, status: paidDate ? "paid" : "unpaid", paidDate, reminders: [], created: "", items: [], to: { name: "Pharmacy" } }) as unknown as (typeof d.invoices)[number]
+  d.invoices = [inv("1", "2026-04-20", 400, "2026-05-01"), inv("2", "2026-06-20", 350, null), inv("3", "2026-08-01", 300, "2026-08-10")]
+  d.expenses = [{ id: "e", date: "2026-05-10", amount: 120, category: "Professional fees", desc: "GPhC" } as unknown as (typeof d.expenses)[number]]
+  const records = digitalRecords(d, 2026, "standard")
+  const q1 = updateTotals(records, updatePeriods(2026, "standard"))[0]
+
+  it("shows every field that will be sent, the records behind it, and unpaid invoices left out", () => {
+    const r = reviewUpdate(d, q1, records)
+    expect(r.body).toEqual(cumulativeSummary(q1))
+    expect(r.lines.find((l) => l.field === "turnover")!.amount).toBe(400)
+    expect(r.lines.every((l) => typeof l.label === "string")).toBe(true)
+    expect(r.records.map((x) => x.amount).sort()).toEqual([120, 400])
+    expect(r.unpaid).toEqual({ count: 1, total: 350 }) // invoice 2: issued in Q1, not paid
+    expect(r.replaces).toBeNull()
+  })
+  it("compares with what was sent before for the same period", () => {
+    const prev: Submission = { id: "s", at: "2026-07-20T10:00:00Z", env: "sandbox", taxYear: "2026-27", businessId: "XAIS12345678901", ninoEnd: "456C", correlationId: "abc",
+      body: { ...cumulativeSummary(q1), periodIncome: { turnover: 300, other: 0 } } }
+    const r = reviewUpdate(d, q1, records, prev)
+    expect(r.replaces?.id).toBe("s")
+    expect(r.changed.map((l) => [l.field, l.before, l.amount])).toEqual([["turnover", 300, 400]])
+    // An update for a different period isn't compared
+    expect(reviewUpdate(d, { ...q1, to: "2026-10-05" }, records, prev).replaces).toBeNull()
+  })
+  it("makes a receipt with the reference and every figure", () => {
+    const csv = receiptCsv({ id: "s", at: "2026-07-20T10:00:00Z", env: "sandbox", taxYear: "2026-27", businessId: "XAIS12345678901", ninoEnd: "456C", correlationId: "abc-123", body: cumulativeSummary(q1) })
+    expect(csv).toContain("abc-123")
+    expect(csv).toContain("Turnover,turnover,400.00")
+    expect(csv).toContain("HMRC sandbox (test only)")
+  })
+})

@@ -132,8 +132,8 @@ const NINO = /^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$/
 /** The person's businesses and deadlines, sending a quarterly update, and HMRC's tax calculation. */
 export const hmrcCall = onCall(opts, async (req) => {
   const uid = await requireAdmin(req)
-  const { action, nino: given, fraud, businessId, taxYear, summary, calculationId } = (req.data || {}) as {
-    action?: string; nino?: string; fraud?: Partial<ClientFraud>; businessId?: string; taxYear?: string; summary?: unknown; calculationId?: string
+  const { action, nino: given, fraud, businessId, taxYear, summary, calculationId, confirmed } = (req.data || {}) as {
+    action?: string; nino?: string; fraud?: Partial<ClientFraud>; businessId?: string; taxYear?: string; summary?: unknown; calculationId?: string; confirmed?: unknown
   }
   const { token, nino: saved } = await accessToken(uid)
   const nino = (typeof given === "string" ? given.replace(/\s+/g, "").toUpperCase() : "") || saved || ""
@@ -148,6 +148,8 @@ export const hmrcCall = onCall(opts, async (req) => {
     path = `/obligations/details/${nino}/income-and-expenditure?${q}`; accept = "application/vnd.hmrc.3.0+json"
   } else if (action === "quarterly") {
     if (!okBusiness) throw new HttpsError("invalid-argument", "Pick the business first (press Businesses).")
+    // Nothing goes to HMRC unless the person has seen the figures and ticked to confirm them
+    if (confirmed !== true) throw new HttpsError("failed-precondition", "Check the figures and tick to confirm them before sending.")
     const c = cleanSummary(summary, String(taxYear || ""))
     if ("error" in c) throw new HttpsError("invalid-argument", c.error)
     path = `/individuals/business/self-employment/${nino}/${businessId}/cumulative/${taxYear}`; accept = "application/vnd.hmrc.5.0+json"
@@ -174,8 +176,12 @@ export const hmrcCall = onCall(opts, async (req) => {
     throw new HttpsError("unavailable", `HMRC said: ${why || `error ${r.status}`}`)
   }
   if (action === "quarterly") {
-    await db().collection(`hmrcTokens/${uid}/sent`).add({ taxYear, businessId, body: JSON.parse(body!), at: FieldValue.serverTimestamp(), correlationId: r.headers.get("x-correlationid") || null })
-    return { ok: true, data: null, correlationId: r.headers.get("x-correlationid") || null }
+    // A receipt the person can read back but not change (hmrcSubmissions/{uid}/sent, read-only in the rules)
+    const correlationId = r.headers.get("x-correlationid") || null
+    const ref = await db().collection(`hmrcSubmissions/${uid}/sent`).add({
+      env: "sandbox", taxYear, businessId, ninoEnd: nino.slice(-4), body: JSON.parse(body!), correlationId, confirmed: true, at: FieldValue.serverTimestamp(),
+    })
+    return { ok: true, data: null, correlationId, receiptId: ref.id, at: new Date().toISOString() }
   }
   return { ok: true, data: res }
 })
