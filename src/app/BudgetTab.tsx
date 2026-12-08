@@ -15,6 +15,7 @@ import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
+import { YearSoFar } from "./TaxPlanning"
 import { Chips, Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
 
@@ -68,6 +69,7 @@ export function BudgetTab() {
   if (compactUI()) return (
     <div className="grid gap-5">
       <h1 className="font-display text-[22px] font-medium">Accounting</h1>
+      <YearSoFar />
       <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
       {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
       <Ledger cells={[
@@ -94,6 +96,8 @@ export function BudgetTab() {
         <h1 className="font-display text-[22px] font-medium">Accounting</h1>
         <p className="max-w-2xl text-[14px] text-muted-foreground">Share out what comes in: tax first, then what you pay each month, then savings and spending to suit how you like to save. Or make your own split.</p>
       </div>
+
+      <YearSoFar />
 
       <div className="grid gap-3">
         <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />

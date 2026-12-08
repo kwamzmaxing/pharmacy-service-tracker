@@ -1,0 +1,135 @@
+// Tax planning pieces used on the Tax, Accounting and Shifts pages: the Self Assessment payments
+// coming up (with payments on account highlighted), what a shift is worth after tax, and the tax year
+// so far. All built on lib/taxPlan.ts and taxSummary, so they match the Tax tab. A guide, not tax advice.
+import { useState } from "react"
+import { CalendarClock, TriangleAlert } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import { daysBetween, fmtDate, money, taxSummary, today } from "@/lib/model"
+import { monthsUntil, shiftTakeHome, upcomingPayments, type PaymentPart } from "@/lib/taxPlan"
+import { cn } from "@/lib/utils"
+import { useApp } from "./ctx"
+import { Ledger, Panel } from "./bits"
+
+const GOV_POA = "https://www.gov.uk/understand-self-assessment-bill/payments-on-account"
+const partName = (p: PaymentPart) =>
+  p.kind === "balancing" ? (p.onAccount ? `Your ${p.year} bill, less ${money(p.onAccount)} paid on account` : `Your ${p.year} bill`) : `${p.kind === "poa1" ? "1st" : "2nd"} payment on account for ${p.year}`
+
+/** The next Self Assessment payments, with payments on account called out. */
+export function PaymentDeadlines({ compact = false }: { compact?: boolean }) {
+  const { data } = useApp()
+  const { payments, firstYear, prev, cur } = upcomingPayments(data)
+  const t = today()
+  const nextBig = payments[0]
+  const hasPoa = payments.some((p) => p.parts.some((x) => x.kind !== "balancing"))
+  if (!payments.length && cur.taxNi < 1) return null
+  return (
+    <Panel title={<span className="flex items-center gap-2"><CalendarClock className="size-5 text-brand-ink" aria-hidden /> Payment deadlines</span>} aside="Estimates, from what’s in KASA.Rx"
+      className="ring-1 ring-[var(--pot-3)]/50">
+      {firstYear && (
+        <p className="mb-4 flex gap-2 rounded-xl bg-warn-tint px-4 py-3 text-[13.5px] text-warn">
+          <TriangleAlert className="mt-0.5 size-4 flex-none" aria-hidden />
+          <span><b>Your first bill will be bigger than you expect.</b> Nothing is due for {prev.label}, but on 31 January {Number(cur.label.slice(0, 4)) + 2} you pay all of your {cur.label} bill <i>plus</i> half of it again in advance towards {Number(cur.label.slice(0, 4)) + 1}/{String(Number(cur.label.slice(0, 4)) + 2).slice(2)}: about one and a half years’ tax at once.</span>
+        </p>
+      )}
+      {!payments.length ? (
+        <p className="text-[13.5px] text-muted-foreground">Nothing due yet on these figures.</p>
+      ) : (
+        <ol className="grid gap-2.5">
+          {payments.map((p, i) => {
+            const days = daysBetween(t, p.date)
+            const poa = p.parts.some((x) => x.kind !== "balancing")
+            return (
+              <li key={p.date} className={cn("grid gap-2 rounded-xl border p-4", i === 0 && "border-[var(--pot-3)]/60 bg-secondary/40")}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                  <span className="font-display text-[16px] font-medium">{fmtDate(p.date)} <span className="text-[12.5px] font-normal text-muted-foreground">· in {days} {days === 1 ? "day" : "days"}</span></span>
+                  <span className="num font-display text-[20px] font-medium">{p.estimate ? "about " : ""}{money(p.amount)}</span>
+                </div>
+                {!compact && (
+                  <ul className="grid gap-1 text-[13px]">
+                    {p.parts.map((x) => (
+                      <li key={x.kind + x.year} className="flex justify-between gap-3">
+                        <span className={cn("flex items-center gap-2", x.kind === "balancing" ? "text-muted-foreground" : "font-medium")}>
+                          {x.kind !== "balancing" && <span className="rounded-full bg-warn-tint px-2 py-0.5 text-[11px] font-semibold text-warn">In advance</span>}
+                          {partName(x)}
+                        </span>
+                        <span className="num">{money(x.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {compact && poa && <span className="justify-self-start rounded-full bg-warn-tint px-2 py-0.5 text-[11.5px] font-semibold text-warn">Includes a payment on account (in advance)</span>}
+              </li>
+            )
+          })}
+        </ol>
+      )}
+      {nextBig && (
+        <p className="mt-4 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13.5px]">
+          To have {money(nextBig.amount)} ready by {fmtDate(nextBig.date)}, put aside about <b className="num">{money(nextBig.amount / monthsUntil(nextBig.date))}</b> a month from now.
+        </p>
+      )}
+      {hasPoa && !compact && (
+        <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+          <b className="font-medium text-foreground">Payments on account</b> are advance payments towards next year’s bill: each is half of the year before’s Income Tax and Class 4 NI (student loan isn’t included), due 31 January and 31 July. They aren’t needed if your bill was under £1,000 or more than 80% of your tax was taken at source. If you expect to earn less, you can ask HMRC to reduce them.{" "}
+          <a href={GOV_POA} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-ink hover:underline">GOV.UK</a>
+        </p>
+      )}
+      <p className="mt-3 text-[12px] text-muted-foreground">
+        Worked out from what you’ve recorded{cur.projected ? `, with ${cur.label} at this year’s pace so far` : ""}. If you were self-employed before using KASA.Rx, or HMRC has set different payments on account, your online HMRC account has the real figures. A guide, not tax advice.
+      </p>
+    </Panel>
+  )
+}
+
+/** What a shift is really worth: the pay, less the extra tax, NI and student loan it adds this year. */
+export function ShiftWorth() {
+  const { data } = useApp()
+  const [pay, setPay] = useState("")
+  const custom = Math.max(0, parseFloat(pay) || 0)
+  const amounts = [350, 400, ...(custom && custom !== 350 && custom !== 400 ? [custom] : [])]
+  return (
+    <Panel title="What a shift is really worth" aside="After tax, NI and student loan">
+      <ul className="grid gap-2 sm:grid-cols-3">
+        {amounts.map((a) => {
+          const s = shiftTakeHome(data, a)
+          return (
+            <li key={a} className="rounded-xl bg-secondary/60 px-4 py-3">
+              <span className="text-[12.5px] text-muted-foreground">A {money(a)} shift</span>
+              <span className="num block font-display text-[22px] font-medium">{money(s.keep)}</span>
+              <span className="block text-[12.5px] text-muted-foreground">to keep · {money(s.tax)} to put aside ({Math.round(s.rate * 100)}%)</span>
+            </li>
+          )
+        })}
+      </ul>
+      <label className="mt-4 flex flex-wrap items-center gap-2 text-[13.5px]">
+        <span className="text-muted-foreground">Try another amount</span>
+        <span className="relative w-32">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">£</span>
+          <Input inputMode="decimal" value={pay} placeholder="e.g. 450" aria-label="Shift pay" className="h-9 bg-field pl-7" onChange={(e) => setPay(e.target.value.replace(/[^\d.]/g, "").slice(0, 7))} />
+        </span>
+      </label>
+      <p className="mt-3 text-[12px] text-muted-foreground">The extra tax one more shift adds, if the rest of this tax year goes like it has so far. It goes up if a shift takes you into a higher band. Travel and other costs aren’t taken off. A guide, not tax advice.</p>
+    </Panel>
+  )
+}
+
+/** The tax year so far: what's come in, what to put aside, costs, and what's yours to keep. */
+export function YearSoFar() {
+  const { data } = useApp()
+  const t = taxSummary(data)
+  const cash = (data.profile.taxBasis || "cash") === "cash"
+  const months = Math.max(1, Math.round(t.elapsed * 12))
+  if (t.income + t.property.income <= 0) return null
+  return (
+    <div className="grid gap-2">
+      <h2 className="px-1 font-display text-[17px] font-medium">Your tax year so far <span className="text-[13px] font-normal text-muted-foreground">({t.year.label})</span></h2>
+      <Ledger cells={[
+        { label: "Earned", value: money(t.income + t.property.income), sub: cash ? "Paid to you since 6 April" : "Work logged since 6 April" },
+        { label: "Tax to set aside", value: money(t.reserve), sub: t.studentLoan > 0 ? "Income Tax, NI and student loan" : "Income Tax and NI" },
+        { label: "Business costs", value: money(t.expenses), sub: "Expenses you’ve paid" },
+        { label: "Yours to keep", value: money(t.takeHome), sub: `About ${money(t.takeHome / months)} a month` },
+      ]} />
+      <p className="px-1 text-[12px] text-muted-foreground">If you set aside the tax as you go, this is roughly what’s really yours. Estimates from the Tax tab, not tax advice.</p>
+    </div>
+  )
+}
