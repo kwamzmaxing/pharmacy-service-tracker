@@ -4,18 +4,28 @@ import { Check, Pencil, Target } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { money, monthLabel, plural, today } from "@/lib/model"
-import { monthProgress } from "@/lib/monthTarget"
+import { monthProgress, suggestedTarget } from "@/lib/monthTarget"
 import { hoursText } from "@/lib/shifts"
 import { useApp } from "./ctx"
 import { Panel } from "./bits"
 
 export function MonthTarget() {
-  const { data, commit } = useApp()
+  const { data, commit, go } = useApp()
   const target = Number(data.profile.monthTarget) || 0
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState("")
   const ym = today().slice(0, 7)
   const month = monthLabel(ym).split(" ")[0]
+  const sug = suggestedTarget(data, ym)
+  const use = (v: number) => { commit((d) => { d.profile.monthTarget = v }, `Target set to ${money(v)} a month ✓`); setEditing(false) }
+  // What the suggestion is made of, in words
+  const sugParts = sug ? [sug.bills > 0 && `${sug.fromList ? "what you pay each month" : "your bills"} (${money(sug.bills)})`, sug.goals > 0 && `your savings goals (${money(sug.goals)})`, sug.business > 0 && `business costs (about ${money(sug.business)})`].filter(Boolean).join(", ") : ""
+  const sugNote = sug && (
+    <p className="text-[12.5px] text-muted-foreground">
+      From the Financial hub: {sugParts}{sug.taxShare ? `, plus about ${Math.round(sug.taxShare * 100)}% for tax` : ""} comes to <b className="num font-medium text-foreground">{money(sug.target)}</b> a month before any spending money.{!sug.taxShare ? " Tax isn’t included yet, as nothing’s been paid this tax year." : ""}{" "}
+      {sug.target !== target && <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => use(sug.target)}>Use {money(sug.target)}</button>}
+    </p>
+  )
 
   const save = () => {
     const v = Math.min(1_000_000, Math.max(0, Math.round(parseFloat(text) || 0)))
@@ -39,6 +49,7 @@ export function MonthTarget() {
       <div className="grid gap-3">
         <p className="flex items-center gap-2 text-[14px]"><Target className="size-4 text-brand-ink" aria-hidden /> Set a monthly earnings target to see how close {month}’s shifts get you.</p>
         {editing ? editor : <Button size="sm" variant="outline" className="justify-self-start" onClick={() => { setText(""); setEditing(true) }}>Set a target</Button>}
+        {sugNote || <p className="text-[12.5px] text-muted-foreground">Add what you pay each month in the <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("budget")}>Financial hub</button> and KASA.Rx can suggest one.</p>}
       </div>
     </Panel>
   )
@@ -49,7 +60,7 @@ export function MonthTarget() {
     <Panel title={<span className="flex items-center gap-2"><Target className="size-4 text-brand-ink" aria-hidden /> {month} earnings target</span>}
       aside={!editing && <button type="button" className="inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-foreground" onClick={() => { setText(String(target)); setEditing(true) }}><Pencil className="size-3" aria-hidden /> Change</button>}>
       <div className="grid gap-3">
-        {editing && editor}
+        {editing && <>{editor}{sugNote}</>}
         <p className="num text-[22px] font-medium">{money(r.completed + r.booked)} <span className="text-[15px] font-normal text-muted-foreground">/ {money(target)}</span></p>
         <div className="flex h-2.5 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${money(r.completed)} done and ${money(r.booked)} booked of ${money(target)}`}>
           <div className="h-full bg-brand-teal" style={{ width: pct(r.completed) }} />

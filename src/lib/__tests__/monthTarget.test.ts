@@ -42,3 +42,19 @@ describe("monthProgress", () => {
     expect(monthProgress(data(), 1000, "2026-12", now).shiftsNeeded).toBeNull()
   })
 })
+
+describe("suggestedTarget", () => {
+  it("adds bills and goals, and is null when the hub has nothing", async () => {
+    const { suggestedTarget } = await import("../monthTarget")
+    const { newData } = await import("../model")
+    const d = newData("T")
+    expect(suggestedTarget(d, "2026-12")).toBeNull()
+    d.budget.outgoings = [{ id: "r", name: "Rent", cat: "housing", amount: 900 }, { id: "c", name: "Car", cat: "transport", amount: 230 }]
+    d.budget.goals = [{ id: "g", name: "Holiday", target: 3000, saved: 0, by: "2030-01", monthly: 250 }]
+    const s = suggestedTarget(d, "2026-12")!
+    expect(s.bills).toBe(1130)
+    expect(s.goals).toBe(250)
+    expect(s.target % 50).toBe(0)
+    expect(s.target).toBeGreaterThanOrEqual(1380)
+  })
+})

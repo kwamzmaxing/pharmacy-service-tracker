@@ -14,6 +14,8 @@ export type PharmacyWorth = {
   /** Everything charged on those days: shift pay, services and mileage. */
   takings: number
   travelMins: number; travelKnownDays: number
+  /** Days whose drive wasn't known, counted at the usual drive to that pharmacy from other shifts there. */
+  travelEstimatedDays: number
   /** Running costs of the miles driven, at HMRC's approved mileage rate (an estimate). */
   travelCost: number
   trueRate: number | null
@@ -31,11 +33,15 @@ export function pharmacyWorth(d: Data, from: string, to: string): PharmacyWorth[
     const isTime = unitOf(svc.get(e.serviceId)) === "hour" || shiftByEntry.has(e.id)
     if (isTime) days.set(`${e.clientId}|${e.date}`, { clientId: e.clientId, date: e.date })
   }
+  // The usual one-way drive to each pharmacy (the middle of its shifts' known journeys), for days without one
+  const known = new Map<string, number[]>()
+  for (const s of d.shifts) { if (!s.clientId || s.cancelled) continue; const m = journeyMins(d, s); if (m) known.set(s.clientId, [...(known.get(s.clientId) || []), m]) }
+  const usual = (clientId: string) => { const xs = (known.get(clientId) || []).sort((a, b) => a - b); return xs.length ? xs[Math.floor((xs.length - 1) / 2)] : null }
   const out = new Map<string, PharmacyWorth>()
   for (const { clientId, date } of days.values()) {
     const c = d.clients.find((x) => x.id === clientId)
     if (!c) continue
-    const w = out.get(clientId) ?? { clientId, name: c.name, days: 0, paid: 0, hours: 0, headline: null, takings: 0, travelMins: 0, travelKnownDays: 0, travelCost: 0, trueRate: null, payDays: null, invoicesPaid: 0 }
+    const w = out.get(clientId) ?? { clientId, name: c.name, days: 0, paid: 0, hours: 0, headline: null, takings: 0, travelMins: 0, travelKnownDays: 0, travelEstimatedDays: 0, travelCost: 0, trueRate: null, payDays: null, invoicesPaid: 0 }
     w.days++
     for (const e of d.entries.filter((x) => x.clientId === clientId && x.date === date)) {
       const s = svc.get(e.serviceId), amt = entryAmt(e)
@@ -48,6 +54,7 @@ export function pharmacyWorth(d: Data, from: string, to: string): PharmacyWorth[
     const sh = shiftOn(clientId, date)
     const m = sh ? journeyMins(d, sh) : null
     if (m) { w.travelMins += m * 2; w.travelKnownDays++ }
+    else { const u = usual(clientId); if (u) { w.travelMins += u * 2; w.travelKnownDays++; w.travelEstimatedDays++ } }
     out.set(clientId, w)
   }
   // How fast they pay: invoices to them marked paid, by the date paid in the period

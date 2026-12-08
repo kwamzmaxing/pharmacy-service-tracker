@@ -7,7 +7,7 @@ import { addDays, callName, daysBetween, entryAmt, fmtDate, followUpsDue, invSta
 import { useApp, type Tab } from "./ctx"
 import { placeName, shiftPay, toLog, upcoming } from "@/lib/shifts"
 import { Panel } from "./bits"
-import { ActivityList, LineChart, StatCard, type Activity } from "./dashCharts"
+import { ActivityList, StatCard, type Activity } from "./dashCharts"
 import { NextSteps, type Extra } from "./NextSteps"
 import { expectedThisMonth, readyToInvoice } from "@/lib/finance"
 import { earlyOf, hhmm, journeyMins, leaveBy, mapLinks } from "@/lib/trip"
@@ -193,7 +193,7 @@ export function HomeTab() {
           <h2 className="mt-1 font-display text-[clamp(24px,5vw,32px)] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}.</h2>
           <p className="mt-1 text-[14px] text-muted-foreground">Here’s how your locum work is going.</p>
         </div>
-      ) : <SellaCard first={first} extras={todo} />}
+      ) : <SellaCard first={first} extras={todo} todos={false} />}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Action icon={<Plus />} label="Log a service" sub="Pharmacy First, NMS, flu jabs…" onClick={() => go("log", "service")} />
@@ -214,16 +214,6 @@ export function HomeTab() {
       </div>
 
       <NextSteps extras={todo} />
-
-      <div className="grid gap-5 sm:gap-6">
-        <Panel title="Earnings overview" aside="Last 12 months, by the month you did the work">
-          <LineChart
-            points={months.map((m) => ({ label: m.label, long: new Date(m.ym + "-01T00:00:00").toLocaleDateString("en-GB", { month: "long", year: "numeric" }), values: { logged: m.logged, paid: m.paid } }))}
-            series={[{ key: "logged", label: "Work logged", color: "var(--series-logged)" }, { key: "paid", label: "Paid for so far", color: "var(--series-paid)" }]}
-            format={money} axis={(v) => (v >= 1000 ? `£${(v / 1000).toFixed(v % 1000 === 0 ? 0 : 1)}k` : `£${Math.round(v)}`)}
-            ariaLabel="Work logged and paid for, by month worked, over the last 12 months" empty="Log some work to see your earnings here." />
-        </Panel>
-      </div>
 
       <Panel title="Recent activity" aside={<button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("log")}>See your log</button>}>
         <ActivityList items={recentActivity} empty="Nothing yet. Log your first service, shift or expense to see it here." />

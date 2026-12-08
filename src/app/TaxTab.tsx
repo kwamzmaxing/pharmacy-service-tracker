@@ -17,7 +17,7 @@ import { MtdPanel } from "./MtdPanel"
 import { TaxCodeField, TaxCodeNotes } from "./TaxCodePanel"
 import { TaxReserve } from "./TaxReserve"
 import { StructureCompare } from "./StructureCompare"
-import { BASICS, DATES, EXPENSE_TIPS, GuideNote, HELP, PAYE, Tips } from "./TaxGuide"
+import { BASICS, DATES, GuideNote, HELP, PAYE, Tips } from "./TaxGuide"
 import { ExternalLink } from "lucide-react"
 
 const pence = (n: number) => `${Math.round(n * 100)}p`
@@ -298,7 +298,7 @@ export function TaxTab() {
         <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Dates and payments</h3>
         <Tips tips={DATES} />
         <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Expenses and travel</h3>
-        <Tips tips={EXPENSE_TIPS} />
+        <p className="mt-2 text-[13.5px]">What you can claim, travel between pharmacies, mileage and the GPhC fee are on the <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("expenses")}>Expenses</button> page, under “What can I claim?”.</p>
         <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">HMRC tools</h3>
         <ul className="mt-2 grid gap-1.5 text-[13.5px]">
           {HELP.map(([l, u]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-ink hover:underline">{l}<ExternalLink className="size-3" aria-hidden /></a></li>)}

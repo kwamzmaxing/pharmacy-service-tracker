@@ -67,7 +67,7 @@ export function Reports() {
                 <li key={w.clientId} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 px-1 py-3 sm:grid-cols-[minmax(0,1fr)_5rem_5rem_6.5rem] sm:items-center">
                   <span className="min-w-0">
                     <span className="flex items-center gap-2 font-medium">{i === 0 && worth.length > 1 && w.trueRate !== null && <span className="rounded-full bg-ok-tint px-2 py-0.5 text-[11px] font-semibold text-ok-ink">Best</span>}<span className="break-words">{w.name}</span></span>
-                    <span className="block text-[12px] text-muted-foreground">{plural(w.days, "day")} · {qtyText(w.hours, "hour")}{w.travelKnownDays ? ` · ${qtyText(Math.round(w.travelMins / 6) / 10, "hour")} travelling` : " · travel time not known"}</span>
+                    <span className="block text-[12px] text-muted-foreground">{plural(w.days, "day")} · {qtyText(w.hours, "hour")}{w.travelKnownDays ? ` · ${qtyText(Math.round(w.travelMins / 6) / 10, "hour")} travelling${w.travelEstimatedDays ? ` (${w.travelEstimatedDays === w.days ? "estimated" : `${w.travelEstimatedDays} ${w.travelEstimatedDays === 1 ? "day" : "days"} estimated`} from your usual drive there)` : ""}` : " · travel time not known"}</span>
                   </span>
                   <span className="num text-right text-[13px] text-muted-foreground sm:text-[14px]"><span className="sm:hidden">Rate </span>{w.headline !== null ? `${money(w.headline)}/hr` : "—"}</span>
                   <span className="num text-right font-semibold max-sm:col-start-2 max-sm:row-start-1 max-sm:text-[16px]">{w.trueRate !== null ? `${money(w.trueRate)}/hr` : "—"}</span>
@@ -77,7 +77,7 @@ export function Reports() {
                 </li>
               ))}
             </ul>
-            <p className="text-[12px] text-muted-foreground">True rate: everything you charged on the days you worked there (shift pay, services and any mileage), less the running costs of the miles you logged at HMRC’s approved mileage rate (an estimate), divided by your paid hours plus the drive there and back. Travel time comes from each shift’s journey; where it isn’t known, only paid hours count. Before tax. Pays in: average days from invoice to paid.</p>
+            <p className="text-[12px] text-muted-foreground">True rate: everything you charged on the days you worked there (shift pay, services and any mileage), less the running costs of the miles you logged at HMRC’s approved mileage rate (an estimate), divided by your paid hours plus the drive there and back. Travel time comes from each shift’s driving estimate; a day without one uses your usual drive to that pharmacy, and where there’s none at all only paid hours count. Before tax. Pays in: average days from invoice to paid.</p>
           </div>
         ) : <p className="text-[13.5px] text-muted-foreground">Shows once you’ve logged hours or shifts at a pharmacy in this period.</p>}
       </Panel>

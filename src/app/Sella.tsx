@@ -112,7 +112,11 @@ const snoozed = (id: string, t: string) => { try { return localStorage.getItem(S
 const listNames = (names: string[]) => names.length <= 1 ? names[0] || "" : names.length === 2 ? `${names[0]} and ${names[1]}` : `${names[0]}, ${names[1]} and ${plural(names.length - 2, "other")}`
 
 /** The greeting card at the top of Home. */
-export function SellaCard({ first, extras }: { first: string; extras: Extra[] }) {
+/**
+ * `todos`: also mention overdue invoices, work to invoice and the Home to-dos. Off on the computer layout, where
+ * the "What to do next" list right below already shows them, so the same thing isn't said twice.
+ */
+export function SellaCard({ first, extras, todos = true }: { first: string; extras: Extra[]; todos?: boolean }) {
   const { data, go, email, showFollowUps, commit } = useApp()
   const createInvoice = useCreateInvoice()
   const t = today()
@@ -153,7 +157,7 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
       const said = bits.length > 1 ? `${bits.slice(0, -1).join(", ")} and ${bits[bits.length - 1]}` : bits[0]
       out.push({ id: `week-${wk.from}`, scope: wk.from, later: "Got it", mood: "happy", text: `Last week (${short(wk.from)} to ${short(wk.to)}) you ${said}. ${wk.owed ? `${money(wk.owed)} is still owed to you.` : "Nothing is owed to you right now."}`, cta: "See your figures", act: () => go("insights") })
     }
-    const overdue = data.invoices.filter((i) => i.status !== "paid" && i.due < t).sort((a, b) => a.due.localeCompare(b.due))
+    const overdue = todos ? data.invoices.filter((i) => i.status !== "paid" && i.due < t).sort((a, b) => a.due.localeCompare(b.due)) : []
     if (overdue.length === 1) {
       const i = overdue[0], st = reminderStage(i, t)
       if (i.imported) out.push({ id: "overdue-" + i.id, mood: "think", text: `${i.to.name || "A pharmacy"} still owes you ${money(i.total)} for invoice ${i.number}, from your earlier invoices. Once it’s paid, mark it paid so your figures stay right.`, cta: "See invoices", act: () => go("invoices") })
@@ -162,14 +166,14 @@ export function SellaCard({ first, extras }: { first: string; extras: Extra[] })
       const names = [...new Set(overdue.map((i) => i.to.name || "A pharmacy"))]
       out.push({ id: "overdue-" + overdue.map((i) => i.id).join(), mood: "think", text: `${listNames(names)} owe${names.length === 1 ? "s" : ""} you ${money(overdue.reduce((a, i) => a + i.total, 0))} across ${plural(overdue.length, "invoice")} that are past their due date. A polite nudge usually does it.`, cta: "See reminders", act: () => (followUpsDue(data).length ? showFollowUps() : go("invoices")) })
     }
-    const ready = readyToInvoice(data, t)
+    const ready = todos ? readyToInvoice(data, t) : []
     if (ready.length) {
       const total = ready.reduce((a, g) => a + g.total, 0), g = ready[0]
       out.push({ id: "ready-" + ready.map((x) => x.key).join(), text: `You’ve done ${money(total)} of work that isn’t invoiced yet${ready.length === 1 ? ` (${g.name}, ${g.period})` : ""}. The sooner it’s sent, the sooner you’re paid.`, cta: ready.length === 1 && g.clientId ? "Create invoice" : "Create invoices", act: () => (ready.length === 1 && g.clientId ? void createInvoice(g.clientId, { mode: "custom", from: g.from, to: g.to }, { strict: true, period: g.period }) : go("summary")) })
     }
-    for (const x of extras) out.push({ id: "x-" + x.text, text: x.text, cta: x.cta, act: x.act })
+    if (todos) for (const x of extras) out.push({ id: "x-" + x.text, text: x.text, cta: x.cta, act: x.act })
     return out
-  }, [data, t, extras]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, t, extras, todos]) // eslint-disable-line react-hooks/exhaustive-deps
   const says = all.filter((s) => !snoozed(s.id, s.scope || t))
   const cur = says.length ? says[Math.min(at, says.length - 1)] : null
   const later = (s: Say) => { try { localStorage.setItem(SNOOZE(s.id, s.scope || t), "1") } catch { /* ignore */ } bump((n) => n + 1) }

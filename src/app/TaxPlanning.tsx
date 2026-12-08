@@ -146,22 +146,17 @@ export function ShiftWorth() {
 
 /** The tax year so far: what's come in, what to put aside, costs, and what's yours to keep. */
 export function YearSoFar() {
-  const { data } = useApp()
+  const { data, go } = useApp()
   const t = taxSummary(data)
   const cash = (data.profile.taxBasis || "cash") === "cash"
   const months = Math.max(1, Math.round(t.elapsed * 12))
   if (t.income + t.property.income <= 0) return null
+  // One line here: the full picture is on the Tax page
   return (
-    <div className="grid gap-2">
-      <h2 className="px-1 font-display text-[17px] font-medium">Your tax year so far <span className="text-[13px] font-normal text-muted-foreground">({t.year.label})</span></h2>
-      <Ledger cells={[
-        { label: "Earned", value: money(t.income + t.property.income), sub: cash ? "Paid to you since 6 April" : "Work logged since 6 April" },
-        { label: "Tax to set aside", value: money(t.reserve), sub: t.studentLoan > 0 ? "Income Tax, NI and student loan" : "Income Tax and NI" },
-        { label: "Business costs", value: money(t.expenses), sub: "Expenses you’ve paid" },
-        { label: "Yours to keep", value: money(t.takeHome), sub: `About ${money(t.takeHome / months)} a month` },
-      ]} />
-      <p className="px-1 text-[12px] text-muted-foreground">If you set aside the tax as you go, this is roughly what’s really yours. Estimates from the Tax tab, not tax advice.</p>
-    </div>
+    <button type="button" onClick={() => go("tax")} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-card px-5 py-3.5 text-left text-[13.5px] transition-colors hover:bg-secondary">
+      <span><span className="font-medium">Your tax year so far ({t.year.label}):</span> <span className="num">{money(t.income + t.property.income)}</span> {cash ? "paid to you" : "earned"}, <span className="num">{money(t.reserve)}</span> to set aside for tax, about <span className="num font-medium">{money(t.takeHome / months)}</span> a month yours to keep.</span>
+      <span className="whitespace-nowrap font-medium text-brand-ink">See Tax →</span>
+    </button>
   )
 }
 

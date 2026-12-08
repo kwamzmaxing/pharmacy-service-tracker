@@ -44,7 +44,8 @@ export function InvoicesTab() {
   const paidThisYear = sum(paid.filter((x) => x.i.paidDate && x.i.paidDate >= ty.from && x.i.paidDate <= ty.to))
   const paidDays = data.invoices.map(daysToPay).filter((x): x is number => x !== null)
   const avgDays = paidDays.length ? Math.round(paidDays.reduce((a, b) => a + b, 0) / paidDays.length) : null
-  const notes = insights(data)
+  // Only what needs doing: the figures (this month, slowest payer, biggest earner) live in Earnings and Reports
+  const notes = insights(data).filter((n) => n.action === "followups" || n.action === "summary")
   const owedMap: Record<string, { key: string; clientId?: string; name: string; amount: number; overdue: number; count: number; oldest: string }> = {}
   for (const { i, s } of out) {
     const key = i.clientId || "name:" + (i.to.name || "—")
@@ -145,7 +146,7 @@ export function InvoicesTab() {
       )}
 
       {notes.length > 0 && (
-        <Panel title="What stands out">
+        <Panel title="Needs doing">
           <ul className="grid gap-2.5">
             {notes.map((n, k) => (
               <li key={k} className="flex items-start gap-3 text-[13.5px] leading-snug">

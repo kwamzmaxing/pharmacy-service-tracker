@@ -19,12 +19,17 @@ export function destinationOf(d: Data, s: Shift) {
 }
 export const tripKey = (from: string, to: string) => `${from.trim().toUpperCase()}→${to.trim().toUpperCase()}`
 
-/** Minutes door to door: what they typed, else the driving estimate when driving. */
-export function journeyMins(d: Data, s: Shift): number | null {
+/**
+ * Minutes door to door: what they typed, else the driving estimate when driving. A shift that's over keeps the
+ * estimate it was given, even if the home postcode or the pharmacy's address has changed since.
+ */
+export function journeyMins(d: Data, s: Shift, now = new Date()): number | null {
   if (s.travelMins && s.travelMins > 0) return s.travelMins
   if (modeOf(d, s) !== "drive") return null
+  if (!s.trip || s.trip.failed || !s.trip.mins) return null
+  if (shiftTimes(s).end.getTime() <= now.getTime()) return s.trip.mins
   const from = originOf(d, s), to = destinationOf(d, s).query
-  return s.trip && !s.trip.failed && s.trip.key === tripKey(from, to) && s.trip.mins ? s.trip.mins : null
+  return s.trip.key === tripKey(from, to) ? s.trip.mins : null
 }
 
 /** When to leave to arrive `early` minutes before the start, rounded down to 5 minutes. */
@@ -48,14 +53,18 @@ export function mapLinks(d: Data, s: Shift) {
   return { google, apple, waze: mode === "drive" ? waze : null }
 }
 
-/** Upcoming shifts (next 14 days) whose driving estimate is missing or out of date. */
+/**
+ * Shifts whose driving estimate is missing or out of date: upcoming ones (next 14 days), and ones worked in the
+ * last 60 days that never got one (so "Which pharmacies are really worth it?" knows the drive).
+ */
 export function tripsToWorkOut(d: Data, now = new Date()) {
-  const soon = now.getTime() + 14 * 86_400_000
+  const soon = now.getTime() + 14 * 86_400_000, back = now.getTime() - 60 * 86_400_000
   return d.shifts.filter((s) => {
+    if (s.cancelled || modeOf(d, s) !== "drive" || s.travelMins) return false
     const { start } = shiftTimes(s)
-    if (start.getTime() < now.getTime() || start.getTime() > soon) return false
-    if (modeOf(d, s) !== "drive" || s.travelMins) return false
     const from = originOf(d, s), to = destinationOf(d, s).query
-    return !!from && !!to && s.trip?.key !== tripKey(from, to)
+    if (!from || !to) return false
+    if (start.getTime() >= now.getTime()) return start.getTime() <= soon && s.trip?.key !== tripKey(from, to)
+    return start.getTime() >= back && !s.trip
   })
 }
