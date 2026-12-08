@@ -62,6 +62,10 @@ export type Profile = {
   logo?: string
   /** For HMRC mileage rates. */
   vehicle: Vehicle
+  /** Invoicing as a limited company (or LLP): its details from Companies House or typed in. */
+  company?: CompanyDetails
+  /** What they'd like to earn each month (£, before tax and expenses), for the target on My shifts. */
+  monthTarget?: number
   /** Postcode the journey calculator starts from. */
   homePostcode?: string
   /** No longer used: postcode districts the shift board used to highlight. */
@@ -138,7 +142,9 @@ export type Invoice = {
   due: string
   terms: Terms
   period: string
-  from: { name: string; trading: string; address: string; phone: string; email: string; gphc: string }
+  from: { name: string; trading: string; address: string; phone: string; email: string; gphc: string
+    /** Invoicing as a company: shown as "Registered in …, company no. … · Registered office: …". */
+    company?: { number: string; where: string; office: string } }
   to: { name: string; address: string; email: string }
   pay: { accountName: string; bankName: string; sortCode: string; accountNumber: string }
   lines: InvoiceLine[]
@@ -175,7 +181,13 @@ export type IncomeKind = "employment" | "selfemployed" | "rental" | "benefits" |
 /** Money from somewhere other than an invoice. */
 export type OtherIncome = { id: string; date: string; amount: number; kind: IncomeKind; desc: string; setAsideTax: boolean }
 /** Something they're saving up for: how much, how much is saved already, and the month they want it by (YYYY-MM). */
-export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string }
+/**
+ * A savings goal. `monthly`: their own monthly amount (otherwise what's needed to reach it by `by`).
+ * `history`: what they've recorded putting in, by month. The order of goals is their priority: when money
+ * is tight, goals higher up the list are funded first.
+ */
+export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; history?: GoalPayment[] }
+export type GoalPayment = { id: string; ym: string; amount: number }
 /**
  * Money in or out of their tax pot: `in` put aside, `paid` paid to HMRC, `out` taken out for something
  * else, `fix` a correction to match the real balance. Amounts are signed (money out is negative).
@@ -286,6 +298,24 @@ export type Shift = {
   cancelled?: { at: string; fee?: number; entryId?: string }
   created: string
 }
+export type CompanyDetails = {
+  on: boolean
+  /** The full name as registered (it must appear like this on invoices). */
+  name: string
+  number: string
+  /** "england-wales", "scotland", "northern-ireland" (as Companies House gives it), or "" if not known. */
+  jurisdiction: string
+  line1: string; line2: string; town: string; county: string; postcode: string
+  /** From Companies House: "active", "dissolved"… and when it was checked. */
+  status?: string
+  checked?: string
+  /** Also print the number and registered office on invoices (only the name is required on them). */
+  showOnInvoice: boolean
+}
+export const JURISDICTION: Record<string, string> = { "england-wales": "England and Wales", wales: "Wales", scotland: "Scotland", "northern-ireland": "Northern Ireland" }
+/** The registered office as one line. */
+export const officeText = (c: Pick<CompanyDetails, "line1" | "line2" | "town" | "county" | "postcode">) =>
+  [c.line1, c.line2, c.town, c.county, c.postcode].map((x) => (x || "").trim()).filter(Boolean).join(", ")
 export type TravelMode = "drive" | "transit"
 /** A driving estimate between two places, worked out with free routing (no live traffic). */
 export type Trip = { key: string; mins?: number; miles?: number; approximate?: boolean; lat?: number; lng?: number; failed?: boolean }
@@ -623,7 +653,8 @@ export function draftInvoice(d: Data, r: Range, fallbackName: string, clientId?:
     (r.mode === "month" || r.mode === "last" ? rangeLabel(r) : first === last ? fmtDate(first) : `${fmtDate(first)} – ${fmtDate(last)}`)
   const inv: Invoice = {
     id: uid(), number: nextNumber(p), issued, due: dueDate(issued, p.terms), terms: p.terms, period,
-    from: { name: p.fullName || fallbackName, trading: p.tradingName, address: p.address, phone: p.phone, email: p.email, gphc: p.gphc },
+    from: { name: p.fullName || fallbackName, trading: p.company?.on && p.company.name.trim() ? p.company.name.trim() : p.tradingName, address: p.address, phone: p.phone, email: p.email, gphc: p.gphc,
+      ...(p.company?.on && p.company.name.trim() && p.company.showOnInvoice && p.company.number ? { company: { number: p.company.number, where: JURISDICTION[p.company.jurisdiction] || "", office: officeText(p.company) } } : {}) },
     to: client ? { name: client.name, address: client.address, email: client.email } : { name: p.billToName, address: p.billToAddress, email: p.billToEmail },
     clientId: client?.id,
     pay: { accountName: p.accountName, bankName: p.bankName, sortCode: p.sortCode, accountNumber: p.accountNumber },
@@ -726,13 +757,17 @@ export type MonthPoint = { ym: string; label: string; logged: number; paid: numb
  */
 export function monthly(d: Data, n = 6): MonthPoint[] {
   const now = new Date()
+  return monthlyFrom(d, now.getFullYear(), now.getMonth() - (n - 1), n)
+}
+/** `n` months starting from `month` (0-based, may be negative or over 11) of `year`, as `monthly`. */
+export function monthlyFrom(d: Data, year: number, month: number, n: number): MonthPoint[] {
   const out: MonthPoint[] = []
   const paidIds = new Set(d.invoices.filter((i) => i.status === "paid").map((i) => i.id))
   // Paid invoices whose entries are no longer in the log (e.g. older data) count in the month they were issued
   const linked = new Set(d.entries.map((e) => e.invoiceId).filter(Boolean))
   const unlinkedPaid = d.invoices.filter((i) => i.status === "paid" && !linked.has(i.id))
-  for (let k = n - 1; k >= 0; k--) {
-    const m = new Date(now.getFullYear(), now.getMonth() - k, 1)
+  for (let k = 0; k < n; k++) {
+    const m = new Date(year, month + k, 1)
     const ym = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`
     out.push({
       ym,

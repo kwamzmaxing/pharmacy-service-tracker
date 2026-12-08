@@ -51,6 +51,11 @@ export function newNearby(home: Spot | null | undefined, reach: Reach, uid: stri
   const seen = new Set(seenIds())
   return state.shifts.filter((s) => s.status === "open" && s.postedBy !== uid && !seen.has(s.id) && inReach(home, reach, s, state.drive[s.id]))
 }
+/** All open shifts within reach of home from today on (not your own), seen or not. */
+export function openNearby(home: Spot | null | undefined, reach: Reach, uid: string, from: string) {
+  if (!home) return []
+  return state.shifts.filter((s) => s.status === "open" && s.postedBy !== uid && s.date >= from && inReach(home, reach, s, state.drive[s.id]))
+}
 export function markSeen(ids: string[]) {
   try { localStorage.setItem(SEEN, JSON.stringify([...new Set([...seenIds(), ...ids])].slice(-500))) } catch { /* ignore */ }
 }

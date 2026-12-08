@@ -1,8 +1,8 @@
 // Budget maths for the Accounting tab: money in, the tax to put aside, and the suggested split.
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
-import { shiftPay } from "./shifts"
-import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
+import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
+import { isoOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -151,11 +151,25 @@ export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
  * Tax to put aside each month: the same sums as the Tax tab (income tax, Class 4 NI on self-employment,
  * no NI on rent, £1,000 property allowance), worked out on a full year at this month's rate.
  */
+/**
+ * The tax to set aside from one month's money, step by step so it can be shown: the month's profit is
+ * scaled to a full year, taxed at this year's rates (on top of any salary), and the yearly total split back
+ * into twelve. Student loan repayments on the profit are included, as on the Tax tab.
+ */
 export function monthlyTax(d: Data, m: MoneyIn) {
   const p = d.profile
-  const y = yearTax({ trading: (m.trading - m.business) * 12, property: m.property * 12, extra: m.extra * 12, salary: num(p.otherIncome), scotland: !!p.scotland })
-  const base = Math.max(0, m.trading - m.business) + m.property + m.extra
-  return { amount: y.total / 12, rate: base > 0 ? y.total / 12 / base : 0 }
+  const salary = num(p.otherIncome), plans = p.studentLoans || []
+  const profit = Math.max(0, m.trading - m.business)
+  const year = { trading: profit * 12, property: m.property * 12, extra: m.extra * 12 }
+  const y = yearTax({ ...year, salary, scotland: !!p.scotland })
+  const studentLoan = studentLoanOnProfit(salary, year.trading, plans)
+  const total = y.total + studentLoan
+  const base = profit + m.property + m.extra
+  return {
+    amount: total / 12, rate: base > 0 ? total / 12 / base : 0,
+    working: { income: m.trading, business: m.business, profit, property: m.property, extra: m.extra, base, year, salary, plans,
+      incomeTax: y.incomeTaxDue, ni: y.ni.tax, studentLoan, yearTotal: total },
+  }
 }
 
 /* ---------- the suggested split ---------- */
@@ -238,6 +252,24 @@ export function goalMonthly(g: SavingsGoal, ym: string) {
   const left = goalLeft(g)
   return left > 0 ? Math.ceil((left / goalMonths(g, ym)) * 100) / 100 : 0
 }
+/** What goes in each month: their own amount if they've set one, otherwise what's needed to reach it on time. */
+export function goalPlanned(g: SavingsGoal, ym: string) {
+  const own = num(g.monthly)
+  return goalLeft(g) <= 0 ? 0 : own > 0 ? Math.min(own, goalLeft(g)) : goalMonthly(g, ym)
+}
+const ymShift = (ym: string, n: number) => { const i = ymIndex(ym) + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}` }
+/**
+ * Missed months: when nothing's been recorded since an earlier month, how many months were missed, and
+ * the monthly amount needed back then compared with now (what's left is now spread over fewer months).
+ */
+export function goalBehind(g: SavingsGoal, ym: string) {
+  const months = (g.history || []).map((h) => h.ym).sort()
+  const last = months[months.length - 1]
+  if (!last || goalLeft(g) <= 0) return null
+  const missed = ymIndex(ym) - ymIndex(last) - 1
+  if (missed < 1) return null
+  return { missed, since: last, was: goalMonthly(g, ymShift(last, 1)), now: goalMonthly(g, ym) }
+}
 /** The month a goal would be reached at a given monthly amount, or null if that's nothing. */
 export function goalReachedBy(g: SavingsGoal, perMonth: number, ym: string) {
   if (perMonth <= 0.005) return null
@@ -261,7 +293,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   }
   // Savings goals: what each needs a month counts as saving they've decided on, like a listed payment
   const ym = today().slice(0, 7)
-  const goals = (b.goals || []).map((g) => ({ g, need: goalMonthly(g, ym) })).filter((x) => x.need > 0)
+  const goals = (b.goals || []).map((g) => ({ g, need: goalPlanned(g, ym) })).filter((x) => x.need > 0)
   for (const { g, need } of goals) {
     committed.savings += need
     items.savings.push({ id: "goal-" + g.id, name: g.name.trim() || "Savings goal", amount: need, cat: "savings", fits: 0 })
@@ -272,7 +304,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   const tax = Math.min(left, t.amount)
   if (tax > 0) {
     amounts.tax = tax
-    why.tax = `About ${Math.round(t.rate * 100)}% of your profit${m.property ? " and rent" : ""}, for income tax and National Insurance if you earned at this rate all year. The same sums as the Tax tab. Self Assessment is due by 31 January.`
+    why.tax = `About ${Math.round(t.rate * 100)}% of your profit${m.property ? " and rent" : ""}, for income tax, National Insurance${t.working.studentLoan > 0 ? " and student loan" : ""} if you earned at this rate all year. The same sums as the Tax tab. Self Assessment is due by 31 January.`
   }
   left -= tax
   const business = Math.min(left, m.business)
@@ -345,7 +377,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
     const fits = lines["goal-" + g.id]?.fits ?? 0
     if (fits + 0.005 >= need) continue
     const when = goalReachedBy(g, fits, ym)
-    notes.push(`${g.name.trim() || "Your savings goal"} needs ${money(need)} a month to reach ${money(num(g.target))} by ${monthLabel(g.by)}, but only ${money(fits)} fits this period.` + (when ? ` At that pace you’d get there around ${monthLabel(when)}.` : " Try a later date, or look at what you pay each month."))
+    notes.push(`${g.name.trim() || "Your savings goal"} needs ${money(need)} a month${num(g.monthly) > 0 ? "" : ` to reach ${money(num(g.target))} by ${monthLabel(g.by)}`}, but only ${money(fits)} fits this period.` + (when ? ` At that pace you’d get there around ${monthLabel(when)}.` : " Try a later date, or look at what you pay each month."))
   }
   const listed = sum(Object.values(committed))
   const listedFits = sum(Object.values(lines).map((x) => x.fits))
@@ -364,37 +396,6 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   const saving = saveAmt.emergency + saveAmt.savings + saveAmt.invest
   const plan: Plan = { income, tax, business, takeHome, essentials, debt: debtMin + saveAmt.debt, lifestyle, freeSpending, saving, emergency: saveAmt.emergency, invest: saveAmt.invest, savings: saveAmt.savings, committed, topUp, items, lines, listed, listedFits }
   return { pots, amounts: out, shortfall, notes, plan }
-}
-
-/* ---------- how balanced it is, out of five ---------- */
-export type ScoreReason = { ok: boolean; text: string }
-/**
- * KASA.Rx's own balance score: starts at 5 stars and loses some for each thing that's out of balance,
- * judged on take-home (income after tax and business costs). The guides it uses are common rules of
- * thumb, such as about half on needs and at least a fifth saved. A guide, not financial advice.
- */
-export function balanceScore(s: Suggestion, emergencyDone: boolean): { stars: number; reasons: ScoreReason[] } | null {
-  const p = s.plan
-  if (p.takeHome <= 0) return null
-  const pct = (n: number) => Math.round((n / p.takeHome) * 100)
-  const reasons: ScoreReason[] = []
-  let stars = 5
-  if (s.shortfall > 0) {
-    reasons.push({ ok: false, text: `Your outgoings are more than your take-home this period, by ${money(s.shortfall)}.` })
-    return { stars: 1, reasons }
-  }
-  const save = pct(p.saving)
-  if (save >= 20) reasons.push({ ok: true, text: `You’re saving or investing ${save}% of your take-home (a common guide is at least 20%).` })
-  else { stars -= save < 10 ? 1.5 : save < 15 ? 1 : 0.5; reasons.push({ ok: false, text: `You’re saving or investing ${save}% of your take-home; a common guide is at least 20%.` }) }
-  const needs = pct(p.essentials + p.debt)
-  if (needs <= 50) reasons.push({ ok: true, text: `Essentials and repayments take ${needs}% (a common guide is about half or less).` })
-  else { stars -= needs > 75 ? 2 : needs > 65 ? 1.5 : needs > 55 ? 1 : 0.5; reasons.push({ ok: false, text: `Essentials and repayments take ${needs}%; a common guide is about half or less.` }) }
-  const wants = pct(p.lifestyle + p.freeSpending)
-  if (wants <= 30) reasons.push({ ok: true, text: `Spending is ${wants}% (a common guide is up to about 30%).` })
-  else { stars -= wants > 45 ? 1 : 0.5; reasons.push({ ok: false, text: `Spending is ${wants}%; a common guide is up to about 30%.` }) }
-  if (emergencyDone || p.emergency > 0) reasons.push({ ok: true, text: emergencyDone ? "You already have an emergency fund." : "You’re building an emergency fund." })
-  else { stars -= 1; reasons.push({ ok: false, text: "Nothing is going into an emergency fund yet." }) }
-  return { stars: Math.max(1, Math.round(stars * 2) / 2), reasons }
 }
 
 /* ---------- where they could cut back ---------- */
@@ -442,4 +443,29 @@ export function starterPots(uid: () => string): Pot[] {
 export function pruneMoved(moved: Budget["moved"], keep = 12) {
   const keys = Object.keys(moved).sort().slice(-keep)
   return Object.fromEntries(keys.map((k) => [k, moved[k]]))
+}
+
+
+/* ---------- turning a goal into shifts ---------- */
+/** A typical shift from the last 90 days of shifts done (median pay and hours), or null if there aren't any. */
+export function typicalShift(d: Data, on = today()) {
+  const from = isoOf(new Date(new Date(on).getTime() - 90 * 864e5)).slice(0, 10)
+  const done = (d.shifts || []).filter((s) => !s.cancelled && s.date >= from && s.date <= on && shiftPay(s) > 0)
+  if (!done.length) return null
+  const med = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y), m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }
+  const hours = done.map((s) => shiftHoursOf(s)).filter((h) => h > 0)
+  return { pay: Math.round(med(done.map(shiftPay)) * 100) / 100, hours: hours.length ? Math.round(med(hours) * 10) / 10 : 0, count: done.length }
+}
+/**
+ * How many extra shifts a month would cover `monthly`, keeping what's left after the extra tax, NI and
+ * student loan they'd add if worked every month for a year (so it allows for moving into a higher band).
+ * `keep` is the take-home from one shift at that number. Up to 31 shifts; null if even that isn't enough.
+ */
+export function shiftsForGoal(monthly: number, pay: number, keepOf: (yearlyExtra: number) => number) {
+  if (monthly <= 0 || pay <= 0) return null
+  for (let n = 1; n <= 31; n++) {
+    const keep = keepOf(n * pay * 12) / 12
+    if (keep + 0.005 >= monthly) return { shifts: n, keepPerShift: keep / n, deductionRate: 1 - keep / (n * pay) }
+  }
+  return null
 }

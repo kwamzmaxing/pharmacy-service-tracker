@@ -70,7 +70,7 @@ export function MtdPanel({ startYear }: { startYear: number }) {
       [(p.taxBasis || "cash") === "cash" ? "Income: invoices on the date they were paid (cash basis)." : "Income: invoices on the date they were issued (traditional accounting)."],
       ["Expenses: everything on the Expenses tab, in the HMRC category it belongs to (Self-employment (full) notes SA103F, boxes 20, 23, 28 and 30)."],
       ["Mileage: business miles at HMRC's flat rates (simplified expenses), under car, van and travel expenses."],
-      ["Not included: rental income (a property business has its own records and updates) and income added on the Accounting tab. If other self-employed work is a separate business, it needs its own records too."],
+      ["Not included: rental income (a property business has its own records and updates) and income added in the Financial hub. If other self-employed work is a separate business, it needs its own records too."],
       [""],
       ["A guide, not financial or tax advice. Check with HMRC or an accountant."],
       [""],

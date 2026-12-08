@@ -1,7 +1,8 @@
 // The smarter split: listed outgoings, goals by saving style, the balance score and tips.
 import { describe, expect, it } from "vitest"
-import { balanceScore, cutBackTips, goalMonthly, goalMonths, goalReachedBy, suggest, type MoneyIn } from "../budget"
+import { cutBackTips, goalMonthly, goalMonths, goalReachedBy, suggest, type MoneyIn } from "../budget"
 import { newData, today, type Outgoing, type SavingsGoal } from "../model"
+import { moneyCheck } from "../moneyCheck"
 
 const moneyIn = (total: number): MoneyIn => ({ label: "Test", total, invoices: total, other: 0, trading: total, property: 0, extra: 0, business: 0 })
 const out = (name: string, cat: Outgoing["cat"], amount: number): Outgoing => ({ id: name, name, cat, amount })
@@ -32,19 +33,12 @@ describe("Accounting split", () => {
     // Same income, same style: investing ends up the same or higher, never ISA + full goal on top
     expect(withIsa.amounts["s-invest"]).toBeLessThan((without.amounts["s-invest"] || 0) + 200)
   })
-  it("gives a balance score out of five with reasons, and tips when saving is low", () => {
-    const s = suggest(locum(), moneyIn(4000))
-    const sc = balanceScore(s, false)!
-    expect(sc.stars).toBeGreaterThanOrEqual(1)
-    expect(sc.stars).toBeLessThanOrEqual(5)
-    expect(sc.reasons.length).toBe(4)
-    const tight = suggest(locum(), moneyIn(2700))
-    expect(balanceScore(tight, false)!.stars).toBeLessThan(sc.stars)
-  })
-  it("shortfall: one star and a note", () => {
+  it("shortfall: flagged in the money check, with a note", () => {
     const s = suggest(locum(), moneyIn(1500))
     expect(s.shortfall).toBeGreaterThan(0)
-    expect(balanceScore(s, false)!.stars).toBe(1)
+    expect(moneyCheck(locum(), s, false)!.find((c) => c.id === "bills")!.status).toBe("look")
+    // The tight-plan and saving checks would only repeat it, so they're left out
+    expect(moneyCheck(locum(), s, false)!.map((c) => c.id)).not.toContain("room")
     expect(cutBackTips(s).length).toBeGreaterThanOrEqual(0)
   })
   it("carries old single essentials and debt figures over as outgoings", async () => {
@@ -178,5 +172,107 @@ describe("Savings goals", () => {
     d.budget.goals = [goal({ name: "House deposit", target: 30000, by: `${y + 1}-${String(m).padStart(2, "0")}` })] // £2,500 a month
     const s = suggest(d, moneyIn(4000))
     expect(s.notes.some((n) => n.startsWith("House deposit needs £2,500.00 a month") && n.includes("At that pace"))).toBe(true)
+  })
+})
+
+describe("Money check (no overall score)", () => {
+  // The reviewer's case: most of take-home saved, almost nothing left to spend freely
+  function bigSaver() {
+    const d = locum()
+    d.budget.outgoings.push(out("Extra ISA", "isa", 1500))
+    return d
+  }
+  it("a high saving rate alone doesn't make every check pass: a very tight plan is flagged", () => {
+    const d = bigSaver(), s = suggest(d, moneyIn(4000))
+    const c = moneyCheck(d, s, false)!
+    expect(c.find((x) => x.id === "saving")!.status).toBe("good")
+    expect(s.plan.freeSpending).toBeLessThan(0.05 * s.plan.takeHome)
+    expect(c.find((x) => x.id === "room")!.status).toBe("look")
+  })
+  it("says when it can't tell: tax not tracked, debt interest unknown, too little income history", () => {
+    const d = locum(), c = moneyCheck(d, suggest(d, moneyIn(4000)), false)!
+    expect(c.find((x) => x.id === "tax")!.status).toBe("unknown")
+    expect(c.find((x) => x.id === "debt")!.status).toBe("unknown") // a credit card is listed; no APR known
+    expect(c.find((x) => x.id === "income")!.status).toBe("unknown")
+    expect(c.every((x) => !("score" in x))).toBe(true)
+  })
+  it("tax pot: good when it holds what should be there, flagged when short", () => {
+    const d = locum()
+    d.budget.taxPot = [{ id: "a", date: today(), amount: 1_000_000, kind: "in" }]
+    expect(moneyCheck(d, suggest(d, moneyIn(4000)), false)!.find((x) => x.id === "tax")!.status).toBe("good")
+  })
+  it("emergency fund: building is worth a look, done is good, with MoneyHelper's 3 to 6 months", () => {
+    const d = locum(), s = suggest(d, moneyIn(4000))
+    const building = moneyCheck(d, s, false)!.find((x) => x.id === "emergency")!
+    expect(building.status).toBe("look")
+    expect(building.text).toContain("3 to 6 months")
+    expect(moneyCheck(d, s, true)!.find((x) => x.id === "emergency")!.status).toBe("good")
+  })
+})
+
+import { monthlyTax } from "../budget"
+describe("Accounting tax set-aside: shown step by step", () => {
+  it("includes student loan when a plan is set, and the steps add up", () => {
+    const d = newData("T")
+    const m = { ...moneyIn(4000), business: 100 }
+    const without = monthlyTax(d, m)
+    d.profile.studentLoans = ["plan2"]
+    const t = monthlyTax(d, m)
+    const w = t.working
+    expect(w.profit).toBe(3900)
+    expect(w.year.trading).toBe(3900 * 12)
+    expect(w.studentLoan).toBeCloseTo((3900 * 12 - 29385) * 0.09, 2) // Plan 2 threshold £29,385, 9%
+    expect(w.yearTotal).toBeCloseTo(w.incomeTax + w.ni + w.studentLoan, 6)
+    expect(t.amount).toBeCloseTo(w.yearTotal / 12, 6)
+    expect(t.amount - without.amount).toBeCloseTo(w.studentLoan / 12, 6)
+    expect(t.rate).toBeCloseTo(t.amount / 3900, 6)
+  })
+})
+
+import { goalBehind, goalPlanned, shiftsForGoal, typicalShift } from "../budget"
+import { shiftTakeHome } from "../taxPlan"
+describe("Goals planner and shifts", () => {
+  const car: SavingsGoal = { id: "c", name: "Car", target: 20000, saved: 0, by: "2028-12" }
+  it("£20,000 over 24 months is £833.34 a month (rounded up so it's reached)", () => {
+    expect(goalMonths(car, "2026-12")).toBe(24)
+    expect(goalPlanned(car, "2026-12")).toBe(833.34)
+  })
+  it("their own monthly amount is used instead, and never more than what's left", () => {
+    expect(goalPlanned({ ...car, monthly: 500 }, "2026-12")).toBe(500)
+    expect(goalPlanned({ ...car, saved: 19900, monthly: 500 }, "2026-12")).toBe(100)
+    expect(goalReachedBy({ ...car, monthly: 500 }, 500, "2026-12")).toBe("2030-04")
+  })
+  it("missed months: what's left is spread over fewer months, and says what it was", () => {
+    const g: SavingsGoal = { ...car, saved: 833.34, history: [{ id: "h", ym: "2026-09", amount: 833.34 }] }
+    const b = goalBehind(g, "2026-12")!
+    expect(b.missed).toBe(2) // October and November
+    expect(b.now).toBeGreaterThan(b.was)
+    expect(b.now).toBe(goalMonthly(g, "2026-12"))
+    expect(goalBehind({ ...g, history: [{ id: "h", ym: "2026-11", amount: 1 }] }, "2026-12")).toBeNull()
+  })
+  it("goals higher in the list are funded first when money is tight", () => {
+    const d = locum()
+    d.budget.goals = [{ ...car, id: "a", name: "First" }, { ...car, id: "b", name: "Second" }]
+    const s = suggest(d, moneyIn(4000))
+    const a = s.plan.lines["goal-a"].fits, b = s.plan.lines["goal-b"].fits
+    expect(a).toBeGreaterThan(b)
+  })
+  it("shifts needed: the smallest number whose take-home covers the month, after the tax they add", () => {
+    const d = newData("T")
+    d.entries = [] // nothing earned yet: the first shifts use the tax-free allowance
+    const r = shiftsForGoal(833.34, 320, (x) => shiftTakeHome(d, x).keep)!
+    expect(r.shifts * r.keepPerShift).toBeGreaterThanOrEqual(833.34 - 0.01)
+    expect((r.shifts - 1) * 320 * (1 - 0)).toBeLessThan(833.34 + 320) // sanity
+    // With no student loan and £0 other income, 3 shifts (£11,520 a year) are under the personal allowance
+    expect(r.shifts).toBe(3)
+    expect(r.deductionRate).toBeCloseTo(0, 6)
+    expect(shiftsForGoal(833.34, 0, () => 0)).toBeNull()
+  })
+  it("typical shift: the middle pay of shifts done in the last 90 days", () => {
+    const d = newData("T")
+    const sh = (date: string, rate: number) => ({ id: date, date, start: "09:00", end: "17:00", breakMins: 0, pay: "hourly", rate }) as unknown as (typeof d.shifts)[number]
+    d.shifts = [sh("2026-11-01", 40), sh("2026-11-08", 45), sh("2026-11-15", 50), sh("2026-01-01", 99)]
+    expect(typicalShift(d, "2026-12-08")).toEqual({ pay: 360, hours: 8, count: 3 })
+    expect(typicalShift(newData("T"), "2026-12-08")).toBeNull()
   })
 })

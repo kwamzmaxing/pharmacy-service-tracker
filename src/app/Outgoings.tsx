@@ -1,25 +1,27 @@
-// "What you pay each month" on the Accounting tab, and the balance score that reads it.
+// "What you pay each month" on the Accounting tab, and the money check that reads it.
 import { useEffect, useState } from "react"
-import { Check, Plus, Star, StarHalf, Trash2, X } from "lucide-react"
+import { AlertCircle, CheckCircle2, ExternalLink, HelpCircle, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { money, uid, type Budget, type OutCat, type Outgoing } from "@/lib/model"
-import { balanceScore, catLabel, cutBackTips, KIND_COLOR, OUT_CATS, type Plan, type Suggestion } from "@/lib/budget"
+import { catLabel, cutBackTips, KIND_COLOR, OUT_CATS, type Plan, type Suggestion } from "@/lib/budget"
 import { cn } from "@/lib/utils"
 import { Panel } from "./bits"
+import { useApp } from "./ctx"
+import { LINKS, moneyCheck, type CheckStatus } from "@/lib/moneyCheck"
 
 type SetB = (fn: (b: Budget) => void, message?: string, undo?: boolean) => void
 const QUICK: OutCat[] = ["housing", "bills", "food", "transport", "subscriptions", "health", "debt", "emergency", "savings", "isa", "pension", "childcare", "insurance"]
 
-export function AmountBox({ value, label, onSave }: { value: number; label: string; onSave: (n: number) => void }) {
+export function AmountBox({ value, label, onSave, placeholder = "0" }: { value: number; label: string; onSave: (n: number) => void; placeholder?: string }) {
   const [v, setV] = useState(value ? String(value) : "")
   useEffect(() => setV(value ? String(value) : ""), [value])
   return (
     <div className="relative w-[110px]">
       <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted-foreground">£</span>
-      <Input value={v} inputMode="decimal" aria-label={label} placeholder="0" className="h-9 bg-field pl-6 text-right text-[14px]"
+      <Input value={v} inputMode="decimal" aria-label={label} placeholder={placeholder} className="h-9 bg-field pl-6 text-right text-[14px]"
         onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, "").slice(0, 9))}
         onBlur={() => { const n = Math.max(0, Math.round((Number(v) || 0) * 100) / 100); if (n !== value) onSave(n) }}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
@@ -95,36 +97,44 @@ export function OutgoingsPanel({ list, setB, ask, plan, usesList }: { list: Outg
   )
 }
 
-function Stars({ n }: { n: number }) {
-  return (
-    <span className="inline-flex items-center gap-0.5 text-[var(--pot-3)]" role="img" aria-label={`${n} out of 5 stars`}>
-      {[1, 2, 3, 4, 5].map((i) => n >= i
-        ? <Star key={i} className="size-6 fill-current" aria-hidden />
-        : n >= i - 0.5 ? <span key={i} className="relative inline-flex"><Star className="size-6 text-muted-foreground/40" aria-hidden /><StarHalf className="absolute inset-0 size-6 fill-current" aria-hidden /></span>
-        : <Star key={i} className="size-6 text-muted-foreground/40" aria-hidden />)}
-    </span>
-  )
-}
+const STATUS = {
+  good: { icon: CheckCircle2, cls: "text-ok-ink", label: "Looks good" },
+  look: { icon: AlertCircle, cls: "text-warn", label: "Worth a look" },
+  unknown: { icon: HelpCircle, cls: "text-muted-foreground", label: "Can’t tell yet" },
+} as const
 
-export function BalancePanel({ sug, emergencyDone, tips, setB }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB }) {
-  const score = balanceScore(sug, emergencyDone)
-  if (!score) return null
+export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB; onSection?: (s: "plan" | "goals") => void }) {
+  const { data, go } = useApp()
+  const checks = moneyCheck(data, sug, emergencyDone)
+  if (!checks) return null
   const list = tips ? cutBackTips(sug) : []
-  const verdict = score.stars >= 4.5 ? "Well balanced" : score.stars >= 3.5 ? "Mostly balanced" : score.stars >= 2.5 ? "Some things to look at" : "Out of balance"
+  const count = (k: CheckStatus) => checks.filter((c) => c.status === k).length
   return (
-    <Panel title="How balanced is it?" aside="A guide, not financial advice">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Stars n={score.stars} />
-        <span className="font-display text-[18px] font-medium">{score.stars} out of 5 · {verdict}</span>
-      </div>
-      <p className="mt-1 text-[12.5px] text-muted-foreground">Judged on your take-home this period ({money(sug.plan.takeHome)} after tax and business costs), using the plan above.</p>
-      <ul className="mt-4 grid gap-2 text-[13.5px] leading-snug">
-        {score.reasons.map((r) => (
-          <li key={r.text} className="flex gap-2">
-            {r.ok ? <Check className="mt-0.5 size-4 flex-none text-ok-ink" aria-label="Good" /> : <X className="mt-0.5 size-4 flex-none text-danger-ink" aria-label="To look at" />}
-            <span>{r.text}</span>
-          </li>
+    <Panel title="Money check" aside="A guide, not financial advice">
+      <p className="text-[13.5px]">
+        {(["good", "look", "unknown"] as const).filter((k) => count(k)).map((k, i) => (
+          <span key={k}>{i > 0 && " · "}<b className={cn("font-medium", STATUS[k].cls)}>{count(k)}</b> {STATUS[k].label.toLowerCase()}</span>
         ))}
+      </p>
+      <p className="mt-1 text-[12.5px] text-muted-foreground">Separate checks on the plan above (take-home {money(sug.plan.takeHome)} after tax and business costs). There’s no overall score: each one is worth looking at on its own.</p>
+      <ul className="mt-4 grid gap-2.5">
+        {checks.map((c) => {
+          const S = STATUS[c.status], Icon = S.icon
+          return (
+            <li key={c.id} className="flex gap-3 rounded-xl bg-secondary/50 px-3.5 py-3">
+              <Icon className={cn("mt-0.5 size-[18px] flex-none", S.cls)} aria-hidden />
+              <div className="grid min-w-0 gap-1 text-[13.5px] leading-snug">
+                <p><b className="font-medium">{c.title}</b> <span className={cn("text-[12px]", S.cls)}>· {S.label}</span></p>
+                <p className="text-muted-foreground">{c.text}</p>
+                {c.action && (c.action.href
+                  ? <a href={c.action.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text}<ExternalLink className="size-3" aria-hidden /></a>
+                  : c.action.go || (c.action.section && onSection)
+                    ? <button type="button" onClick={() => (c.action!.go ? go(c.action!.go) : onSection!(c.action!.section!))} className="justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
+                    : <p className="text-[13px] font-medium">{c.action.text}</p>)}
+              </div>
+            </li>
+          )
+        })}
       </ul>
       <label className="mt-5 flex items-center justify-between gap-4 border-t pt-4 text-[14px]">
         <span>Suggest where I could cut back<span className="block text-[12.5px] text-muted-foreground">Ideas worked out from your own figures.</span></span>
@@ -135,7 +145,9 @@ export function BalancePanel({ sug, emergencyDone, tips, setB }: { sug: Suggesti
           {list.map((t) => <li key={t} className={cn("rounded-lg bg-secondary/60 px-3 py-2.5")}>{t}</li>)}
         </ul>
       )}
-      <p className="mt-4 text-[12px] text-muted-foreground">The score is KASA.Rx’s own: it starts at 5 and loses some for low saving, a high share on essentials and repayments, high spending, or no emergency fund. The guides are common rules of thumb, not rules. For advice on your situation, MoneyHelper is free and government-backed.</p>
+      <p className="mt-4 text-[12px] text-muted-foreground">
+        These are KASA.Rx’s own checks, not a validated measure of financial health, so they aren’t added up into a score. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
+      </p>
     </Panel>
   )
 }

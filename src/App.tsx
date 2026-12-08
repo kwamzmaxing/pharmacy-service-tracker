@@ -52,7 +52,7 @@ const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
 const BlogTab = named(() => import("@/app/BlogTab"), "BlogTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Accounting"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["insights", "Insights"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
 /** An icon for each section (the sidebar on computers, "More" on phones). */
 const ICONS: Partial<Record<Tab, React.ReactNode>> = {
   home: <House />, shifts: <CalendarDays />, board: <MapPinned />, log: <NotebookPen />, invoices: <FileText />, insights: <ChartColumn />, expenses: <Receipt />,
@@ -98,7 +98,7 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
 const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "My shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
 function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean }) {
   const simple = compactUI()
-  const all: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Accounting", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
+  const all: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["insights", "Insights", <ChartColumn />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Financial hub", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
   // The iPhone app keeps the day-to-day sections; the fuller ones open on the website
   const more = simple ? all.filter(([k]) => !WEB_ONLY.includes(k)) : all
   const onWeb = simple ? all.filter(([k]) => WEB_ONLY.includes(k)) : []

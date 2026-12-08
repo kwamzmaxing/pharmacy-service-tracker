@@ -10,12 +10,15 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, monthLabel, today, uid, type Budget, type IncomeKind, type MonthPlan, blankPlan, type OtherIncome, type Pot, type SaverStyle } from "@/lib/model"
-import { allocated, BASES, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
+import { allocated, BASES, KIND_COLOR, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
 import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
 import { YearSoFar } from "./TaxPlanning"
+import { TaxWorking } from "./TaxWorking"
+import { SpendPanel } from "./SpendPanel"
+import { spendView } from "@/lib/spend"
 import { Chips, Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
 
@@ -36,6 +39,9 @@ export function BudgetTab() {
   const b = data.budget
   const setB = (fn: (b: Budget) => void, message?: string, undo = false) => commit((d) => fn(d.budget), message, { undo })
   const [hot, setHot] = useState<string | null>(null)
+  // Which part of the hub is open, remembered for this visit
+  const [section, setSectionState] = useState<HubSection>(() => { try { const v = sessionStorage.getItem("kasa_hub"); return v === "plan" || v === "goals" ? v : "overview" } catch { return "overview" } })
+  const setSection = (v: HubSection) => { setSectionState(v); setHot(null); try { sessionStorage.setItem("kasa_hub", v) } catch { /* private mode */ } }
 
   const thisYm = today().slice(0, 7), nextYm = nextYmOf()
   // On the 1st, "Next month" has become this month: show it there, and next month starts blank
@@ -68,10 +74,11 @@ export function BudgetTab() {
   // iPhone app: the overview only. Planning and editing stay on the website.
   if (compactUI()) return (
     <div className="grid gap-5">
-      <h1 className="font-display text-[22px] font-medium">Accounting</h1>
-      <YearSoFar />
+      <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
       <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
       {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
+      {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(pots, amountOf, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />}
+      <YearSoFar />
       <Ledger cells={[
         { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
         { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
@@ -93,121 +100,160 @@ export function BudgetTab() {
   return (
     <div className="grid gap-5 sm:gap-6">
       <div className="grid gap-2">
-        <h1 className="font-display text-[22px] font-medium">Accounting</h1>
-        <p className="max-w-2xl text-[14px] text-muted-foreground">Share out what comes in: tax first, then what you pay each month, then savings and spending to suit how you like to save. Or make your own split.</p>
+        <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
+        <p className="max-w-2xl text-[14px] text-muted-foreground">What’s come in, where it should go, and what you’re saving for. Tax first, then what you pay each month, then saving and spending.</p>
       </div>
 
-      <YearSoFar />
+      <HubTabs value={section} onChange={setSection} />
 
-      <div className="grid gap-3">
-        <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
-        {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
-        {b.basis === "month" && hasPlan(data, thisYm) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
-        {b.basis === "month" && !hasPlan(data, thisYm) && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
-        {b.basis === "own" && (
-          <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>
-        )}
-      </div>
+      {section !== "goals" && (
+        <div className="grid gap-3">
+          <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
+          {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
+          {b.basis === "month" && hasPlan(data, thisYm) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
+          {b.basis === "month" && !hasPlan(data, thisYm) && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
+          {b.basis === "own" && (
+            <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>
+          )}
+        </div>
+      )}
 
-      <Ledger cells={[
-        { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
-        { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? "Expected to be paid" : b.basis === "month" && hasPlan(data, thisYm) ? "Paid, plus still expected" : "Paid in this period" },
-        { label: "Other income", value: money(m.other), sub: b.basis === "next" || (b.basis === "month" && hasPlan(data, thisYm)) ? "In your plan" : b.incomes.length ? "Added below" : "None added yet" },
-        { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
-      ]} />
-
-      <OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
-
-      <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
-
-      <Panel title="Your split" aside={<Chips label="Which split" value={b.active} options={[["suggested", "Suggested for me"], ["custom", "My own"]]} onChange={(v) => {
-        if (v === "custom" && !b.custom.length) startOwnSplit(sug.pots.length ? "suggestion" : "starter")
-        else setB((x) => void (x.active = v))
-        setHot(null)
-      }} />}>
-        {!isCustom && (
-          <div className="mb-6 grid gap-5">
-            <div className="grid gap-2">
-              <Label className="text-[12.5px] font-normal text-muted-foreground">How do you like to save?</Label>
-              <Chips label="Saving style" value={b.style} options={STYLES.map(([k, l]) => [k, l] as [SaverStyle, string])} onChange={(v) => setB((x) => void (x.style = v))} />
-              <p className="text-[13px] text-muted-foreground">{STYLES.find((s) => s[0] === b.style)?.[2]}</p>
+      {section === "overview" && <>
+        {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(pots, amountOf, m.total)} basis={b.basis} period={m.label} onPlan={() => setSection("plan")} />}
+        <YearSoFar />
+        <Ledger cells={[
+          { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
+          { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? "Expected to be paid" : b.basis === "month" && hasPlan(data, thisYm) ? "Paid, plus still expected" : "Paid in this period" },
+          { label: "Other income", value: money(m.other), sub: b.basis === "next" || (b.basis === "month" && hasPlan(data, thisYm)) ? "In your plan" : b.incomes.length ? "Added below" : "None added yet" },
+          { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
+        ]} />
+        {m.total > 0 && pots.length > 0 && (
+          <Panel title={isCustom ? "Your split" : "Suggested split"} aside={<button type="button" onClick={() => setSection("plan")} className="text-[13px] font-medium text-brand-ink hover:underline">Change it →</button>}>
+            <div className="grid items-center gap-6 md:grid-cols-[220px_1fr] md:gap-10">
+              <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
+              <ul className="grid gap-1 text-[14px]" aria-label="Pots">
+                {pots.map((p) => (
+                  <li key={p.id} onMouseEnter={() => setHot(p.id)} onMouseLeave={() => setHot(null)} className={cn("grid grid-cols-[12px_1fr_auto] items-baseline gap-x-3 rounded-lg px-2 py-1.5", hot === p.id && "bg-secondary")}>
+                    <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: potColor(p.color) }} />
+                    <span className="min-w-0 truncate">{p.name || "Unnamed pot"}</span>
+                    <span className="num whitespace-nowrap">{money(amountOf(p))}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            {!b.outgoings.length && <p className="text-[13px] text-muted-foreground">Add what you pay each month below (rent, car, gym, savings, ISA…) and the split works around it.</p>}
-            <label className="flex items-center justify-between gap-4 text-[14px]">
-              <span>I already have 3 to 6 months of essentials saved<span className="block text-[12.5px] text-muted-foreground">Its share goes to savings or investing instead.</span></span>
-              <Switch checked={b.emergencyDone} onCheckedChange={(v) => setB((x) => void (x.emergencyDone = v))} />
-            </label>
-            {sug.notes.map((n) => <p key={n} className="rounded-xl bg-warn-tint px-4 py-3 text-[13.5px] text-warn">{n}</p>)}
-          </div>
+          </Panel>
         )}
-
-        {isCustom && b.outgoings.length > 0 && (
-          <p className="mb-5 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">“My own” uses the percentages you set below, so it doesn’t follow what you pay each month. Choose <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.active = "suggested"))}>Suggested for me</button> to build the pie from your list.</p>
-        )}
-        {!isCustom && m.total > 0 && (
-          <ol className="mb-6 grid gap-2 text-[13px] sm:grid-cols-4" aria-label="How the pie adds up">
-            {[
-              ["Money in", money(m.total), m.label],
-              ["Tax and work costs", money(sug.plan.tax + sug.plan.business), "Set aside first"],
-              [b.goals.length ? "What you pay and save for" : "What you pay", money(sug.plan.listedFits), sug.plan.listedFits + 0.005 < sug.plan.listed ? `Only ${money(sug.plan.listedFits)} of the ${money(sug.plan.listed)} fits` : b.outgoings.length || b.goals.length ? (b.goals.length ? "Your list and savings goals" : "All of your list, below") : "Add it below"],
-              ["Left to share", money(Math.max(0, m.total - sug.plan.tax - sug.plan.business - sug.plan.listedFits)), "Extra saving and spending, by your style"],
-            ].map(([k, v, sub], i) => (
-              <li key={k} className="rounded-lg bg-secondary/60 px-3 py-2.5">
-                <span className="text-[12px] text-muted-foreground">{i ? "− " : ""}{k}</span>
-                <span className="num block text-[15px] font-medium">{v}</span>
-                <span className="block text-[11.5px] leading-snug text-muted-foreground">{sub}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        {m.total <= 0 ? (
+        {m.total <= 0 && (
           <Empty title={b.basis === "next" ? `Nothing expected yet for ${m.label.replace(", expected", "")}` : `No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
-            <p className="mb-4">Mark invoices as paid, add other income below, or plan with a figure of your own.</p>
+            <p className="mb-4">Mark invoices as paid, add other income in Plan, or plan with a figure of your own.</p>
             <div className="flex flex-wrap justify-center gap-2">
               <Button size="sm" variant="outline" onClick={() => setB((x) => void (x.basis = "own"))}>Use my own figure</Button>
               <Button size="sm" variant="outline" onClick={() => go("invoices")}>Go to invoices</Button>
             </div>
           </Empty>
-        ) : (
-          <div className="grid items-start gap-6 md:grid-cols-[260px_1fr] md:gap-10">
-            <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
-            {isCustom ? (
-              <CustomPots pots={b.custom} total={m.total} hot={hot} setHot={setHot} setB={setB} free={free} over={over} ask={ask} />
-            ) : (
-              <ul className="grid gap-1" aria-label="Pots">
-                {sug.pots.map((p) => (
-                  <li key={p.id}>
-                    <button type="button" onMouseEnter={() => setHot(p.id)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(p.id)} onBlur={() => setHot(null)}
-                      className={cn("grid w-full grid-cols-[12px_1fr_auto] items-baseline gap-x-3 rounded-lg px-2 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", hot === p.id && "bg-secondary")}>
-                      <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: potColor(p.color) }} />
-                      <span className="min-w-0 text-[14.5px] font-medium">{p.name}</span>
-                      <span className="num whitespace-nowrap text-right text-[14.5px]">{money(amountOf(p))} <span className="text-[12.5px] text-muted-foreground">· {p.pct}%</span></span>
-                      {p.why && <span className="col-start-2 col-end-4 mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{p.why}</span>}
-                      {p.items && (
-                        <span className="col-start-2 col-end-4 mt-1.5 grid gap-0.5 text-[12.5px]">
-                          {p.items.map((it, k) => <span key={k} className="flex justify-between gap-3"><span className="truncate text-muted-foreground">{it.name}{it.note && <span className="text-warn"> · {it.note}</span>}</span><span className="num">{money(it.amount)}</span></span>)}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                ))}
-                <li className="mt-3 flex flex-wrap items-center gap-3 px-2">
-                  <Button size="sm" variant="outline" onClick={() => startOwnSplit("suggestion")}><Pencil /> Change this split</Button>
-                  <span className="text-[12.5px] text-muted-foreground">Copies it to “My own” so you can edit it.</span>
-                </li>
-              </ul>
-            )}
-          </div>
         )}
-      </Panel>
+        {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} onSection={setSection} />}
+        {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
+      </>}
 
-      {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} />}
+      {section === "plan" && <>
+        <OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
+        <Panel title="Your split" aside={<Chips label="Which split" value={b.active} options={[["suggested", "Suggested for me"], ["custom", "My own"]]} onChange={(v) => {
+          if (v === "custom" && !b.custom.length) startOwnSplit(sug.pots.length ? "suggestion" : "starter")
+          else setB((x) => void (x.active = v))
+          setHot(null)
+        }} />}>
+          {!isCustom && (
+            <div className="mb-6 grid gap-5">
+              <div className="grid gap-2">
+                <Label className="text-[12.5px] font-normal text-muted-foreground">How do you like to save?</Label>
+                <Chips label="Saving style" value={b.style} options={STYLES.map(([k, l]) => [k, l] as [SaverStyle, string])} onChange={(v) => setB((x) => void (x.style = v))} />
+                <p className="text-[13px] text-muted-foreground">{STYLES.find((s) => s[0] === b.style)?.[2]}</p>
+              </div>
+              {!b.outgoings.length && <p className="text-[13px] text-muted-foreground">Add what you pay each month below (rent, car, gym, savings, ISA…) and the split works around it.</p>}
+              <label className="flex items-center justify-between gap-4 text-[14px]">
+                <span>I already have 3 to 6 months of essentials saved<span className="block text-[12.5px] text-muted-foreground">Its share goes to savings or investing instead.</span></span>
+                <Switch checked={b.emergencyDone} onCheckedChange={(v) => setB((x) => void (x.emergencyDone = v))} />
+              </label>
+              {sug.notes.map((n) => <p key={n} className="rounded-xl bg-warn-tint px-4 py-3 text-[13.5px] text-warn">{n}</p>)}
+            </div>
+          )}
 
-      {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
+          {isCustom && b.outgoings.length > 0 && (
+            <p className="mb-5 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">“My own” uses the percentages you set below, so it doesn’t follow what you pay each month. Choose <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.active = "suggested"))}>Suggested for me</button> to build the pie from your list.</p>
+          )}
+          {!isCustom && m.total > 0 && (
+            <ol className="mb-6 grid gap-2 text-[13px] sm:grid-cols-4" aria-label="How the pie adds up">
+              {[
+                ["Money in", money(m.total), m.label],
+                ["Tax and work costs", money(sug.plan.tax + sug.plan.business), "Set aside first"],
+                [b.goals.length ? "What you pay and save for" : "What you pay", money(sug.plan.listedFits), sug.plan.listedFits + 0.005 < sug.plan.listed ? `Only ${money(sug.plan.listedFits)} of the ${money(sug.plan.listed)} fits` : b.outgoings.length || b.goals.length ? (b.goals.length ? "Your list and savings goals" : "All of your list, below") : "Add it below"],
+                ["Left to share", money(Math.max(0, m.total - sug.plan.tax - sug.plan.business - sug.plan.listedFits)), "Extra saving and spending, by your style"],
+              ].map(([k, v, sub], i) => (
+                <li key={k} className="rounded-lg bg-secondary/60 px-3 py-2.5">
+                  <span className="text-[12px] text-muted-foreground">{i ? "− " : ""}{k}</span>
+                  <span className="num block text-[15px] font-medium">{v}</span>
+                  <span className="block text-[11.5px] leading-snug text-muted-foreground">{sub}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {m.total <= 0 ? (
+            <Empty title={b.basis === "next" ? `Nothing expected yet for ${m.label.replace(", expected", "")}` : `No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
+              <p className="mb-4">Mark invoices as paid, add other income below, or plan with a figure of your own.</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => setB((x) => void (x.basis = "own"))}>Use my own figure</Button>
+                <Button size="sm" variant="outline" onClick={() => go("invoices")}>Go to invoices</Button>
+              </div>
+            </Empty>
+          ) : (
+            <div className="grid items-start gap-6 md:grid-cols-[260px_1fr] md:gap-10">
+              <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
+              {isCustom ? (
+                <CustomPots pots={b.custom} total={m.total} hot={hot} setHot={setHot} setB={setB} free={free} over={over} ask={ask} />
+              ) : (
+                <ul className="grid gap-1" aria-label="Pots">
+                  {sug.pots.map((p) => (
+                    <li key={p.id}>
+                      <button type="button" onMouseEnter={() => setHot(p.id)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(p.id)} onBlur={() => setHot(null)}
+                        className={cn("grid w-full grid-cols-[12px_1fr_auto] items-baseline gap-x-3 rounded-lg px-2 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", hot === p.id && "bg-secondary")}>
+                        <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: potColor(p.color) }} />
+                        <span className="min-w-0 text-[14.5px] font-medium">{p.name}</span>
+                        <span className="num whitespace-nowrap text-right text-[14.5px]">{money(amountOf(p))} <span className="text-[12.5px] text-muted-foreground">· {p.pct}%</span></span>
+                        {p.why && <span className="col-start-2 col-end-4 mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{p.why}</span>}
+                        {p.items && (
+                          <span className="col-start-2 col-end-4 mt-1.5 grid gap-0.5 text-[12.5px]">
+                            {p.items.map((it, k) => <span key={k} className="flex justify-between gap-3"><span className="truncate text-muted-foreground">{it.name}{it.note && <span className="text-warn"> · {it.note}</span>}</span><span className="num">{money(it.amount)}</span></span>)}
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                  <li className="mt-3 flex flex-wrap items-center gap-3 px-2">
+                    <Button size="sm" variant="outline" onClick={() => startOwnSplit("suggestion")}><Pencil /> Change this split</Button>
+                    <span className="text-[12.5px] text-muted-foreground">Copies it to “My own” so you can edit it.</span>
+                  </li>
+                </ul>
+              )}
+            </div>
+          )}
+          {m.total > 0 && (
+            <TaxWorking d={data} m={m} isCustom={isCustom} go={go}
+              shown={pots.filter((p) => p.kind === "tax").reduce((a, p) => a + amountOf(p), 0)}
+              onFix={(pct) => setB((x) => {
+                const tax = x.custom.find((p) => p.kind === "tax")
+                if (tax) tax.pct = pct
+                else x.custom.unshift({ id: uid(), name: "Tax set-aside", pct, color: KIND_COLOR.tax, kind: "tax" })
+              }, `Tax pot set to ${pct}% ✓`, true)} />
+          )}
+        </Panel>
+        <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
+      </>}
 
-      <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
-
-      <SavingsGuide />
+      {section === "goals" && <>
+        <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
+        <SavingsGuide />
+      </>}
 
       <p className="max-w-3xl px-1 text-[12.5px] leading-relaxed text-muted-foreground">
         <Sparkles className="mr-1 inline size-3.5 -translate-y-px" />
@@ -216,6 +262,21 @@ export function BudgetTab() {
     </div>
   )
 }
+
+const SECTIONS: [HubSection, string][] = [["overview", "Overview"], ["plan", "Plan"], ["goals", "Goals & savings"]]
+function HubTabs({ value, onChange }: { value: HubSection; onChange: (v: HubSection) => void }) {
+  return (
+    <div role="tablist" aria-label="Financial hub sections" className="flex gap-1 overflow-x-auto border-b">
+      {SECTIONS.map(([k, l]) => (
+        <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}
+          className={cn("-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            value === k ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
+export type HubSection = "overview" | "plan" | "goals"
 
 /* ---------- my own split ---------- */
 function CustomPots({ pots, total, hot, setHot, setB, free, over, ask }: {
@@ -319,7 +380,7 @@ function MoveMoney({ pots, amountOf, moved, setB, basisNote, ym }: {
       const src = `moved:${ym}`
       x.taxPot = (x.taxPot || []).filter((m) => m.src !== src)
       const amount = Math.round(amountOf(pot) * 100) / 100
-      if (on && amount > 0) x.taxPot.push({ id: uid(), date: today(), amount, kind: "in", note: `${monthLabel(ym)} set-aside, from Accounting`, src })
+      if (on && amount > 0) x.taxPot.push({ id: uid(), date: today(), amount, kind: "in", note: `${monthLabel(ym)} set-aside, from the Financial hub`, src })
     }
   }, pots.find((p) => p.id === id)?.kind === "tax" ? (on ? "Added to your tax pot on the Tax tab ✓" : "Taken out of your tax pot") : undefined)
   return (

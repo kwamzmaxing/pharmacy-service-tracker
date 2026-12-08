@@ -115,7 +115,17 @@ export function invoicePdf(inv: Invoice, logo?: string) {
     y += rows.length * 5.4 + 12
   }
   doc.setFontSize(9); doc.setTextColor(...MUTED)
-  doc.text(doc.splitTextToSize(termsText(inv.terms || "14th", inv.due), R - L) as string[], L, y)
+  const terms = doc.splitTextToSize(termsText(inv.terms || "14th", inv.due), R - L) as string[]
+  doc.text(terms, L, y)
+  const co = inv.from.company
+  if (co) {
+    // The company's registration, like the foot of a business letter
+    const text = [`${inv.from.trading || inv.from.name}. ${co.where ? `Registered in ${co.where}, company` : "Company"} no. ${co.number}.`, co.office ? `Registered office: ${co.office}.` : ""].filter(Boolean).join(" ")
+    const t2 = doc.splitTextToSize(text, R - L) as string[]
+    y += terms.length * 4 + 6
+    if (y + t2.length * 4 > 287) { doc.addPage(); y = 22 }
+    doc.setFontSize(8.5); doc.text(t2, L, Math.max(y, 287 - t2.length * 4))
+  }
   return doc
 }
 
