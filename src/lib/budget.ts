@@ -1,7 +1,7 @@
 // Budget maths for the Accounting tab: money in, the tax to put aside, and the suggested split.
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
-import { shiftPay } from "./shifts"
+import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
 import { isoOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -252,6 +252,24 @@ export function goalMonthly(g: SavingsGoal, ym: string) {
   const left = goalLeft(g)
   return left > 0 ? Math.ceil((left / goalMonths(g, ym)) * 100) / 100 : 0
 }
+/** What goes in each month: their own amount if they've set one, otherwise what's needed to reach it on time. */
+export function goalPlanned(g: SavingsGoal, ym: string) {
+  const own = num(g.monthly)
+  return goalLeft(g) <= 0 ? 0 : own > 0 ? Math.min(own, goalLeft(g)) : goalMonthly(g, ym)
+}
+const ymShift = (ym: string, n: number) => { const i = ymIndex(ym) + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}` }
+/**
+ * Missed months: when nothing's been recorded since an earlier month, how many months were missed, and
+ * the monthly amount needed back then compared with now (what's left is now spread over fewer months).
+ */
+export function goalBehind(g: SavingsGoal, ym: string) {
+  const months = (g.history || []).map((h) => h.ym).sort()
+  const last = months[months.length - 1]
+  if (!last || goalLeft(g) <= 0) return null
+  const missed = ymIndex(ym) - ymIndex(last) - 1
+  if (missed < 1) return null
+  return { missed, since: last, was: goalMonthly(g, ymShift(last, 1)), now: goalMonthly(g, ym) }
+}
 /** The month a goal would be reached at a given monthly amount, or null if that's nothing. */
 export function goalReachedBy(g: SavingsGoal, perMonth: number, ym: string) {
   if (perMonth <= 0.005) return null
@@ -275,7 +293,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   }
   // Savings goals: what each needs a month counts as saving they've decided on, like a listed payment
   const ym = today().slice(0, 7)
-  const goals = (b.goals || []).map((g) => ({ g, need: goalMonthly(g, ym) })).filter((x) => x.need > 0)
+  const goals = (b.goals || []).map((g) => ({ g, need: goalPlanned(g, ym) })).filter((x) => x.need > 0)
   for (const { g, need } of goals) {
     committed.savings += need
     items.savings.push({ id: "goal-" + g.id, name: g.name.trim() || "Savings goal", amount: need, cat: "savings", fits: 0 })
@@ -359,7 +377,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
     const fits = lines["goal-" + g.id]?.fits ?? 0
     if (fits + 0.005 >= need) continue
     const when = goalReachedBy(g, fits, ym)
-    notes.push(`${g.name.trim() || "Your savings goal"} needs ${money(need)} a month to reach ${money(num(g.target))} by ${monthLabel(g.by)}, but only ${money(fits)} fits this period.` + (when ? ` At that pace you’d get there around ${monthLabel(when)}.` : " Try a later date, or look at what you pay each month."))
+    notes.push(`${g.name.trim() || "Your savings goal"} needs ${money(need)} a month${num(g.monthly) > 0 ? "" : ` to reach ${money(num(g.target))} by ${monthLabel(g.by)}`}, but only ${money(fits)} fits this period.` + (when ? ` At that pace you’d get there around ${monthLabel(when)}.` : " Try a later date, or look at what you pay each month."))
   }
   const listed = sum(Object.values(committed))
   const listedFits = sum(Object.values(lines).map((x) => x.fits))
@@ -425,4 +443,29 @@ export function starterPots(uid: () => string): Pot[] {
 export function pruneMoved(moved: Budget["moved"], keep = 12) {
   const keys = Object.keys(moved).sort().slice(-keep)
   return Object.fromEntries(keys.map((k) => [k, moved[k]]))
+}
+
+
+/* ---------- turning a goal into shifts ---------- */
+/** A typical shift from the last 90 days of shifts done (median pay and hours), or null if there aren't any. */
+export function typicalShift(d: Data, on = today()) {
+  const from = isoOf(new Date(new Date(on).getTime() - 90 * 864e5)).slice(0, 10)
+  const done = (d.shifts || []).filter((s) => !s.cancelled && s.date >= from && s.date <= on && shiftPay(s) > 0)
+  if (!done.length) return null
+  const med = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y), m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }
+  const hours = done.map((s) => shiftHoursOf(s)).filter((h) => h > 0)
+  return { pay: Math.round(med(done.map(shiftPay)) * 100) / 100, hours: hours.length ? Math.round(med(hours) * 10) / 10 : 0, count: done.length }
+}
+/**
+ * How many extra shifts a month would cover `monthly`, keeping what's left after the extra tax, NI and
+ * student loan they'd add if worked every month for a year (so it allows for moving into a higher band).
+ * `keep` is the take-home from one shift at that number. Up to 31 shifts; null if even that isn't enough.
+ */
+export function shiftsForGoal(monthly: number, pay: number, keepOf: (yearlyExtra: number) => number) {
+  if (monthly <= 0 || pay <= 0) return null
+  for (let n = 1; n <= 31; n++) {
+    const keep = keepOf(n * pay * 12) / 12
+    if (keep + 0.005 >= monthly) return { shifts: n, keepPerShift: keep / n, deductionRate: 1 - keep / (n * pay) }
+  }
+  return null
 }

@@ -175,7 +175,13 @@ export type IncomeKind = "employment" | "selfemployed" | "rental" | "benefits" |
 /** Money from somewhere other than an invoice. */
 export type OtherIncome = { id: string; date: string; amount: number; kind: IncomeKind; desc: string; setAsideTax: boolean }
 /** Something they're saving up for: how much, how much is saved already, and the month they want it by (YYYY-MM). */
-export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string }
+/**
+ * A savings goal. `monthly`: their own monthly amount (otherwise what's needed to reach it by `by`).
+ * `history`: what they've recorded putting in, by month. The order of goals is their priority: when money
+ * is tight, goals higher up the list are funded first.
+ */
+export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; history?: GoalPayment[] }
+export type GoalPayment = { id: string; ym: string; amount: number }
 /**
  * Money in or out of their tax pot: `in` put aside, `paid` paid to HMRC, `out` taken out for something
  * else, `fix` a correction to match the real balance. Amounts are signed (money out is negative).

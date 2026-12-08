@@ -228,3 +228,51 @@ describe("Accounting tax set-aside: shown step by step", () => {
     expect(t.rate).toBeCloseTo(t.amount / 3900, 6)
   })
 })
+
+import { goalBehind, goalPlanned, shiftsForGoal, typicalShift } from "../budget"
+import { shiftTakeHome } from "../taxPlan"
+describe("Goals planner and shifts", () => {
+  const car: SavingsGoal = { id: "c", name: "Car", target: 20000, saved: 0, by: "2028-12" }
+  it("£20,000 over 24 months is £833.34 a month (rounded up so it's reached)", () => {
+    expect(goalMonths(car, "2026-12")).toBe(24)
+    expect(goalPlanned(car, "2026-12")).toBe(833.34)
+  })
+  it("their own monthly amount is used instead, and never more than what's left", () => {
+    expect(goalPlanned({ ...car, monthly: 500 }, "2026-12")).toBe(500)
+    expect(goalPlanned({ ...car, saved: 19900, monthly: 500 }, "2026-12")).toBe(100)
+    expect(goalReachedBy({ ...car, monthly: 500 }, 500, "2026-12")).toBe("2030-04")
+  })
+  it("missed months: what's left is spread over fewer months, and says what it was", () => {
+    const g: SavingsGoal = { ...car, saved: 833.34, history: [{ id: "h", ym: "2026-09", amount: 833.34 }] }
+    const b = goalBehind(g, "2026-12")!
+    expect(b.missed).toBe(2) // October and November
+    expect(b.now).toBeGreaterThan(b.was)
+    expect(b.now).toBe(goalMonthly(g, "2026-12"))
+    expect(goalBehind({ ...g, history: [{ id: "h", ym: "2026-11", amount: 1 }] }, "2026-12")).toBeNull()
+  })
+  it("goals higher in the list are funded first when money is tight", () => {
+    const d = locum()
+    d.budget.goals = [{ ...car, id: "a", name: "First" }, { ...car, id: "b", name: "Second" }]
+    const s = suggest(d, moneyIn(4000))
+    const a = s.plan.lines["goal-a"].fits, b = s.plan.lines["goal-b"].fits
+    expect(a).toBeGreaterThan(b)
+  })
+  it("shifts needed: the smallest number whose take-home covers the month, after the tax they add", () => {
+    const d = newData("T")
+    d.entries = [] // nothing earned yet: the first shifts use the tax-free allowance
+    const r = shiftsForGoal(833.34, 320, (x) => shiftTakeHome(d, x).keep)!
+    expect(r.shifts * r.keepPerShift).toBeGreaterThanOrEqual(833.34 - 0.01)
+    expect((r.shifts - 1) * 320 * (1 - 0)).toBeLessThan(833.34 + 320) // sanity
+    // With no student loan and £0 other income, 3 shifts (£11,520 a year) are under the personal allowance
+    expect(r.shifts).toBe(3)
+    expect(r.deductionRate).toBeCloseTo(0, 6)
+    expect(shiftsForGoal(833.34, 0, () => 0)).toBeNull()
+  })
+  it("typical shift: the middle pay of shifts done in the last 90 days", () => {
+    const d = newData("T")
+    const sh = (date: string, rate: number) => ({ id: date, date, start: "09:00", end: "17:00", breakMins: 0, pay: "hourly", rate }) as unknown as (typeof d.shifts)[number]
+    d.shifts = [sh("2026-11-01", 40), sh("2026-11-08", 45), sh("2026-11-15", 50), sh("2026-01-01", 99)]
+    expect(typicalShift(d, "2026-12-08")).toEqual({ pay: 360, hours: 8, count: 3 })
+    expect(typicalShift(newData("T"), "2026-12-08")).toBeNull()
+  })
+})

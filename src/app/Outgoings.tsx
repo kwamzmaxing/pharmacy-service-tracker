@@ -15,13 +15,13 @@ import { LINKS, moneyCheck, type CheckStatus } from "@/lib/moneyCheck"
 type SetB = (fn: (b: Budget) => void, message?: string, undo?: boolean) => void
 const QUICK: OutCat[] = ["housing", "bills", "food", "transport", "subscriptions", "health", "debt", "emergency", "savings", "isa", "pension", "childcare", "insurance"]
 
-export function AmountBox({ value, label, onSave }: { value: number; label: string; onSave: (n: number) => void }) {
+export function AmountBox({ value, label, onSave, placeholder = "0" }: { value: number; label: string; onSave: (n: number) => void; placeholder?: string }) {
   const [v, setV] = useState(value ? String(value) : "")
   useEffect(() => setV(value ? String(value) : ""), [value])
   return (
     <div className="relative w-[110px]">
       <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted-foreground">£</span>
-      <Input value={v} inputMode="decimal" aria-label={label} placeholder="0" className="h-9 bg-field pl-6 text-right text-[14px]"
+      <Input value={v} inputMode="decimal" aria-label={label} placeholder={placeholder} className="h-9 bg-field pl-6 text-right text-[14px]"
         onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, "").slice(0, 9))}
         onBlur={() => { const n = Math.max(0, Math.round((Number(v) || 0) * 100) / 100); if (n !== value) onSave(n) }}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />

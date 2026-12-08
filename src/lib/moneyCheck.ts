@@ -8,7 +8,7 @@
 // usually those with the highest interest, such as store cards, credit cards and long-term overdrafts);
 // MoneyHelper "How to budget for an irregular income". The "at least 20% saved" guide is a common rule of
 // thumb (50/30/20), described as such.
-import { goalMonthly, type Suggestion } from "./budget"
+import { goalPlanned, type Suggestion } from "./budget"
 import { money, monthly, overdueList, today, type Data } from "./model"
 import { taxPotBalance, taxPotTarget } from "./taxPlan"
 
@@ -83,9 +83,9 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
 
   // 6. Savings goals: does what they need fit?
   const ym = on.slice(0, 7)
-  const goals = (d.budget.goals || []).filter((g) => goalMonthly(g, ym) > 0)
+  const goals = (d.budget.goals || []).filter((g) => goalPlanned(g, ym) > 0)
   if (goals.length) {
-    const short = goals.filter((g) => (p.lines["goal-" + g.id]?.fits ?? 0) + 0.005 < goalMonthly(g, ym))
+    const short = goals.filter((g) => (p.lines["goal-" + g.id]?.fits ?? 0) + 0.005 < goalPlanned(g, ym))
     out.push(short.length
       ? { id: "goals", title: "Savings goals", status: "look", text: `${short.map((g) => g.name.trim() || "A goal").join(", ")} ${short.length === 1 ? "needs" : "need"} more a month than fits this period.`, action: { text: "Move the date back or lower the amount", section: "goals" } }
       : { id: "goals", title: "Savings goals", status: "good", text: `${goals.length === 1 ? "Your goal fits" : `All ${goals.length} goals fit`} this period at the amount needed to reach ${goals.length === 1 ? "it" : "them"} on time.` })
