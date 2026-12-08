@@ -94,10 +94,8 @@ export function InvoicesTab() {
   const switcher = <Chips<"list" | "reports"> label="Invoices or reports" value={view} onChange={setView} options={[["list", "Invoices"], ["reports", "Reports"]]} />
   if (view === "reports") return (
     <div className="grid gap-5 sm:gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-[20px] font-medium">Reports</h2>
-        {switcher}
-      </div>
+      {switcher}
+      <h2 className="font-display text-[20px] font-medium">Reports</h2>
       <Reports />
     </div>
   )

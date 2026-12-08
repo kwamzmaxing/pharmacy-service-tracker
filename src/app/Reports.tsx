@@ -82,13 +82,20 @@ export function Reports() {
         ) : <p className="text-[13.5px] text-muted-foreground">Shows once you’ve logged hours or shifts at a pharmacy in this period.</p>}
       </Panel>
 
+      {/* Two columns that stack independently, so a short panel doesn't leave a gap under it */}
       <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-2">
+        <div className="grid gap-5 sm:gap-6">
         <Panel title="Who pays late?" aside={p.label}>
           <BarList rows={f.payByPharmacy.map((x) => ({ label: x.name, value: x.avgDays, note: plural(x.count, "invoice") }))} format={(v) => plural(v, "day")}
             empty="Shows once invoices paid in this period are marked paid." />
           {f.pay.count > 0 && <p className="mt-4 text-[12.5px] text-muted-foreground">Average days from the invoice date to the day it was marked paid. {f.pay.onTime} of {f.pay.count} paid by the due date. Fastest {plural(f.pay.fastest!, "day")}, slowest {plural(f.pay.slowest!, "day")}.</p>}
         </Panel>
+        <Panel title="Service mix" aside={p.label}>
+          <BarList rows={serviceRows} format={money} empty="Nothing logged in this period." />
+        </Panel>
+        </div>
 
+        <div className="grid gap-5 sm:gap-6">
         <Panel title="What do I earn per hour?" aside={overall !== null ? `${money(overall)}/hr on average` : undefined}>
           <ColumnChart points={rates.map((r) => ({ label: monthShort(r.ym), long: monthLong(r.ym), value: r.rate ?? 0, note: r.rate !== null ? `${qtyText(r.hours, "hour")}${r.withServices && r.withServices > r.rate ? ` · ${money(r.withServices)}/hr with services` : ""}` : "No hours logged" }))}
             format={(v) => `${money(v)}/hr`} axis={axisMoney} ariaLabel={`Average hourly rate by month, ${p.label}`} empty="Log hours or shifts to see your hourly rate." avgLabel="Average" average={overall ?? 0} />
@@ -99,15 +106,10 @@ export function Reports() {
           </p>
           <p className="mt-1 text-[12px] text-muted-foreground">Pay for hours and shifts, divided by the paid hours. Services and mileage aren’t included, so it compares with the rates you’re offered.</p>
         </Panel>
-      </div>
-
-      <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-2">
-        <Panel title="Service mix" aside={p.label}>
-          <BarList rows={serviceRows} format={money} empty="Nothing logged in this period." />
-        </Panel>
         <Panel title="Where your work comes from" aside={p.label}>
           <BarList rows={clientRows} format={money} empty="Log work against a pharmacy to see the split here." />
         </Panel>
+        </div>
       </div>
       <p className="text-[12.5px] text-muted-foreground">All figures are before expenses and tax. For tax, see the <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("tax")}>Tax</button> page.</p>
     </div>
