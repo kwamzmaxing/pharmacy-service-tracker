@@ -62,6 +62,8 @@ export type Profile = {
   logo?: string
   /** For HMRC mileage rates. */
   vehicle: Vehicle
+  /** Invoicing as a limited company (or LLP): its details from Companies House or typed in. */
+  company?: CompanyDetails
   /** What they'd like to earn each month (£, before tax and expenses), for the target on My shifts. */
   monthTarget?: number
   /** Postcode the journey calculator starts from. */
@@ -140,7 +142,9 @@ export type Invoice = {
   due: string
   terms: Terms
   period: string
-  from: { name: string; trading: string; address: string; phone: string; email: string; gphc: string }
+  from: { name: string; trading: string; address: string; phone: string; email: string; gphc: string
+    /** Invoicing as a company: shown as "Registered in …, company no. … · Registered office: …". */
+    company?: { number: string; where: string; office: string } }
   to: { name: string; address: string; email: string }
   pay: { accountName: string; bankName: string; sortCode: string; accountNumber: string }
   lines: InvoiceLine[]
@@ -294,6 +298,24 @@ export type Shift = {
   cancelled?: { at: string; fee?: number; entryId?: string }
   created: string
 }
+export type CompanyDetails = {
+  on: boolean
+  /** The full name as registered (it must appear like this on invoices). */
+  name: string
+  number: string
+  /** "england-wales", "scotland", "northern-ireland" (as Companies House gives it), or "" if not known. */
+  jurisdiction: string
+  line1: string; line2: string; town: string; county: string; postcode: string
+  /** From Companies House: "active", "dissolved"… and when it was checked. */
+  status?: string
+  checked?: string
+  /** Also print the number and registered office on invoices (only the name is required on them). */
+  showOnInvoice: boolean
+}
+export const JURISDICTION: Record<string, string> = { "england-wales": "England and Wales", wales: "Wales", scotland: "Scotland", "northern-ireland": "Northern Ireland" }
+/** The registered office as one line. */
+export const officeText = (c: Pick<CompanyDetails, "line1" | "line2" | "town" | "county" | "postcode">) =>
+  [c.line1, c.line2, c.town, c.county, c.postcode].map((x) => (x || "").trim()).filter(Boolean).join(", ")
 export type TravelMode = "drive" | "transit"
 /** A driving estimate between two places, worked out with free routing (no live traffic). */
 export type Trip = { key: string; mins?: number; miles?: number; approximate?: boolean; lat?: number; lng?: number; failed?: boolean }
@@ -631,7 +653,8 @@ export function draftInvoice(d: Data, r: Range, fallbackName: string, clientId?:
     (r.mode === "month" || r.mode === "last" ? rangeLabel(r) : first === last ? fmtDate(first) : `${fmtDate(first)} – ${fmtDate(last)}`)
   const inv: Invoice = {
     id: uid(), number: nextNumber(p), issued, due: dueDate(issued, p.terms), terms: p.terms, period,
-    from: { name: p.fullName || fallbackName, trading: p.tradingName, address: p.address, phone: p.phone, email: p.email, gphc: p.gphc },
+    from: { name: p.fullName || fallbackName, trading: p.company?.on && p.company.name.trim() ? p.company.name.trim() : p.tradingName, address: p.address, phone: p.phone, email: p.email, gphc: p.gphc,
+      ...(p.company?.on && p.company.name.trim() && p.company.showOnInvoice && p.company.number ? { company: { number: p.company.number, where: JURISDICTION[p.company.jurisdiction] || "", office: officeText(p.company) } } : {}) },
     to: client ? { name: client.name, address: client.address, email: client.email } : { name: p.billToName, address: p.billToAddress, email: p.billToEmail },
     clientId: client?.id,
     pay: { accountName: p.accountName, bankName: p.bankName, sortCode: p.sortCode, accountNumber: p.accountNumber },

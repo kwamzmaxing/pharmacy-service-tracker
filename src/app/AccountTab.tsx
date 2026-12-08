@@ -17,6 +17,7 @@ import { saveFile } from "@/lib/store"
 import type { ConnStatus } from "@/lib/google"
 import { CONTACT_EMAIL } from "./brand"
 import { useApp } from "./ctx"
+import { CompanyFields } from "./CompanyFields"
 import { InstallApp } from "./InstallApp"
 import { isNative } from "@/lib/native"
 import { LockPanel, NotificationsPanel } from "./DevicePanels"
@@ -328,6 +329,7 @@ export function AccountTab() {
             {text("phone", "Phone", { type: "tel", autoComplete: "tel" })}
             {text("gphc", "GPhC registration no. (optional)")}
             {area("address", "Address")}
+            <CompanyFields />
           </fieldset>
           <p className="rounded-lg bg-secondary px-3.5 py-3 text-[13px] text-muted-foreground">
             The pharmacies you invoice are saved on the <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("clients")}>Pharmacies</button> tab, each with its own details.
