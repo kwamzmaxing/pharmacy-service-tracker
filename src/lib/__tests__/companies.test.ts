@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { companyNumber, toCompany, toMatches } from "../../../functions/src/companies"
+import { companyNumber, toCompany, toMatches } from "../../../functions/src/companiesParse"
 import { draftInvoice, newData, officeText } from "../model"
 
 describe("Companies House", () => {
