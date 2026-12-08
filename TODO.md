@@ -1,6 +1,9 @@
 # KASA.Rx: owner's to-do list
 
-Last updated 25 November 2026. Tick items off as you go.
+Last updated 8 December 2026. Tick items off as you go.
+
+## Content schedule
+- [ ] **8 December 2026:** post-exam advice for the November registration assessment sitters: what to get in place after sitting the exam, and how the My shifts section helps once they start working. (Claude to draft for the blog, with every fact checked against the GPhC; you check before it goes up.)
 
 ## Done
 - [x] Publish `firestore.rules` (now published automatically with every update)
