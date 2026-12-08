@@ -1,6 +1,7 @@
-// Add or edit a booked shift.
+// Add or edit a booked shift: fill it in, or paste the booking message and check what's read from it.
 import { useEffect, useState } from "react"
-import { AlertTriangle, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import { AlertTriangle, ClipboardPaste, Sparkles, Trash2 } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,6 +10,8 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { addDays, fmtDate, money, plural, today, uid, type Shift, type TravelMode } from "@/lib/model"
 import { clashes, hoursText, placeName, shiftHours, shiftPay, timeText } from "@/lib/shifts"
+import { readShift, type Draft } from "@/lib/board"
+import { draftToShift } from "@/lib/shiftImport"
 import { useApp } from "./ctx"
 import { Chips, MoneyField } from "./bits"
 
@@ -34,11 +37,31 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
   const [repeat, setRepeat] = useState("0")
   // For a weekly repeat: change just this shift, or this one and the later ones not yet in the log
   const [scope, setScope] = useState<"one" | "later">("one")
+  // Book from a pasted message, or fill it in
+  const [how, setHow] = useState<"fill" | "paste">("fill")
+  const [pasted, setPasted] = useState("")
+  const [reading, setReading] = useState(false)
+  const [found, setFound] = useState<Draft[] | null>(null)
+  const [filled, setFilled] = useState<string[] | null>(null)
+  async function read() {
+    setReading(true)
+    try {
+      const r = await readShift(pasted, "book")
+      if (r.shifts.length === 1) use(r.shifts[0]); else setFound(r.shifts)
+    } catch (e) { toast.error((e as Error).message || "Couldn’t read that message. Try again, or fill it in.") } finally { setReading(false) }
+  }
+  function use(d: Draft) {
+    const { patch, missing } = draftToShift(d, data.clients)
+    setF((x) => ({ ...x, ...patch }))
+    // No pay in the message: leave it blank rather than keep a default it never said
+    if (patch.rate) setRate(String(patch.rate)); else { setRate(""); setF((x) => ({ ...x, rate: 0 })) }
+    setFilled(missing); setFound(null); setHow("fill")
+  }
   const later = existing?.series ? data.shifts.filter((x) => x.series === existing.series && x.id !== existing.id && x.date > existing.date && !x.entryId) : []
   useEffect(() => {
     if (!draft) return
     const s = existing ? { ...existing } : blank(draft)
-    setF(s); setRate(String(s.rate)); setRepeat("0"); setScope("one")
+    setF(s); setRate(String(s.rate)); setRepeat("0"); setScope("one"); setHow("fill"); setPasted(""); setFound(null); setFilled(null)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft])
 
@@ -89,7 +112,39 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
           <DialogTitle className="font-display">{existing ? "Edit shift" : "Book a shift"}</DialogTitle>
           <DialogDescription>Work you’ve agreed to do. Once it’s done, add it to your log in one tap to invoice it.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4">
+        {!existing && (
+          <div className="grid gap-3">
+            <Chips<"fill" | "paste"> label="How to add it" value={how} onChange={setHow} options={[["fill", "Fill it in"], ["paste", "Paste a message"]]} />
+            {how === "paste" && (
+              <div className="grid gap-2">
+                <Label htmlFor="sh-paste" className="text-[12.5px] font-normal text-muted-foreground">Paste the booking from WhatsApp, an agency or an email</Label>
+                <Textarea id="sh-paste" rows={5} maxLength={6000} autoFocus className="bg-field text-[15px]" value={pasted} onChange={(e) => setPasted(e.target.value)}
+                  placeholder="e.g. Locum required Wednesday 16th December, 9am–6pm, Bexley Pharmacy, £35/hr, 1 hour unpaid lunch." />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" onClick={read} disabled={reading || pasted.trim().length < 15}><Sparkles /> {reading ? "Reading…" : "Read the message"}</Button>
+                  <span className="text-[12px] text-muted-foreground">You check the details before anything is booked.</span>
+                </div>
+                {found && (
+                  <div className="grid gap-1.5">
+                    <span className="text-[13px]">Found {found.length} shifts. Which one is this booking?</span>
+                    {found.map((d, i) => (
+                      <Button key={i} type="button" variant="outline" className="h-auto justify-start whitespace-normal py-2 text-left" onClick={() => use(d)}>
+                        {[d.date ? fmtDate(d.date) : "No date", d.start && d.end ? `${d.start}–${d.end}` : null, d.pharmacy?.name || d.pharmacyName].filter(Boolean).join(" · ")}
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {how === "fill" && <div className="grid gap-4">
+          {filled && (
+            <p className="flex gap-2 rounded-xl bg-secondary px-4 py-3 text-[13px]">
+              <ClipboardPaste className="mt-0.5 size-4 flex-none text-brand-ink" aria-hidden />
+              <span>Filled in from your message. Check everything before you book.{filled.length ? <b className="font-medium text-warn"> It didn’t say {filled.join(", ")}: add {filled.length === 1 ? "it" : "them"} below.</b> : null}</span>
+            </p>
+          )}
           <div className="grid gap-1.5">
             <Label htmlFor="sh-where" className="text-[12.5px] font-normal text-muted-foreground">Where</Label>
             <Select value={where} onValueChange={(v) => set(v === OTHER ? { clientId: undefined, place: f.place || "" } : { clientId: v, place: "" })}>
@@ -108,7 +163,7 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
           </div>
           <div className="grid gap-1.5">
             <span className="text-[12.5px] text-muted-foreground">Unpaid break</span>
-            <Chips label="Unpaid break" value={String(f.breakMins)} options={BREAKS} onChange={(v) => set({ breakMins: Number(v) })} />
+            <Chips label="Unpaid break" value={String(f.breakMins)} options={BREAKS.some(([k]) => k === String(f.breakMins)) ? BREAKS : [...BREAKS, [String(f.breakMins), `${f.breakMins} min`]]} onChange={(v) => set({ breakMins: Number(v) })} />
           </div>
           <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
             <div className="grid gap-1.5">
@@ -161,12 +216,12 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
               Overlaps {clash.map((c) => `${placeName(data, c)} (${fmtDate(c.date)}, ${timeText(c)})`).join(", ")}.
             </p>
           )}
-        </div>
+        </div>}
         <DialogFooter className="gap-2 sm:justify-between">
           {existing ? <Button variant="ghost" className="text-danger-ink" onClick={remove}><Trash2 /> Delete</Button> : <span />}
           <div className="flex gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={save} disabled={!valid}>{existing ? "Save changes" : repeat !== "0" ? `Book ${repeat} shifts` : "Book shift"}</Button>
+            <Button onClick={save} disabled={!valid || how === "paste"}>{existing ? "Save changes" : repeat !== "0" ? `Book ${repeat} shifts` : "Book shift"}</Button>
           </div>
         </DialogFooter>
       </DialogContent>
