@@ -1,7 +1,8 @@
 // The smarter split: listed outgoings, goals by saving style, the balance score and tips.
 import { describe, expect, it } from "vitest"
-import { balanceScore, cutBackTips, goalMonthly, goalMonths, goalReachedBy, suggest, type MoneyIn } from "../budget"
+import { cutBackTips, goalMonthly, goalMonths, goalReachedBy, suggest, type MoneyIn } from "../budget"
 import { newData, today, type Outgoing, type SavingsGoal } from "../model"
+import { moneyCheck } from "../moneyCheck"
 
 const moneyIn = (total: number): MoneyIn => ({ label: "Test", total, invoices: total, other: 0, trading: total, property: 0, extra: 0, business: 0 })
 const out = (name: string, cat: Outgoing["cat"], amount: number): Outgoing => ({ id: name, name, cat, amount })
@@ -32,19 +33,12 @@ describe("Accounting split", () => {
     // Same income, same style: investing ends up the same or higher, never ISA + full goal on top
     expect(withIsa.amounts["s-invest"]).toBeLessThan((without.amounts["s-invest"] || 0) + 200)
   })
-  it("gives a balance score out of five with reasons, and tips when saving is low", () => {
-    const s = suggest(locum(), moneyIn(4000))
-    const sc = balanceScore(s, false)!
-    expect(sc.stars).toBeGreaterThanOrEqual(1)
-    expect(sc.stars).toBeLessThanOrEqual(5)
-    expect(sc.reasons.length).toBe(4)
-    const tight = suggest(locum(), moneyIn(2700))
-    expect(balanceScore(tight, false)!.stars).toBeLessThan(sc.stars)
-  })
-  it("shortfall: one star and a note", () => {
+  it("shortfall: flagged in the money check, with a note", () => {
     const s = suggest(locum(), moneyIn(1500))
     expect(s.shortfall).toBeGreaterThan(0)
-    expect(balanceScore(s, false)!.stars).toBe(1)
+    expect(moneyCheck(locum(), s, false)!.find((c) => c.id === "bills")!.status).toBe("look")
+    // The tight-plan and saving checks would only repeat it, so they're left out
+    expect(moneyCheck(locum(), s, false)!.map((c) => c.id)).not.toContain("room")
     expect(cutBackTips(s).length).toBeGreaterThanOrEqual(0)
   })
   it("carries old single essentials and debt figures over as outgoings", async () => {
@@ -178,5 +172,40 @@ describe("Savings goals", () => {
     d.budget.goals = [goal({ name: "House deposit", target: 30000, by: `${y + 1}-${String(m).padStart(2, "0")}` })] // £2,500 a month
     const s = suggest(d, moneyIn(4000))
     expect(s.notes.some((n) => n.startsWith("House deposit needs £2,500.00 a month") && n.includes("At that pace"))).toBe(true)
+  })
+})
+
+describe("Money check (no overall score)", () => {
+  // The reviewer's case: most of take-home saved, almost nothing left to spend freely
+  function bigSaver() {
+    const d = locum()
+    d.budget.outgoings.push(out("Extra ISA", "isa", 1500))
+    return d
+  }
+  it("a high saving rate alone doesn't make every check pass: a very tight plan is flagged", () => {
+    const d = bigSaver(), s = suggest(d, moneyIn(4000))
+    const c = moneyCheck(d, s, false)!
+    expect(c.find((x) => x.id === "saving")!.status).toBe("good")
+    expect(s.plan.freeSpending).toBeLessThan(0.05 * s.plan.takeHome)
+    expect(c.find((x) => x.id === "room")!.status).toBe("look")
+  })
+  it("says when it can't tell: tax not tracked, debt interest unknown, too little income history", () => {
+    const d = locum(), c = moneyCheck(d, suggest(d, moneyIn(4000)), false)!
+    expect(c.find((x) => x.id === "tax")!.status).toBe("unknown")
+    expect(c.find((x) => x.id === "debt")!.status).toBe("unknown") // a credit card is listed; no APR known
+    expect(c.find((x) => x.id === "income")!.status).toBe("unknown")
+    expect(c.every((x) => !("score" in x))).toBe(true)
+  })
+  it("tax pot: good when it holds what should be there, flagged when short", () => {
+    const d = locum()
+    d.budget.taxPot = [{ id: "a", date: today(), amount: 1_000_000, kind: "in" }]
+    expect(moneyCheck(d, suggest(d, moneyIn(4000)), false)!.find((x) => x.id === "tax")!.status).toBe("good")
+  })
+  it("emergency fund: building is worth a look, done is good, with MoneyHelper's 3 to 6 months", () => {
+    const d = locum(), s = suggest(d, moneyIn(4000))
+    const building = moneyCheck(d, s, false)!.find((x) => x.id === "emergency")!
+    expect(building.status).toBe("look")
+    expect(building.text).toContain("3 to 6 months")
+    expect(moneyCheck(d, s, true)!.find((x) => x.id === "emergency")!.status).toBe("good")
   })
 })

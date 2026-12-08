@@ -366,37 +366,6 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   return { pots, amounts: out, shortfall, notes, plan }
 }
 
-/* ---------- how balanced it is, out of five ---------- */
-export type ScoreReason = { ok: boolean; text: string }
-/**
- * KASA.Rx's own balance score: starts at 5 stars and loses some for each thing that's out of balance,
- * judged on take-home (income after tax and business costs). The guides it uses are common rules of
- * thumb, such as about half on needs and at least a fifth saved. A guide, not financial advice.
- */
-export function balanceScore(s: Suggestion, emergencyDone: boolean): { stars: number; reasons: ScoreReason[] } | null {
-  const p = s.plan
-  if (p.takeHome <= 0) return null
-  const pct = (n: number) => Math.round((n / p.takeHome) * 100)
-  const reasons: ScoreReason[] = []
-  let stars = 5
-  if (s.shortfall > 0) {
-    reasons.push({ ok: false, text: `Your outgoings are more than your take-home this period, by ${money(s.shortfall)}.` })
-    return { stars: 1, reasons }
-  }
-  const save = pct(p.saving)
-  if (save >= 20) reasons.push({ ok: true, text: `You’re saving or investing ${save}% of your take-home (a common guide is at least 20%).` })
-  else { stars -= save < 10 ? 1.5 : save < 15 ? 1 : 0.5; reasons.push({ ok: false, text: `You’re saving or investing ${save}% of your take-home; a common guide is at least 20%.` }) }
-  const needs = pct(p.essentials + p.debt)
-  if (needs <= 50) reasons.push({ ok: true, text: `Essentials and repayments take ${needs}% (a common guide is about half or less).` })
-  else { stars -= needs > 75 ? 2 : needs > 65 ? 1.5 : needs > 55 ? 1 : 0.5; reasons.push({ ok: false, text: `Essentials and repayments take ${needs}%; a common guide is about half or less.` }) }
-  const wants = pct(p.lifestyle + p.freeSpending)
-  if (wants <= 30) reasons.push({ ok: true, text: `Spending is ${wants}% (a common guide is up to about 30%).` })
-  else { stars -= wants > 45 ? 1 : 0.5; reasons.push({ ok: false, text: `Spending is ${wants}%; a common guide is up to about 30%.` }) }
-  if (emergencyDone || p.emergency > 0) reasons.push({ ok: true, text: emergencyDone ? "You already have an emergency fund." : "You’re building an emergency fund." })
-  else { stars -= 1; reasons.push({ ok: false, text: "Nothing is going into an emergency fund yet." }) }
-  return { stars: Math.max(1, Math.round(stars * 2) / 2), reasons }
-}
-
 /* ---------- where they could cut back ---------- */
 /** Plain suggestions from their own figures; only ones that would actually help. */
 export function cutBackTips(s: Suggestion): string[] {
