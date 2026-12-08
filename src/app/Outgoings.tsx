@@ -103,7 +103,7 @@ const STATUS = {
   unknown: { icon: HelpCircle, cls: "text-muted-foreground", label: "Can’t tell yet" },
 } as const
 
-export function BalancePanel({ sug, emergencyDone, tips, setB }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB }) {
+export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB; onSection?: (s: "plan" | "goals") => void }) {
   const { data, go } = useApp()
   const checks = moneyCheck(data, sug, emergencyDone)
   if (!checks) return null
@@ -128,8 +128,8 @@ export function BalancePanel({ sug, emergencyDone, tips, setB }: { sug: Suggesti
                 <p className="text-muted-foreground">{c.text}</p>
                 {c.action && (c.action.href
                   ? <a href={c.action.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text}<ExternalLink className="size-3" aria-hidden /></a>
-                  : c.action.go && c.action.go !== "budget"
-                    ? <button type="button" onClick={() => go(c.action!.go!)} className="justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
+                  : c.action.go || (c.action.section && onSection)
+                    ? <button type="button" onClick={() => (c.action!.go ? go(c.action!.go) : onSection!(c.action!.section!))} className="justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
                     : <p className="text-[13px] font-medium">{c.action.text}</p>)}
               </div>
             </li>

@@ -17,7 +17,7 @@ export type MoneyCheckItem = {
   id: "tax" | "bills" | "emergency" | "income" | "debt" | "goals" | "room" | "saving"
   title: string; status: CheckStatus; text: string
   /** One thing to do about it, and the tab or page that helps. */
-  action?: { text: string; go?: "tax" | "budget" | "invoices" | "log"; href?: string }
+  action?: { text: string; go?: "tax" | "invoices"; section?: "plan" | "goals"; href?: string }
 }
 
 /** Below this share of take-home free to spend, a plan is flagged as tight (KASA.Rx's own check). */
@@ -49,16 +49,16 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
 
   // 2. Bills: do the must-pays fit in this period's income?
   const mustPay = p.committed.essentials + p.committed.debt + p.committed.spending
-  if (s.shortfall > 0) out.push({ id: "bills", title: "Bills covered", status: "look", text: `Tax, costs, essentials, repayments and regular spending come to ${money(s.shortfall)} more than this period’s income.`, action: { text: "Look at what you pay each month, or chase unpaid invoices", go: "budget" } })
-  else if (mustPay <= 0) out.push({ id: "bills", title: "Bills covered", status: "unknown", text: "You haven’t listed what you pay each month yet, so KASA.Rx can’t check your bills are covered.", action: { text: "Add what you pay each month", go: "budget" } })
+  if (s.shortfall > 0) out.push({ id: "bills", title: "Bills covered", status: "look", text: `Tax, costs, essentials, repayments and regular spending come to ${money(s.shortfall)} more than this period’s income.`, action: { text: "Look at what you pay each month, or chase unpaid invoices", section: "plan" } })
+  else if (mustPay <= 0) out.push({ id: "bills", title: "Bills covered", status: "unknown", text: "You haven’t listed what you pay each month yet, so KASA.Rx can’t check your bills are covered.", action: { text: "Add what you pay each month", section: "plan" } })
   else out.push({ id: "bills", title: "Bills covered", status: "good", text: `Your listed essentials, repayments and regular spending (${money(mustPay)}) fit within this period’s income after tax.` })
 
   // 3. Emergency fund (MoneyHelper: 3 to 6 months of essential outgoings)
   const ess = p.committed.essentials
   const range = ess > 0 ? ` MoneyHelper suggests 3 to 6 months of essential outgoings: ${money(ess * 3)} to ${money(ess * 6)} for you.` : " MoneyHelper suggests 3 to 6 months of essential outgoings."
   if (emergencyDone) out.push({ id: "emergency", title: "Emergency fund", status: "good", text: "You’ve said you already have an emergency fund." + range })
-  else if (p.emergency > 0) out.push({ id: "emergency", title: "Emergency fund", status: "look", text: `You’re building one, with ${money(p.emergency)} this period.` + range, action: { text: "Tick “I already have an emergency fund” once it’s there", go: "budget" } })
-  else out.push({ id: "emergency", title: "Emergency fund", status: "look", text: "Nothing is going into an emergency fund this period." + range, action: { text: "Add an emergency fund to what you save each month", go: "budget" } })
+  else if (p.emergency > 0) out.push({ id: "emergency", title: "Emergency fund", status: "look", text: `You’re building one, with ${money(p.emergency)} this period.` + range, action: { text: "Tick “I already have an emergency fund” once it’s there", section: "plan" } })
+  else out.push({ id: "emergency", title: "Emergency fund", status: "look", text: "Nothing is going into an emergency fund this period." + range, action: { text: "Add an emergency fund to what you save each month", section: "plan" } })
 
   // 4. How steady the income is: the last 6 full months of work, and anything overdue
   const months = monthly(d, 7).slice(0, 6).filter((m) => m.ym < on.slice(0, 7))
@@ -87,7 +87,7 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
   if (goals.length) {
     const short = goals.filter((g) => (p.lines["goal-" + g.id]?.fits ?? 0) + 0.005 < goalMonthly(g, ym))
     out.push(short.length
-      ? { id: "goals", title: "Savings goals", status: "look", text: `${short.map((g) => g.name.trim() || "A goal").join(", ")} ${short.length === 1 ? "needs" : "need"} more a month than fits this period.`, action: { text: "Move the date back or lower the amount", go: "budget" } }
+      ? { id: "goals", title: "Savings goals", status: "look", text: `${short.map((g) => g.name.trim() || "A goal").join(", ")} ${short.length === 1 ? "needs" : "need"} more a month than fits this period.`, action: { text: "Move the date back or lower the amount", section: "goals" } }
       : { id: "goals", title: "Savings goals", status: "good", text: `${goals.length === 1 ? "Your goal fits" : `All ${goals.length} goals fit`} this period at the amount needed to reach ${goals.length === 1 ? "it" : "them"} on time.` })
   }
 
@@ -95,7 +95,7 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
   // (Skipped when the bills don't fit: that's already the problem to fix, and these would only repeat it.)
   const free = p.freeSpending
   if (p.takeHome > 0 && s.shortfall <= 0) out.push(free < TIGHT_SHARE * p.takeHome
-    ? { id: "room", title: "Room to live", status: "look", text: `Only ${money(free)} is left to spend freely this period (${pct(free)}% of your take-home). A plan with very little room can be hard to stick to, so it may be worth saving a bit less to keep some breathing room.`, action: { text: "Try the Balanced style, or trim a saving amount", go: "budget" } }
+    ? { id: "room", title: "Room to live", status: "look", text: `Only ${money(free)} is left to spend freely this period (${pct(free)}% of your take-home). A plan with very little room can be hard to stick to, so it may be worth saving a bit less to keep some breathing room.`, action: { text: "Try the Balanced style, or trim a saving amount", section: "plan" } }
     : { id: "room", title: "Room to live", status: "good", text: `${money(free)} is free to spend on anything else (${pct(free)}% of your take-home).` })
 
   // 8. Saving: the common "at least 20%" guide
@@ -103,7 +103,7 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
     const save = pct(p.saving)
     out.push(save >= 20
       ? { id: "saving", title: "Saving", status: "good", text: `You’re saving or investing ${save}% of your take-home (a common guide is at least 20%).` }
-      : { id: "saving", title: "Saving", status: "look", text: `You’re saving or investing ${save}% of your take-home; a common guide is at least 20%.`, action: { text: "See where you could cut back below", go: "budget" } })
+      : { id: "saving", title: "Saving", status: "look", text: `You’re saving or investing ${save}% of your take-home; a common guide is at least 20%.`, action: { text: "See where you could cut back below", section: "plan" } })
   }
   return out
 }

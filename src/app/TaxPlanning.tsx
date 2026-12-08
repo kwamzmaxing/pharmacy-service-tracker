@@ -194,7 +194,7 @@ export function TaxPot() {
     <Panel title={<span className="flex items-center gap-2"><Landmark className="size-5 text-brand-ink" aria-hidden /> Your tax pot</span>} aside="What you’ve really put aside">
       {!tracking && (
         <p className="mb-4 max-w-[64ch] text-[13.5px] text-muted-foreground">
-          Working out your tax isn’t the same as saving it. Keep your tax money in a separate savings account, record what you put in, and KASA.Rx checks you have enough for HMRC. Ticking “Tax set-aside” on the Accounting checklist adds it here too.
+          Working out your tax isn’t the same as saving it. Keep your tax money in a separate savings account, record what you put in, and KASA.Rx checks you have enough for HMRC. Ticking “Tax set-aside” on the Financial hub checklist adds it here too.
         </p>
       )}
       <Ledger cells={[

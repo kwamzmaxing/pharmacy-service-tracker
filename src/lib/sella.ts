@@ -62,10 +62,10 @@ export const TIPS: Tip[] = [
   { text: "Making Tax Digital for Income Tax starts from 6 April 2027 for self-employed income over £30,000 in 2025/26 (from April 2026 if it was over £50,000 in 2024/25).", link: ["GOV.UK", "https://www.gov.uk/guidance/check-if-youre-eligible-for-making-tax-digital-for-income-tax"] },
   { text: "Pay yourself like a salary: when an invoice is paid, move the tax share out first, then your bills, then what’s left for saving and spending.", tab: "budget" },
   { text: "If a pharmacy often pays late, invoice them promptly and send a polite reminder the day it’s due. Your Pharmacies page shows who pays slowest.", tab: "clients" },
-  { text: "Self-employed work doesn’t come with a workplace pension, so any pension is yours to build. Your Accounting page suggests an amount for your saving style.", tab: "budget" },
+  { text: "Self-employed work doesn’t come with a workplace pension, so any pension is yours to build. Your Financial hub suggests an amount for your saving style.", tab: "budget" },
   { text: "Check your monthly subscriptions once in a while. Small regular payments add up over a year.", tab: "budget" },
   { text: "Rates on savings accounts change often. Compare them on an independent table before you move money, and check any conditions.", tab: "budget" },
-  { text: "Write down what you pay each month. It’s the first step to a plan, and Accounting builds the split around it.", tab: "budget" },
+  { text: "Write down what you pay each month. It’s the first step to a plan, and the Financial hub builds the split around it.", tab: "budget" },
 ]
 
 /** The tip for a given day: everyone sees the same one, and it changes at midnight. */
