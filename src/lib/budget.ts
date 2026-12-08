@@ -2,7 +2,7 @@
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
 import { shiftPay } from "./shifts"
-import { isoOf, money, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
+import { isoOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -151,11 +151,25 @@ export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
  * Tax to put aside each month: the same sums as the Tax tab (income tax, Class 4 NI on self-employment,
  * no NI on rent, £1,000 property allowance), worked out on a full year at this month's rate.
  */
+/**
+ * The tax to set aside from one month's money, step by step so it can be shown: the month's profit is
+ * scaled to a full year, taxed at this year's rates (on top of any salary), and the yearly total split back
+ * into twelve. Student loan repayments on the profit are included, as on the Tax tab.
+ */
 export function monthlyTax(d: Data, m: MoneyIn) {
   const p = d.profile
-  const y = yearTax({ trading: (m.trading - m.business) * 12, property: m.property * 12, extra: m.extra * 12, salary: num(p.otherIncome), scotland: !!p.scotland })
-  const base = Math.max(0, m.trading - m.business) + m.property + m.extra
-  return { amount: y.total / 12, rate: base > 0 ? y.total / 12 / base : 0 }
+  const salary = num(p.otherIncome), plans = p.studentLoans || []
+  const profit = Math.max(0, m.trading - m.business)
+  const year = { trading: profit * 12, property: m.property * 12, extra: m.extra * 12 }
+  const y = yearTax({ ...year, salary, scotland: !!p.scotland })
+  const studentLoan = studentLoanOnProfit(salary, year.trading, plans)
+  const total = y.total + studentLoan
+  const base = profit + m.property + m.extra
+  return {
+    amount: total / 12, rate: base > 0 ? total / 12 / base : 0,
+    working: { income: m.trading, business: m.business, profit, property: m.property, extra: m.extra, base, year, salary, plans,
+      incomeTax: y.incomeTaxDue, ni: y.ni.tax, studentLoan, yearTotal: total },
+  }
 }
 
 /* ---------- the suggested split ---------- */
@@ -272,7 +286,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   const tax = Math.min(left, t.amount)
   if (tax > 0) {
     amounts.tax = tax
-    why.tax = `About ${Math.round(t.rate * 100)}% of your profit${m.property ? " and rent" : ""}, for income tax and National Insurance if you earned at this rate all year. The same sums as the Tax tab. Self Assessment is due by 31 January.`
+    why.tax = `About ${Math.round(t.rate * 100)}% of your profit${m.property ? " and rent" : ""}, for income tax, National Insurance${t.working.studentLoan > 0 ? " and student loan" : ""} if you earned at this rate all year. The same sums as the Tax tab. Self Assessment is due by 31 January.`
   }
   left -= tax
   const business = Math.min(left, m.business)

@@ -209,3 +209,22 @@ describe("Money check (no overall score)", () => {
     expect(moneyCheck(d, s, true)!.find((x) => x.id === "emergency")!.status).toBe("good")
   })
 })
+
+import { monthlyTax } from "../budget"
+describe("Accounting tax set-aside: shown step by step", () => {
+  it("includes student loan when a plan is set, and the steps add up", () => {
+    const d = newData("T")
+    const m = { ...moneyIn(4000), business: 100 }
+    const without = monthlyTax(d, m)
+    d.profile.studentLoans = ["plan2"]
+    const t = monthlyTax(d, m)
+    const w = t.working
+    expect(w.profit).toBe(3900)
+    expect(w.year.trading).toBe(3900 * 12)
+    expect(w.studentLoan).toBeCloseTo((3900 * 12 - 29385) * 0.09, 2) // Plan 2 threshold £29,385, 9%
+    expect(w.yearTotal).toBeCloseTo(w.incomeTax + w.ni + w.studentLoan, 6)
+    expect(t.amount).toBeCloseTo(w.yearTotal / 12, 6)
+    expect(t.amount - without.amount).toBeCloseTo(w.studentLoan / 12, 6)
+    expect(t.rate).toBeCloseTo(t.amount / 3900, 6)
+  })
+})

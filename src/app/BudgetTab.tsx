@@ -10,12 +10,13 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, monthLabel, today, uid, type Budget, type IncomeKind, type MonthPlan, blankPlan, type OtherIncome, type Pot, type SaverStyle } from "@/lib/model"
-import { allocated, BASES, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
+import { allocated, BASES, KIND_COLOR, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColor, INCOME_KINDS, incomeKindName, MAX_POTS, moneyIn, pruneMoved, starterPots, STYLES, suggest } from "@/lib/budget"
 import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
 import { YearSoFar } from "./TaxPlanning"
+import { TaxWorking } from "./TaxWorking"
 import { Chips, Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
 
@@ -198,6 +199,15 @@ export function BudgetTab() {
               </ul>
             )}
           </div>
+        )}
+        {m.total > 0 && (
+          <TaxWorking d={data} m={m} isCustom={isCustom} go={go}
+            shown={pots.filter((p) => p.kind === "tax").reduce((a, p) => a + amountOf(p), 0)}
+            onFix={(pct) => setB((x) => {
+              const tax = x.custom.find((p) => p.kind === "tax")
+              if (tax) tax.pct = pct
+              else x.custom.unshift({ id: uid(), name: "Tax set-aside", pct, color: KIND_COLOR.tax, kind: "tax" })
+            }, `Tax pot set to ${pct}% ✓`, true)} />
         )}
       </Panel>
 

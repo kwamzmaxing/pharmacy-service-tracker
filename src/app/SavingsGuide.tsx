@@ -66,7 +66,7 @@ export function SavingsGuide() {
           </div>
           {a > 0 && r > 0 && (
             <p className="mt-3">
-              About <b className="num">{money(yearly)}</b> a year before tax ({money(yearly / 12)} a month).{" "}
+              About <b className="num">{money(yearly)}</b> a year before tax (an average of {money(yearly / 12)} a month; banks may pay interest monthly or yearly, and the amount each month can vary).{" "}
               <span className="text-muted-foreground">
                 {psa === 0
                   ? "At the additional rate there’s no Personal Savings Allowance, so interest outside an ISA is taxed."
