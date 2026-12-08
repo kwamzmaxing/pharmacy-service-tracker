@@ -12,6 +12,8 @@ import { addDays, fmtDate, money, plural, today, uid, type Shift, type TravelMod
 import { clashes, hoursText, placeName, shiftHours, shiftPay, timeText } from "@/lib/shifts"
 import { readShift, type Draft } from "@/lib/board"
 import { draftToShift } from "@/lib/shiftImport"
+import { destinationOf, journeyMins, modeOf, originOf, tripKey } from "@/lib/trip"
+import { TrueRate } from "./TrueRate"
 import { useApp } from "./ctx"
 import { Chips, MoneyField } from "./bits"
 
@@ -70,6 +72,9 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
   const live = { ...f, rate: Math.max(0, parseFloat(rate) || 0) }
   const hours = shiftHours(live)
   const clash = draft ? clashes(data, { ...live, id: existing?.id ?? "" }) : []
+  // The journey for the True Rate: typed minutes, else the saved driving estimate (and its miles) for this route
+  const tripNow = existing && modeOf(data, live) === "drive" && live.trip && !live.trip.failed && live.trip.key === tripKey(originOf(data, live), destinationOf(data, live).query) ? live.trip : null
+  const oneWay = existing ? journeyMins(data, live) : live.travelMins || null
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(f.date) && /^\d{2}:\d{2}$/.test(f.start) && /^\d{2}:\d{2}$/.test(f.end) && hours > 0 && (!!f.clientId || !!f.place?.trim())
 
   function save() {
@@ -198,6 +203,7 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
             <span className="num font-medium">{hours > 0 ? `${hoursText(hours)} paid · ${money(shiftPay(live))}` : "Check the start and end times"}</span>
             <span className="block text-[12.5px] text-muted-foreground">{timeText(f)}{repeat !== "0" && !existing ? ` · ${repeat} shifts, ${money(shiftPay(live) * Number(repeat))} in total` : ""}</span>
           </div>
+          {hours > 0 && shiftPay(live) > 0 && <TrueRate pay={shiftPay(live)} hours={hours} date={f.date} journeyMins={oneWay} estimated={!live.travelMins} milesOneWay={tripNow?.miles ?? null} />}
           {existing && later.length > 0 && (
             <div className="grid gap-1.5">
               <span className="text-[12.5px] text-muted-foreground">This shift is part of a weekly repeat. Apply changes to</span>
