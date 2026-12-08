@@ -14,6 +14,8 @@ export type Client = {
   created: string
   /** The pharmacy on the shift board's register (NHS ODS), matched once so it can be rated. */
   pharmacyId?: string
+  /** They don't pay mileage: don't suggest adding it after a shift here. */
+  noMileage?: boolean
 }
 export type Entry = {
   id: string
@@ -292,6 +294,8 @@ export type Shift = {
   travelMins?: number
   /** Cached driving estimate for this shift's from → to. */
   trip?: Trip
+  /** Mileage after the shift was logged: added to the log, or not wanted this time. */
+  mileage?: "added" | "skipped"
   /** Booked through the shift board: the board shift's id. */
   boardId?: string
   /** Didn't go ahead: the pharmacy cancelled it (when they told you, and any cancellation fee logged). */
