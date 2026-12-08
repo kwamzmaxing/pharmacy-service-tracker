@@ -250,7 +250,7 @@ export function TaxTab() {
         </p>
       </Panel>
 
-      <StructureCompare key={t.year.from} openAccountant={openAccountant} otherSalary={other} scotland={!!p.scotland}
+      <StructureCompare key={t.year.from} openAccountant={openAccountant} otherSalary={other} scotland={!!p.scotland} plans={plans}
         profit={canProject ? Math.max(0, t.income / t.elapsed - (t.method === "allowance" ? t.allowance : realCosts / t.elapsed)) : t.profit} />
 
       <MtdPanel startYear={startYear} />

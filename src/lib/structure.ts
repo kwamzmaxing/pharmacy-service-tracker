@@ -3,9 +3,15 @@
 // Corporation Tax 19% up to £50,000, 25% over £250,000, Marginal Relief between (standard fraction 3/200);
 // dividend allowance £500, then 10.75% / 35.75% / 39.35%; employer NI 15% above £5,000 (no Employment
 // Allowance when a sole director is the only employee); employee NI 8% above £12,570.
-// A guide, not financial advice: it leaves out pensions, student loans, IR35 and the cost of running a company
-// beyond what the person enters.
-import { incomeTax, yearTax } from "./model"
+// Student loans: sole traders repay through Self Assessment on profit; a director repays through payroll on
+// salary, and through Self Assessment on dividends when unearned income is over £2,000 (GOV.UK "Tell HMRC
+// about a student or postgraduate loan in your tax return"; HMRC manual CSLM16035, checked 8 December 2026).
+// An illustration, not financial advice: it leaves out pensions, retained profits, IR35 and the cost of
+// running a company beyond what the person enters.
+import { incomeTax, studentLoanOnProfit, studentLoanRepay, yearTax, type StudentPlan } from "./model"
+
+/** Unearned income (such as dividends) counts for student loan repayments only when it's over this. */
+export const UNEARNED_SL_THRESHOLD = 2000
 
 const PA = 12570, BASIC = 37700, HIGHER_TOP = 125140
 export const DIVIDEND_ALLOWANCE = 500
@@ -45,30 +51,36 @@ export function incomeTaxWithDividends(nonSavings: number, dividends: number) {
   return tax
 }
 
-export type CompanyResult = { salary: number; employerNi: number; employeeNi: number; corpTax: number; dividends: number; incomeTax: number; costs: number; total: number; takeHome: number }
-export type Comparison = { soleTrader: { total: number; takeHome: number; incomeTax: number; ni: number }; company: CompanyResult; difference: number }
+/** `tried`: which of SALARY_OPTIONS this is; `salary` is less when the company can't afford it (`capped`). */
+export type CompanyResult = { tried: number; salary: number; capped: boolean; employerNi: number; employeeNi: number; corpTax: number; dividends: number; incomeTax: number; studentLoan: number; costs: number; total: number; takeHome: number }
+export type Comparison = { soleTrader: { total: number; takeHome: number; incomeTax: number; ni: number; studentLoan: number }; company: CompanyResult; difference: number }
 
 /**
  * Compare the same yearly locum profit as a sole trader and through a company that pays the director a
  * salary (whichever of SALARY_OPTIONS costs least) and the rest of its post-tax profit as dividends.
  * `otherSalary` is pay from an employed job, which uses up allowances and bands first.
  */
-export function compareStructures(o: { profit: number; otherSalary?: number; companyCosts?: number }): Comparison {
-  const P = Math.max(0, o.profit), O = Math.max(0, o.otherSalary || 0), costs = Math.max(0, o.companyCosts || 0)
+export function compareStructures(o: { profit: number; otherSalary?: number; companyCosts?: number; plans?: StudentPlan[] }): Comparison {
+  const P = Math.max(0, o.profit), O = Math.max(0, o.otherSalary || 0), costs = Math.max(0, o.companyCosts || 0), plans = o.plans || []
   const st = yearTax({ trading: P, property: 0, salary: O, scotland: false })
-  const soleTrader = { total: st.total, takeHome: P - st.total, incomeTax: st.incomeTaxDue, ni: st.ni.tax }
+  const stLoan = studentLoanOnProfit(O, P, plans)
+  const soleTrader = { total: st.total + stLoan, takeHome: P - st.total - stLoan, incomeTax: st.incomeTaxDue, ni: st.ni.tax, studentLoan: stLoan }
   const baseTax = incomeTax(O, false).tax
   const run = (salary: number): CompanyResult => {
     const available = Math.max(0, P - costs)
-    const S = Math.min(salary, available / (1 + EMPLOYER_NI))
+    // The most salary the company can pay once employer's NI on it is added (exact while above £5,000)
+    const affordable = available <= SECONDARY_THRESHOLD ? available : (available + SECONDARY_THRESHOLD * EMPLOYER_NI) / (1 + EMPLOYER_NI)
+    const S = Math.min(salary, affordable)
     const employerNi = Math.max(0, S - SECONDARY_THRESHOLD) * EMPLOYER_NI
     const employeeNi = Math.max(0, S - PRIMARY_THRESHOLD) * EMPLOYEE_NI
     const taxable = Math.max(0, available - S - employerNi)
     const corpTax = corporationTax(taxable)
     const dividends = taxable - corpTax
     const it = Math.max(0, incomeTaxWithDividends(O + S, dividends) - baseTax)
-    const total = employerNi + employeeNi + corpTax + it
-    return { salary: S, employerNi, employeeNi, corpTax, dividends, incomeTax: it, costs, total, takeHome: P - costs - total }
+    const unearned = dividends > UNEARNED_SL_THRESHOLD ? dividends : 0
+    const studentLoan = Math.max(0, studentLoanRepay(O + S + unearned, plans) - studentLoanRepay(O, plans))
+    const total = employerNi + employeeNi + corpTax + it + studentLoan
+    return { tried: salary, salary: S, capped: S + 0.005 < salary, employerNi, employeeNi, corpTax, dividends, incomeTax: it, studentLoan, costs, total, takeHome: P - costs - total }
   }
   const company = SALARY_OPTIONS.map(run).sort((a, b) => b.takeHome - a.takeHome)[0]
   return { soleTrader, company, difference: company.takeHome - soleTrader.takeHome }
