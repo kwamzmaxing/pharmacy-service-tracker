@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { addDays, fmtDate, money, monthLabel, parseISO, plural, today, type Shift } from "@/lib/model"
+import { shiftTakeHome } from "@/lib/taxPlan"
 import { GOOGLE_HELP, GoogleError, hasToken, listEvents, type GoogleEvent } from "@/lib/google"
 import { saveFile } from "@/lib/store"
 import {
@@ -274,7 +275,10 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
           </span>
           {!done && <span className="flex items-center gap-1 text-[12.5px] leading-snug text-muted-foreground">{travel.mode === "drive" ? <Car className="size-3.5" aria-hidden /> : <Bus className="size-3.5" aria-hidden />}{travel.text}</span>}
         </span>
-        <span className="num whitespace-nowrap text-[14.5px]">{money(shiftPay(s))}</span>
+        <span className="grid justify-items-end">
+          <span className="num whitespace-nowrap text-[14.5px]">{money(shiftPay(s))}</span>
+          {!s.cancelled && shiftPay(s) > 0 && <span className="num whitespace-nowrap text-[11.5px] text-muted-foreground" title="After the tax, NI and student loan this shift adds">≈ {money(shiftTakeHome(data, shiftPay(s)).keep)} to keep</span>}
+        </span>
       </button>
       {s.cancelled && <span className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">Cancelled by the pharmacy{s.cancelled.fee ? ` · ${money(s.cancelled.fee)} fee logged` : ""}</span>}
       {done && !s.entryId && !s.cancelled && <Button size="sm" variant="outline" onClick={onLog}><NotebookPen /> Check hours</Button>}

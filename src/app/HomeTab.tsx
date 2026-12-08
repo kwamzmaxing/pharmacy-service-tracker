@@ -2,6 +2,7 @@
 import type { ReactNode } from "react"
 import { useEffect, useState } from "react"
 import { ArrowRight, CalendarDays, Calculator, Car, ChartColumn, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
+import { upcomingPayments } from "@/lib/taxPlan"
 import { callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
 import { useApp, type Tab } from "./ctx"
 import { placeName, shiftPay, toLog, upcoming } from "@/lib/shifts"
@@ -56,6 +57,7 @@ export function HomeTab() {
   const open = data.invoices.filter((i) => invStatus(i) !== "paid")
   const overdue = open.filter((i) => invStatus(i) === "overdue")
   const tax = taxSummary(data)
+  const nextPay = upcomingPayments(data).payments[0]
   const exp = expectedThisMonth(data, t)
   const monthEnd = new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)), 0).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
   const ready = readyToInvoice(data, t)
@@ -152,7 +154,7 @@ export function HomeTab() {
           <StatCard label="Owed to you" value={money(owed)} alert={overdue.length > 0} onClick={() => go("invoices")}
             foot={<span className="text-[12px] text-muted-foreground">{overdue.length ? `${money(lateTotal)} overdue` : open.length ? `${plural(open.length, "invoice")}, none overdue` : "Nothing outstanding"}</span>} />
           <StatCard label="Tax to put aside" value={money(tax.reserve)} onClick={() => go("tax")}
-            foot={<span className="text-[12px] text-muted-foreground">{tax.year.label} so far. A guide, not financial advice</span>} />
+            foot={<span className="text-[12px] text-muted-foreground">{nextPay ? <>Next payment: <b className="font-medium text-foreground">{money(nextPay.amount)}</b> by {fmtDate(nextPay.date)}</> : `${tax.year.label} so far. A guide, not financial advice`}</span>} />
         </div>
 
         {/* With Sella on, she brings up the to-dos one at a time */}

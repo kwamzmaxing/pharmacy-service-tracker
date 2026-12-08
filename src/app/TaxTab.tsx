@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { RATES_CHECKED, STUDENT_PLANS, categoryName, studentLoanOnProfit, type StudentPlan, fmtDate, mileageRates, money, PROPERTY_ALLOWANCE, taxSummary, taxYearsWithData, tradingAllowance, yearTax, VEHICLES, type DeductionMethod, type Vehicle } from "@/lib/model"
 import { saveFile } from "@/lib/store"
 import { useApp } from "./ctx"
+import { PaymentDeadlines, ShiftWorth } from "./TaxPlanning"
 import { Chips, MoneyField, Panel } from "./bits"
 import { MtdPanel } from "./MtdPanel"
 import { TaxReserve } from "./TaxReserve"
@@ -103,6 +104,9 @@ export function TaxTab() {
 
       <TaxReserve t={t} current={current} projected={canProject ? projTotal : current ? null : t.reserve} perMonth={setAside} monthsLeft={monthsLeft}
         situation={{ salary: other, plans, scotland: !!p.scotland, basis: p.taxBasis || "cash" }} onEdit={editSettings} />
+
+      {current && <PaymentDeadlines compact={simple} />}
+      {current && <ShiftWorth />}
 
 {/* The iPhone app shows what to put aside; the breakdown, comparisons and guides are on the website */}
       {simple ? (
