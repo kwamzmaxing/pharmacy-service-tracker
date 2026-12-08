@@ -1,7 +1,8 @@
 // Data model and pure helpers for KASA.Rx.
 
 export type Unit = "each" | "mile" | "hour"
-export type Service = { id: string; name: string; fee: number; unit?: Unit }
+/** `prices`: other prices they charge for it besides `fee` (e.g. a short and a long consultation), offered in the quick log. */
+export type Service = { id: string; name: string; fee: number; unit?: Unit; prices?: number[] }
 /** A pharmacy (or other employer) you invoice. Saved once, reused on every invoice. */
 export type Client = {
   id: string

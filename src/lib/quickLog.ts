@@ -1,6 +1,7 @@
 // The Quick Service Log: one tap per service done during a shift. Each tap is saved straight away as a
 // normal log entry (so it's never lost if the phone locks), by adding to or taking from that day's
 // not-yet-invoiced entry for the same service, pharmacy and fee. Invoiced entries are never changed.
+// A service can have more than one price (e.g. £6 and £13 consultations): each price is its own entry.
 // Also: preset descriptions, and a check that flags text that might identify a patient, because KASA.Rx
 // is a record of work and pay, not a patient record.
 import { uid, unitOf, type Data, type Entry } from "./model"
@@ -30,22 +31,47 @@ export function tallyAdd(d: Data, k: TallyKey) {
   else d.entries.push({ id: uid(), serviceId: k.serviceId, date: k.date, qty: 1, fee: k.fee, desc: "", invoiced: false, ...(k.clientId ? { clientId: k.clientId } : {}) })
 }
 
-/** One fewer: takes from the most recent open entry for that day (never an invoiced one). False if there's none. */
-export function tallyRemove(d: Data, k: Omit<TallyKey, "fee">) {
+/**
+ * One fewer: takes from that day's open entry at `fee` if given (otherwise the most recent open entry);
+ * never an invoiced one. False if there's none.
+ */
+export function tallyRemove(d: Data, k: Omit<TallyKey, "fee">, fee?: number) {
   const open = d.entries.filter((x) => same(x, { ...k, fee: 0 }) && !x.invoiced && !x.desc)
-  const e = open[open.length - 1]
+  const atFee = fee === undefined ? [] : open.filter((x) => Number(x.fee) === fee)
+  const e = (atFee.length ? atFee : open)[(atFee.length ? atFee : open).length - 1]
   if (!e) return false
   e.qty = (Number(e.qty) || 0) - 1
   if (e.qty <= 0) d.entries = d.entries.filter((x) => x.id !== e.id)
   return true
 }
 
-/** A different fee for the rest of that day: changes the open entry's fee, so taps after it use it too. */
-export function tallySetFee(d: Data, k: Omit<TallyKey, "fee">, fee: number) {
-  const open = d.entries.filter((x) => same(x, { ...k, fee: 0 }) && !x.invoiced && !x.desc)
-  const e = open[open.length - 1]
-  if (e) e.fee = fee
-  return !!e
+/** That day's count at each fee, lowest fee first (any entry, invoiced or not). */
+export function tallyByFee(d: Data, k: Omit<TallyKey, "fee">) {
+  const m = new Map<number, number>()
+  for (const e of d.entries) if (same(e, { ...k, fee: 0 })) m.set(Number(e.fee) || 0, (m.get(Number(e.fee) || 0) || 0) + (Number(e.qty) || 0))
+  return [...m.entries()].filter(([, q]) => q > 0).sort((a, b) => a[0] - b[0]).map(([fee, qty]) => ({ fee, qty }))
+}
+
+const pennies = (n: number) => Math.round(Math.max(0, Number(n) || 0) * 100) / 100
+/** The prices offered for a service: its usual fee and any others saved, lowest first. */
+export function servicePrices(d: Data, serviceId: string) {
+  const s = d.services.find((x) => x.id === serviceId)
+  if (!s) return []
+  return [...new Set([pennies(s.fee), ...(s.prices || []).map(pennies)])].sort((a, b) => a - b)
+}
+/** Save another price for a service (up to 6). Changes `d`. */
+export function addPrice(d: Data, serviceId: string, fee: number) {
+  const s = d.services.find((x) => x.id === serviceId)
+  const v = pennies(fee)
+  if (!s || servicePrices(d, serviceId).includes(v)) return
+  s.prices = [...(s.prices || []), v].slice(-6)
+}
+/** Remove a saved price. The usual fee stays (change that on Services). Changes `d`. */
+export function removePrice(d: Data, serviceId: string, fee: number) {
+  const s = d.services.find((x) => x.id === serviceId)
+  if (!s) return
+  s.prices = (s.prices || []).filter((p) => pennies(p) !== pennies(fee))
+  if (!s.prices.length) delete s.prices
 }
 
 /** Descriptions that say what kind of work it was without saying anything about the patient. */

@@ -1,7 +1,7 @@
 // The Quick Service Log: taps saved as log entries, invoiced work left alone, and the patient-details check.
 import { describe, expect, it } from "vitest"
 import { newData, type Data } from "../model"
-import { identifierWarnings, tallyAdd, tallyCount, tallyFee, tallyRemove, tallySetFee, tallyServices } from "../quickLog"
+import { identifierWarnings, tallyAdd, tallyCount, tallyFee, tallyRemove, tallyServices, tallyByFee, servicePrices, addPrice, removePrice } from "../quickLog"
 
 function setup() {
   const d: Data = newData("T")
@@ -31,13 +31,21 @@ describe("Quick Service Log", () => {
     expect(d.entries).toHaveLength(0)
     expect(tallyRemove(d, k)).toBe(false)
   })
-  it("the fee stays adjustable: a new fee applies to that day's entry and later taps", () => {
+  it("different prices on the same day stay separate, and earlier taps keep their price", () => {
     const d = setup()
-    tallyAdd(d, { ...k, fee: tallyFee(d, k) })
-    tallySetFee(d, k, 12.5)
-    tallyAdd(d, { ...k, fee: tallyFee(d, k) })
-    expect(d.entries).toHaveLength(1)
-    expect(d.entries[0]).toMatchObject({ qty: 2, fee: 12.5 })
+    tallyAdd(d, { ...k, fee: 6 }); tallyAdd(d, { ...k, fee: 6 }); tallyAdd(d, { ...k, fee: 13 })
+    expect(d.entries).toHaveLength(2)
+    expect(tallyByFee(d, k)).toEqual([{ fee: 6, qty: 2 }, { fee: 13, qty: 1 }])
+    expect(tallyCount(d, k)).toBe(3)
+    tallyRemove(d, k, 6)
+    expect(tallyByFee(d, k)).toEqual([{ fee: 6, qty: 1 }, { fee: 13, qty: 1 }])
+  })
+  it("saves extra prices for a service", () => {
+    const d = setup()
+    addPrice(d, "flu", 13); addPrice(d, "flu", 6); addPrice(d, "flu", 2)
+    expect(servicePrices(d, "flu")).toEqual([2, 6, 13])
+    removePrice(d, "flu", 6)
+    expect(servicePrices(d, "flu")).toEqual([2, 13])
   })
   it("never changes an invoiced entry: new taps start a new one, minus can't take from it", () => {
     const d = setup()
