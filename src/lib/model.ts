@@ -95,6 +95,8 @@ export type Profile = {
   scotland?: boolean
   /** Yearly income from employment (PAYE), to place self-employed profit in the right tax bands. */
   otherIncome?: number
+  /** Tax code on their PAYE job (e.g. "1257L"), to explain it and flag things worth checking (lib/taxCode.ts). */
+  taxCode?: string
   /** Income tax actually taken through PAYE, by tax year label ("2026/27"), from payslips or a P60. Used for the 80% payments on account test. */
   payeTax?: Record<string, number>
   /** Student loan plans they repay (none if empty). */

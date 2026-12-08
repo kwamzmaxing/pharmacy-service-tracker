@@ -14,6 +14,7 @@ import { PaymentDeadlines, ShiftWorth, TaxPot } from "./TaxPlanning"
 import { taxPotBalance, taxPotTarget } from "@/lib/taxPlan"
 import { Chips, MoneyField, Panel } from "./bits"
 import { MtdPanel } from "./MtdPanel"
+import { TaxCodeField, TaxCodeNotes } from "./TaxCodePanel"
 import { TaxReserve } from "./TaxReserve"
 import { StructureCompare } from "./StructureCompare"
 import { BASICS, DATES, EXPENSE_TIPS, GuideNote, HELP, PAYE, Tips } from "./TaxGuide"
@@ -136,6 +137,7 @@ export function TaxTab() {
       {current && <TaxPot />}
       {current && <PaymentDeadlines compact={simple} />}
       {current && <ShiftWorth />}
+      {!simple && <TaxCodeNotes bill={canProject ? projTotal : t.reserve} yearLabel={t.year.label} onSettings={editSettings} />}
       {!simple && <div className="grid gap-2 sm:grid-cols-3">
         {([["workings", "How it’s worked out", "Your income, costs, tax and NI, step by step. Expenses or the trading allowance."], ["planning", "Planning ahead", "Sole trader or limited company, and Making Tax Digital."], ["guides", "Guides", "Short answers from GOV.UK: the basics, PAYE and locum work, dates, expenses."]] as [TaxSection, string, string][]).map(([k, l, d]) => (
           <button key={k} type="button" onClick={() => setSec(k)} className="rounded-xl bg-card px-5 py-4 text-left transition-colors hover:bg-secondary">
@@ -324,7 +326,7 @@ export function TaxTab() {
             <span className="text-[12.5px] font-normal text-muted-foreground">Count income</span>
             <Chips<"cash" | "earned"> label="Count income" value={p.taxBasis || "cash"} onChange={(v) => set("taxBasis", v)} options={[["cash", "When I’m paid (HMRC default)"], ["earned", "When I do the work"]]} />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="t-vehicle" className="text-[12.5px] font-normal text-muted-foreground">I travel to work by</Label>
               <Select value={p.vehicle || "car"} onValueChange={(v) => set("vehicle", v as Vehicle)}>
@@ -336,6 +338,7 @@ export function TaxTab() {
             <MoneyField key={"oi" + (p.otherIncome ?? 0)} id="t-other" label="Yearly salary from an employed job (if any)" defaultValue={p.otherIncome || ""} placeholder="0"
               onBlur={(e) => { const v = Math.max(0, parseFloat(e.target.value) || 0); if (v !== (p.otherIncome || 0)) set("otherIncome", v) }} />
             <a href="#tip-paye-and-locum" onClick={(e) => { e.preventDefault(); setSec("guides"); setTimeout(() => { const d = document.getElementById("tip-paye-and-locum") as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }) } }, 50) }} className="text-[12.5px] font-medium text-brand-ink hover:underline">How a PAYE job and locum work are taxed together</a>
+            {(other > 0 || p.taxCode) && <div className="mt-2"><TaxCodeField /></div>}
             {salaryLogged && <p className="text-[12.5px] text-warn">You’ve added salary in the Financial hub. Put your yearly salary before tax here so your tax bands are right.</p>}
             </div>
           </div>
