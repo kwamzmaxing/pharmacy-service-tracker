@@ -14,6 +14,7 @@ import { allocated, BASES, hasPlan, monthPlan, nextYmOf, TAX_TAB_KINDS, freeColo
 import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
+import { GoalsPanel } from "./Goals"
 import { Chips, Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
 
@@ -73,6 +74,7 @@ export function BudgetTab() {
         { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
         { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
       ]} />
+      <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
       <Panel title={isCustom ? "Your split" : "Suggested split"}>
         {m.total <= 0 || !pots.length ? (
           <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>
@@ -112,6 +114,8 @@ export function BudgetTab() {
 
       <OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
 
+      <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
+
       <Panel title="Your split" aside={<Chips label="Which split" value={b.active} options={[["suggested", "Suggested for me"], ["custom", "My own"]]} onChange={(v) => {
         if (v === "custom" && !b.custom.length) startOwnSplit(sug.pots.length ? "suggestion" : "starter")
         else setB((x) => void (x.active = v))
@@ -141,7 +145,7 @@ export function BudgetTab() {
             {[
               ["Money in", money(m.total), m.label],
               ["Tax and work costs", money(sug.plan.tax + sug.plan.business), "Set aside first"],
-              ["What you pay", money(sug.plan.listedFits), sug.plan.listedFits + 0.005 < sug.plan.listed ? `Only ${money(sug.plan.listedFits)} of the ${money(sug.plan.listed)} you listed fits` : b.outgoings.length ? "All of your list, below" : "Add it below"],
+              [b.goals.length ? "What you pay and save for" : "What you pay", money(sug.plan.listedFits), sug.plan.listedFits + 0.005 < sug.plan.listed ? `Only ${money(sug.plan.listedFits)} of the ${money(sug.plan.listed)} fits` : b.outgoings.length || b.goals.length ? (b.goals.length ? "Your list and savings goals" : "All of your list, below") : "Add it below"],
               ["Left to share", money(Math.max(0, m.total - sug.plan.tax - sug.plan.business - sug.plan.listedFits)), "Extra saving and spending, by your style"],
             ].map(([k, v, sub], i) => (
               <li key={k} className="rounded-lg bg-secondary/60 px-3 py-2.5">

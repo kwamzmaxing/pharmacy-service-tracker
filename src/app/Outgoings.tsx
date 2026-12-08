@@ -13,7 +13,7 @@ import { Panel } from "./bits"
 type SetB = (fn: (b: Budget) => void, message?: string, undo?: boolean) => void
 const QUICK: OutCat[] = ["housing", "bills", "food", "transport", "subscriptions", "health", "debt", "emergency", "savings", "isa", "pension", "childcare", "insurance"]
 
-function AmountBox({ value, label, onSave }: { value: number; label: string; onSave: (n: number) => void }) {
+export function AmountBox({ value, label, onSave }: { value: number; label: string; onSave: (n: number) => void }) {
   const [v, setV] = useState(value ? String(value) : "")
   useEffect(() => setV(value ? String(value) : ""), [value])
   return (
@@ -26,7 +26,7 @@ function AmountBox({ value, label, onSave }: { value: number; label: string; onS
     </div>
   )
 }
-function NameBox({ value, placeholder, onSave }: { value: string; placeholder: string; onSave: (s: string) => void }) {
+export function NameBox({ value, placeholder, onSave }: { value: string; placeholder: string; onSave: (s: string) => void }) {
   const [v, setV] = useState(value)
   useEffect(() => setV(value), [value])
   return <Input value={v} placeholder={placeholder} aria-label="What it is" maxLength={40}
@@ -69,13 +69,17 @@ export function OutgoingsPanel({ list, setB, ask, plan, usesList }: { list: Outg
           ))}
         </ul>
       )}
-      {usesList && plan && list.length > 0 && (
-        <p className="mb-4 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px]">
-          {plan.listedFits + 0.005 < plan.listed
-            ? <>After tax, <b>{money(plan.listedFits)}</b> of the <b>{money(plan.listed)}</b> you pay fits into this period’s money. Lines marked in amber don’t fully fit.</>
-            : <>All <b>{money(plan.listed)}</b> you pay fits, and each line is in the pie under the slice with the same colour.</>}
-        </p>
-      )}
+      {usesList && plan && list.length > 0 && (() => {
+        // Just this list: savings goals have their own panel
+        const fits = list.reduce((a, o) => a + (plan.lines[o.id]?.fits || 0), 0)
+        return (
+          <p className="mb-4 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px]">
+            {fits + 0.005 < monthly
+              ? <>After tax, <b>{money(fits)}</b> of the <b>{money(monthly)}</b> you pay fits into this period’s money. Lines marked in amber don’t fully fit.</>
+              : <>All <b>{money(monthly)}</b> you pay fits, and each line is in the pie under the slice with the same colour.</>}
+          </p>
+        )
+      })()}
       <div className="grid gap-2">
         <span className="text-[12.5px] text-muted-foreground">{list.length ? "Add another" : "Start with what you pay"}</span>
         <div className="flex flex-wrap gap-1.5">
