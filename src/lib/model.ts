@@ -176,6 +176,12 @@ export type IncomeKind = "employment" | "selfemployed" | "rental" | "benefits" |
 export type OtherIncome = { id: string; date: string; amount: number; kind: IncomeKind; desc: string; setAsideTax: boolean }
 /** Something they're saving up for: how much, how much is saved already, and the month they want it by (YYYY-MM). */
 export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string }
+/**
+ * Money in or out of their tax pot: `in` put aside, `paid` paid to HMRC, `out` taken out for something
+ * else, `fix` a correction to match the real balance. Amounts are signed (money out is negative).
+ * `src` links an entry to a ticked "Tax set-aside" on the Accounting checklist ("moved:YYYY-MM").
+ */
+export type TaxMove = { id: string; date: string; amount: number; kind: "in" | "paid" | "out" | "fix"; note?: string; src?: string }
 export type BudgetBasis = "month" | "last" | "avg3" | "own" | "next"
 export type Budget = {
   /** Which split is in use. */
@@ -198,6 +204,8 @@ export type Budget = {
   tips: boolean
   /** Savings goals: each adds what it needs a month to the suggested split. */
   goals: SavingsGoal[]
+  /** What's actually been put aside for tax, and paid to HMRC (the tax pot tracker). */
+  taxPot: TaxMove[]
   /** Saved plans by month (YYYY-MM): made under "Next month", they become "This month" on the 1st. */
   plans: Record<string, MonthPlan>
   /** When "Next month" was chosen, which month that was (so it rolls over to "This month" on the 1st). */
@@ -214,7 +222,7 @@ export const blankPlan = (): MonthPlan => ({ picks: {}, shifts: false, extra: 0,
 export const defaultBudget = (): Budget => ({
   active: "suggested", style: "balanced", essentials: 0, debt: 0, emergencyDone: false,
   basis: "month", ownIncome: 0, custom: [], incomes: [], moved: {}, outgoings: [], tips: true,
-  plans: {}, goals: [],
+  plans: {}, goals: [], taxPot: [],
 })
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function normBudget(raw: any): Budget {
@@ -224,6 +232,7 @@ function normBudget(raw: any): Budget {
   b.moved = b.moved && typeof b.moved === "object" ? b.moved : {}
   b.outgoings = Array.isArray(b.outgoings) ? b.outgoings : []
   b.goals = Array.isArray(b.goals) ? b.goals.slice(0, 8) : []
+  b.taxPot = Array.isArray(b.taxPot) ? b.taxPot : []
   b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
   // The first version kept one set of next-month settings: they become the plan for next month
   if (b.nextPick || b.nextShifts || Number(b.nextExtra) > 0) {

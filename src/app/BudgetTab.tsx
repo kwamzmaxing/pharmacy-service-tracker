@@ -313,7 +313,15 @@ function MoveMoney({ pots, amountOf, moved, setB, basisNote, ym }: {
     if (on) list.add(id)
     else list.delete(id)
     x.moved = pruneMoved({ ...x.moved, [ym]: [...list] })
-  })
+    // The tax pot tracker on the Tax tab counts what was really put aside
+    const pot = pots.find((p) => p.id === id)
+    if (pot?.kind === "tax") {
+      const src = `moved:${ym}`
+      x.taxPot = (x.taxPot || []).filter((m) => m.src !== src)
+      const amount = Math.round(amountOf(pot) * 100) / 100
+      if (on && amount > 0) x.taxPot.push({ id: uid(), date: today(), amount, kind: "in", note: `${monthLabel(ym)} set-aside, from Accounting`, src })
+    }
+  }, pots.find((p) => p.id === id)?.kind === "tax" ? (on ? "Added to your tax pot on the Tax tab ✓" : "Taken out of your tax pot") : undefined)
   return (
     <Panel title="Move your money" aside={`${monthLabel(ym)} · ${count} of ${pots.length} done`}>
       <p className="mb-4 text-[13.5px] text-muted-foreground">

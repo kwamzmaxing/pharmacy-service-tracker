@@ -108,3 +108,33 @@ describe("The 80% test (an external audit's example)", () => {
     expect(b.poa).toBe(false)
   })
 })
+
+describe("The tax pot", () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date("2026-12-08T12:00:00Z")) })
+  afterEach(() => vi.useRealTimers())
+  it("balance is what went in, less what was paid or taken out", async () => {
+    const { taxPotBalance } = await import("../taxPlan")
+    const d = locum({})
+    d.budget.taxPot = [
+      { id: "1", date: "2026-10-01", amount: 500, kind: "in" }, { id: "2", date: "2026-11-01", amount: 300, kind: "in" },
+      { id: "3", date: "2026-11-20", amount: -100, kind: "out" },
+    ]
+    expect(taxPotBalance(d)).toBe(700)
+  })
+  it("target: last year's bill (not due until 31 January) plus this year's tax so far", async () => {
+    const { taxPotTarget } = await import("../taxPlan")
+    const d = locum({ "2025-10-01": 30000, "2026-11-01": 20000 })
+    const t = taxPotTarget(d)
+    expect(p2(t.lastYear)).toBe(4531.8) // 2025/26 bill, nothing paid on account towards it
+    expect(p2(t.thisYear)).toBe(p2((20000 - 12570) * 0.26)) // 20% tax + 6% Class 4 on this year so far
+    expect(p2(t.total)).toBe(p2(t.lastYear + t.thisYear))
+  })
+  it("after 31 January, last year is paid and this year's first payment on account comes off", async () => {
+    vi.setSystemTime(new Date("2027-02-10T12:00:00Z"))
+    const { taxPotTarget } = await import("../taxPlan")
+    const d = locum({ "2025-10-01": 30000, "2026-11-01": 20000 })
+    const t = taxPotTarget(d)
+    expect(t.lastYear).toBe(0)
+    expect(p2(t.paidOnAccount)).toBe(p2(4531.8 / 2))
+  })
+})

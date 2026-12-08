@@ -102,3 +102,22 @@ export function monthsUntil(date: string, from = today()) {
   const [y1, m1] = from.split("-").map(Number), [y2, m2] = date.split("-").map(Number)
   return Math.max(1, (y2 - y1) * 12 + (m2 - m1))
 }
+
+/* ---------- the tax pot: what's really been put aside ---------- */
+export const taxPotBalance = (d: Data) => (d.budget.taxPot || []).reduce((a, m) => a + (Number(m.amount) || 0), 0)
+
+/**
+ * What should be in the tax pot today: last year's bill if it isn't due yet, plus the tax on this
+ * year's income so far, less any payments on account for this year whose dates have passed (they
+ * should already have gone to HMRC, recorded as "paid").
+ */
+export function taxPotTarget(d: Data, on = today()) {
+  const s = Number(taxYear(on).from.slice(0, 4))
+  const prev2 = yearBill(d, iso(s - 2, 10, 1)), prev = yearBill(d, iso(s - 1, 10, 1))
+  const half = (b: YearBill) => (b.poa ? b.taxNi / 2 : 0)
+  const jan = iso(s + 1, 1, 31), jul = iso(s + 1, 7, 31)
+  const lastYear = on <= jan ? Math.max(0, prev.taxNi - 2 * half(prev2)) + prev.studentLoan : 0
+  const paidOnAccount = (on > jan ? half(prev) : 0) + (on > jul ? half(prev) : 0)
+  const thisYear = Math.max(0, taxSummary(d, on).reserve - paidOnAccount)
+  return { total: lastYear + thisYear, lastYear, thisYear, lastLabel: prev.label, paidOnAccount }
+}

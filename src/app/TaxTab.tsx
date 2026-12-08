@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils"
 import { RATES_CHECKED, STUDENT_PLANS, categoryName, studentLoanOnProfit, type StudentPlan, fmtDate, mileageRates, money, PROPERTY_ALLOWANCE, taxSummary, taxYearsWithData, tradingAllowance, yearTax, VEHICLES, type DeductionMethod, type Vehicle } from "@/lib/model"
 import { saveFile } from "@/lib/store"
 import { useApp } from "./ctx"
-import { PaymentDeadlines, ShiftWorth } from "./TaxPlanning"
+import { PaymentDeadlines, ShiftWorth, TaxPot } from "./TaxPlanning"
+import { taxPotBalance, taxPotTarget } from "@/lib/taxPlan"
 import { Chips, MoneyField, Panel } from "./bits"
 import { MtdPanel } from "./MtdPanel"
 import { TaxReserve } from "./TaxReserve"
@@ -61,7 +62,16 @@ export function TaxTab() {
   const salaryLogged = !other && data.budget.incomes.some((x) => x.kind === "employment" && x.date >= t.year.from && x.date <= t.year.to)
   const monthsLeft = current ? Math.max(1, Math.round((1 - t.elapsed) * 12)) : 12
   // To stay on track: what's still to put aside for the full year, spread over the months left
-  const setAside = canProject ? Math.max(0, projTotal - t.reserve) / monthsLeft : t.reserve / 12
+  // What's really in the tax pot (if they track it) counts towards this year once last year's bill is covered
+  const tracking = (data.budget.taxPot || []).length > 0
+  const pot = taxPotTarget(data)
+  const covered = Math.max(0, taxPotBalance(data) - pot.lastYear)
+  const setAside = !canProject ? t.reserve / 12 : tracking
+    ? Math.max(0, projTotal - pot.paidOnAccount - covered) / monthsLeft
+    : Math.max(0, projTotal - t.reserve) / monthsLeft
+  const perMonthNote = !current ? undefined : tracking
+    ? `${money(covered)} in your tax pot counts towards this year${pot.lastYear > 0 ? ` (after ${money(pot.lastYear)} for ${pot.lastLabel})` : ""}. This covers the rest over the ${monthsLeft} months left`
+    : `If you’ve already put aside ${money(t.reserve)}, this covers the rest over the ${monthsLeft} months left. Track your tax pot below to check`
   const rates = mileageRates(p.vehicle || "car", Number(t.year.from.slice(0, 4)))
 
   async function download() {
@@ -102,9 +112,10 @@ export function TaxTab() {
         <Button size="sm" variant="outline" onClick={openAccountant}><UserRoundCheck /> Talk to an accountant</Button>
       </div>}
 
-      <TaxReserve t={t} current={current} projected={canProject ? projTotal : current ? null : t.reserve} perMonth={setAside} monthsLeft={monthsLeft}
+      <TaxReserve t={t} current={current} projected={canProject ? projTotal : current ? null : t.reserve} perMonth={setAside} perMonthNote={perMonthNote} monthsLeft={monthsLeft}
         situation={{ salary: other, plans, scotland: !!p.scotland, basis: p.taxBasis || "cash" }} onEdit={editSettings} />
 
+      {current && <TaxPot />}
       {current && <PaymentDeadlines compact={simple} />}
       {current && <ShiftWorth />}
 

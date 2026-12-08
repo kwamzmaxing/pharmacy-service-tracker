@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils"
 
 type Seg = { id: string; label: string; value: number; color: string }
 
-export function TaxReserve({ t, current, projected, perMonth, monthsLeft, situation, onEdit }: {
-  t: TaxSummary; current: boolean; projected: number | null; perMonth: number; monthsLeft: number
+export function TaxReserve({ t, current, projected, perMonth, perMonthNote, monthsLeft, situation, onEdit }: {
+  t: TaxSummary; current: boolean; projected: number | null; perMonth: number; perMonthNote?: string; monthsLeft: number
   situation: { salary: number; plans: string[]; scotland: boolean; basis: "cash" | "earned" }; onEdit: () => void
 }) {
   const [hot, setHot] = useState<string | null>(null)
@@ -77,7 +77,7 @@ export function TaxReserve({ t, current, projected, perMonth, monthsLeft, situat
         {[
           ["Take-home", money(t.takeHome), `What’s left after expenses and tax${current ? ", so far" : ""}`],
           ["Full-year estimate", projected === null ? "—" : money(projected), projected === null ? "Shows after the first month" : current ? "Tax to put aside if the year carries on like this" : "This tax year has ended"],
-          ["Set aside each month", money(perMonth), current ? `With ${money(t.reserve)} already put aside, this covers the rest over the ${monthsLeft} months left` : "Average across the year"],
+          ["Set aside each month", money(perMonth), current ? (perMonthNote ?? `If you’ve already put aside ${money(t.reserve)}, this covers the rest over the ${monthsLeft} months left`) : "Average across the year"],
         ].map(([k, v, sub]) => (
           <div key={k} className="rounded-lg bg-secondary/60 px-4 py-3">
             <dt className="text-[12.5px] text-muted-foreground">{k}</dt>

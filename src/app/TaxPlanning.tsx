@@ -2,10 +2,11 @@
 // coming up (with payments on account highlighted), what a shift is worth after tax, and the tax year
 // so far. All built on lib/taxPlan.ts and taxSummary, so they match the Tax tab. A guide, not tax advice.
 import { useState } from "react"
-import { CalendarClock, TriangleAlert } from "lucide-react"
+import { CalendarClock, Landmark, Minus, Plus, Trash2, TriangleAlert } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { daysBetween, fmtDate, money, taxSummary, today } from "@/lib/model"
-import { monthsUntil, shiftTakeHome, upcomingPayments, type PaymentPart } from "@/lib/taxPlan"
+import { daysBetween, fmtDate, money, taxSummary, today, uid, type TaxMove } from "@/lib/model"
+import { monthsUntil, shiftTakeHome, taxPotBalance, taxPotTarget, upcomingPayments, type PaymentPart } from "@/lib/taxPlan"
 import { cn } from "@/lib/utils"
 import { useApp } from "./ctx"
 import { Ledger, Panel } from "./bits"
@@ -161,5 +162,85 @@ export function YearSoFar() {
       ]} />
       <p className="px-1 text-[12px] text-muted-foreground">If you set aside the tax as you go, this is roughly what’s really yours. Estimates from the Tax tab, not tax advice.</p>
     </div>
+  )
+}
+
+const MOVE_NAME: Record<TaxMove["kind"], string> = { in: "Put aside", paid: "Paid to HMRC", out: "Taken out", fix: "Balance corrected" }
+
+/** The tax pot: what's really been put aside, against what should be there by now. */
+export function TaxPot() {
+  const { data, commit, ask } = useApp()
+  const moves = data.budget.taxPot || []
+  const balance = taxPotBalance(data)
+  const target = taxPotTarget(data)
+  const gap = target.total - balance
+  const [form, setForm] = useState<null | TaxMove["kind"]>(null)
+  const [amt, setAmt] = useState("")
+  const [date, setDate] = useState(today())
+  const tracking = moves.length > 0
+  const save = () => {
+    const n = Math.round((parseFloat(amt) || 0) * 100) / 100
+    if (!form || n <= 0) return
+    const amount = form === "in" ? n : form === "fix" ? Math.round((n - balance) * 100) / 100 : -n
+    if (form === "fix" && !amount) { setForm(null); return }
+    commit((d) => void d.budget.taxPot.push({ id: uid(), date, amount, kind: form }),
+      form === "in" ? `${money(n)} added to your tax pot ✓` : form === "paid" ? "Payment to HMRC recorded ✓" : form === "fix" ? "Balance updated ✓" : "Recorded ✓", { undo: true })
+    setForm(null); setAmt(""); setDate(today())
+  }
+  const open = (k: TaxMove["kind"]) => { setForm(k); setAmt(k === "fix" ? String(Math.round(balance * 100) / 100) : ""); setDate(today()) }
+  const status = !tracking ? null : Math.abs(gap) < 1 ? { tone: "ok", text: "On track" } : gap > 0 ? { tone: "warn", text: `${money(gap)} short` } : { tone: "ok", text: `${money(-gap)} ahead` }
+
+  return (
+    <Panel title={<span className="flex items-center gap-2"><Landmark className="size-5 text-brand-ink" aria-hidden /> Your tax pot</span>} aside="What you’ve really put aside">
+      {!tracking && (
+        <p className="mb-4 max-w-[64ch] text-[13.5px] text-muted-foreground">
+          Working out your tax isn’t the same as saving it. Keep your tax money in a separate savings account, record what you put in, and KASA.Rx checks you have enough for HMRC. Ticking “Tax set-aside” on the Accounting checklist adds it here too.
+        </p>
+      )}
+      <Ledger cells={[
+        { label: "In your tax pot", value: money(balance), sub: tracking ? `${moves.length} ${moves.length === 1 ? "entry" : "entries"}` : "Nothing recorded yet" },
+        { label: "Should be there by now", value: money(target.total), sub: target.lastYear > 0 ? `${money(target.lastYear)} for ${target.lastLabel} + ${money(target.thisYear)} this year so far` : "For the tax on this year’s income so far" },
+        ...(status ? [{ label: "How you’re doing", value: status.text, sub: gap > 1 ? "Top it up to be ready for HMRC" : "Enough for what you owe so far", alert: status.tone === "warn" }] : []),
+      ]} />
+      <div className="mt-4 flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => open("in")}><Plus /> Add money</Button>
+        <Button size="sm" variant="outline" onClick={() => open("paid")}><Minus /> I paid HMRC</Button>
+        <Button size="sm" variant="outline" onClick={() => open("out")}><Minus /> I took money out</Button>
+        {tracking && <Button size="sm" variant="ghost" onClick={() => open("fix")}>Correct the balance</Button>}
+        {!tracking && <Button size="sm" variant="ghost" onClick={() => open("fix")}>Start with my current balance</Button>}
+      </div>
+      {form && (
+        <form className="mt-3 flex flex-wrap items-end gap-2 rounded-xl bg-secondary/60 p-3" onSubmit={(e) => { e.preventDefault(); save() }}>
+          <label className="grid gap-1 text-[12.5px] text-muted-foreground">
+            {form === "fix" ? "The balance now" : form === "in" ? "Amount put aside" : form === "paid" ? "Amount paid to HMRC" : "Amount taken out"}
+            <span className="relative w-36">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">£</span>
+              <Input autoFocus inputMode="decimal" value={amt} aria-label="Amount" className="h-10 bg-field pl-7" onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, "").slice(0, 9))} />
+            </span>
+          </label>
+          <label className="grid gap-1 text-[12.5px] text-muted-foreground">Date<Input type="date" value={date} max={today()} aria-label="Date" className="h-10 w-40 bg-field" onChange={(e) => setDate(e.target.value || today())} /></label>
+          <Button type="submit" className="h-10">Save</Button>
+          <Button type="button" variant="ghost" className="h-10" onClick={() => setForm(null)}>Cancel</Button>
+        </form>
+      )}
+      {tracking && (
+        <ul className="mt-4 grid gap-1 text-[13.5px]" aria-label="Tax pot history">
+          {[...moves].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((m) => (
+            <li key={m.id} className="flex items-center gap-3 rounded-lg px-2 py-1.5">
+              <span className="w-24 flex-none text-muted-foreground">{fmtDate(m.date)}</span>
+              <span className="min-w-0 flex-1 truncate">{MOVE_NAME[m.kind]}{m.note ? <span className="text-muted-foreground"> · {m.note}</span> : null}</span>
+              <span className={cn("num whitespace-nowrap", m.amount < 0 && "text-muted-foreground")}>{m.amount < 0 ? "−" : "+"}{money(Math.abs(m.amount))}</span>
+              <Button size="icon" variant="ghost" className="size-7 text-muted-foreground" aria-label={`Remove ${MOVE_NAME[m.kind]} on ${fmtDate(m.date)}`}
+                onClick={async () => { if (await ask({ title: "Remove this entry?", message: `${MOVE_NAME[m.kind]}, ${money(Math.abs(m.amount))} on ${fmtDate(m.date)}.`, ok: "Remove", danger: true })) commit((d) => void (d.budget.taxPot = d.budget.taxPot.filter((x) => x.id !== m.id)), "Removed", { undo: true }) }}>
+                <Trash2 className="size-3.5" />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-[12px] text-muted-foreground">
+        “Should be there by now” is {target.lastYear > 0 ? `your ${target.lastLabel} bill (due 31 January) plus ` : ""}the tax on this year’s income so far{target.paidOnAccount > 0 ? `, less ${money(target.paidOnAccount)} of payments on account that should already have gone to HMRC` : ""}. Record payments to HMRC with “I paid HMRC”. An estimate, not tax advice.
+      </p>
+    </Panel>
   )
 }
