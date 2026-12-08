@@ -433,6 +433,7 @@ export default function App() {
     // Insights became Reports, inside Invoices
     if (t === "insights") { t = "invoices"; try { sessionStorage.setItem("kasa_inv_view", "reports") } catch { /* private mode */ } }
     else if (t === "invoices") { try { sessionStorage.setItem("kasa_inv_view", "list") } catch { /* private mode */ } }
+    else if (t === "tax") { try { sessionStorage.setItem("kasa_tax", "overview") } catch { /* private mode */ } }
     setWelcome(false); setLogMode(mode); setTab(t); setClientView(null); window.scrollTo({ top: 0 }) }, [])
   // iPhone app: tapping a reminder opens the right section
   useEffect(() => {

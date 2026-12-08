@@ -21,6 +21,9 @@ import { ExternalLink } from "lucide-react"
 
 const pence = (n: number) => `${Math.round(n * 100)}p`
 
+export type TaxSection = "overview" | "workings" | "planning" | "guides" | "settings"
+const TAX_SECTIONS: [TaxSection, string][] = [["overview", "Overview"], ["workings", "How it’s worked out"], ["planning", "Planning"], ["guides", "Guides"], ["settings", "Settings"]]
+
 export function TaxTab() {
   const { data, commit, me, go, openAccountant } = useApp()
   const simple = compactUI()
@@ -38,7 +41,11 @@ export function TaxTab() {
   const [full, setFull] = useState(false)
   const togglePlan = (k: StudentPlan) => set("studentLoans", plans.includes(k) ? plans.filter((x) => x !== k) : [...plans, k])
   const [setOpen, setSetOpen] = useState(!simple)
-  const editSettings = () => { setSetOpen(true); setTimeout(() => document.getElementById("tax-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50) }
+  // One section at a time on the website (the iPhone app keeps its short page), remembered for this visit
+  const [sec, setSecState] = useState<TaxSection>(() => { try { const v = sessionStorage.getItem("kasa_tax") as TaxSection | null; return v && TAX_SECTIONS.some(([k]) => k === v) ? v : "overview" } catch { return "overview" } })
+  const setSec = (v: TaxSection) => { setSecState(v); try { sessionStorage.setItem("kasa_tax", v) } catch { /* private mode */ } }
+  const show = (k: TaxSection) => !simple && sec === k
+  const editSettings = () => { if (!simple) setSec("settings"); setSetOpen(true); setTimeout(() => document.getElementById("tax-settings")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50) }
   const realCosts = t.expenses + t.mileage.amount
   /** Tax for the full year at this year's pace, deducting either real costs or a flat allowance. */
   const fullYear = (m: "expenses" | "allowance", allowance = t.allowance) => {
@@ -112,12 +119,31 @@ export function TaxTab() {
         <Button size="sm" variant="outline" onClick={openAccountant}><UserRoundCheck /> Talk to an accountant</Button>
       </div>}
 
+      {!simple && (
+        <div role="tablist" aria-label="Tax sections" className="flex gap-1 overflow-x-auto border-b">
+          {TAX_SECTIONS.map(([k, l]) => (
+            <button key={k} type="button" role="tab" aria-selected={sec === k} onClick={() => setSec(k)}
+              className={cn("-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                sec === k ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>{l}</button>
+          ))}
+        </div>
+      )}
+
+      {(simple || sec === "overview") && <>
       <TaxReserve t={t} current={current} projected={canProject ? projTotal : current ? null : t.reserve} perMonth={setAside} perMonthNote={perMonthNote} monthsLeft={monthsLeft}
         situation={{ salary: other, plans, scotland: !!p.scotland, basis: p.taxBasis || "cash" }} onEdit={editSettings} />
 
       {current && <TaxPot />}
       {current && <PaymentDeadlines compact={simple} />}
       {current && <ShiftWorth />}
+      {!simple && <div className="grid gap-2 sm:grid-cols-3">
+        {([["workings", "How it’s worked out", "Your income, costs, tax and NI, step by step. Expenses or the trading allowance."], ["planning", "Planning ahead", "Sole trader or limited company, and Making Tax Digital."], ["guides", "Guides", "Short answers from GOV.UK: the basics, PAYE and locum work, dates, expenses."]] as [TaxSection, string, string][]).map(([k, l, d]) => (
+          <button key={k} type="button" onClick={() => setSec(k)} className="rounded-xl bg-card px-5 py-4 text-left transition-colors hover:bg-secondary">
+            <span className="block text-[14px] font-medium">{l} →</span><span className="mt-0.5 block text-[12.5px] text-muted-foreground">{d}</span>
+          </button>
+        ))}
+      </div>}
+      </>}
 
 {/* The iPhone app shows what to put aside; the breakdown, comparisons and guides are on the website */}
       {simple ? (
@@ -126,6 +152,7 @@ export function TaxTab() {
           <ExternalLink className="size-4 flex-none text-muted-foreground" aria-hidden />
         </button>
       ) : <>
+      {show("workings") && <>
             <Panel title="How it’s worked out" aside={<button type="button" aria-expanded={full} aria-controls="tax-detail" onClick={() => setFull(!full)} className="font-medium text-brand-ink hover:underline">{full ? "Hide the full breakdown" : "Show the full breakdown"}</button>}>
         <ol className="grid gap-2 text-[13.5px] sm:grid-cols-4">
           {[
@@ -250,11 +277,16 @@ export function TaxTab() {
         </p>
       </Panel>
 
+      </>}
+
+      {show("planning") && <>
       <StructureCompare key={t.year.from} openAccountant={openAccountant} otherSalary={other} scotland={!!p.scotland} plans={plans}
         profit={canProject ? Math.max(0, t.income / t.elapsed - (t.method === "allowance" ? t.allowance : realCosts / t.elapsed)) : t.profit} />
 
       <MtdPanel startYear={startYear} />
+      </>}
 
+      {show("guides") &&
       <Panel title="Understanding your tax" aside="Tips for locum pharmacists">
         <p className="mb-2 max-w-[64ch] text-[13px] text-muted-foreground">Short answers to common questions, each taken from GOV.UK with a link to check it yourself. Tap a question to open it.</p>
         <h3 className="mt-3 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The basics</h3>
@@ -270,9 +302,10 @@ export function TaxTab() {
           {HELP.map(([l, u]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-ink hover:underline">{l}<ExternalLink className="size-3" aria-hidden /></a></li>)}
         </ul>
         <GuideNote />
-      </Panel>
+      </Panel>}
       </>}
 
+      {(simple || sec === "settings") && <>
       <div id="tax-settings" className="scroll-mt-4" />
       {!setOpen ? <Button variant="outline" className="justify-self-start" onClick={() => setSetOpen(true)}>Tax settings: student loan, salary, Scotland</Button> :
       <Panel title="Your tax settings">
@@ -302,7 +335,7 @@ export function TaxTab() {
             <div className="grid gap-1.5">
             <MoneyField key={"oi" + (p.otherIncome ?? 0)} id="t-other" label="Yearly salary from an employed job (if any)" defaultValue={p.otherIncome || ""} placeholder="0"
               onBlur={(e) => { const v = Math.max(0, parseFloat(e.target.value) || 0); if (v !== (p.otherIncome || 0)) set("otherIncome", v) }} />
-            <a href="#tip-paye-and-locum" onClick={() => { const d = document.getElementById("tip-paye-and-locum") as HTMLDetailsElement | null; if (d) d.open = true }} className="text-[12.5px] font-medium text-brand-ink hover:underline">How a PAYE job and locum work are taxed together</a>
+            <a href="#tip-paye-and-locum" onClick={(e) => { e.preventDefault(); setSec("guides"); setTimeout(() => { const d = document.getElementById("tip-paye-and-locum") as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }) } }, 50) }} className="text-[12.5px] font-medium text-brand-ink hover:underline">How a PAYE job and locum work are taxed together</a>
             {salaryLogged && <p className="text-[12.5px] text-warn">You’ve added salary in the Financial hub. Put your yearly salary before tax here so your tax bands are right.</p>}
             </div>
           </div>
@@ -312,8 +345,9 @@ export function TaxTab() {
           </div>
         </div>
       </Panel>}
+      </>}
 
-      <p className={cn("px-1 text-[12px] leading-relaxed text-muted-foreground", simple && "hidden")}>
+      <p className={cn("px-1 text-[12px] leading-relaxed text-muted-foreground", (simple || sec !== "workings") && "hidden")}>
         An estimate to help you plan, not financial or tax advice (<a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">disclaimer</a>). It uses 2026 to 2027 rates{startYear !== 2026 ? ` (applied to ${t.year.label} too, so treat it as a rough guide)` : ""}: personal allowance £12,570 (reduced above £100,000), Class 4 NI 6% on profits from £12,570 to £50,270 and 2% above, a {money(t.allowance)} trading allowance, and HMRC mileage of {pence(mileageRates("car", startYear).first)} a mile for the first 10,000 business miles by car ({pence(mileageRates("car", startYear).after)} after). Other self-employed work and rent added in the Financial hub are included; rent uses the {money(PROPERTY_ALLOWANCE)} property allowance and no National Insurance (it’s voluntary on rent). Student loans use the 2026 to 2027 thresholds (Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000: 9% above; Postgraduate Loan £21,000: 6% above), on your salary plus profit, less what payroll already takes. <a href="https://www.gov.uk/repaying-your-student-loan/what-you-pay" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a>. Take-home is your income less expenses you’ve paid and the tax to put aside (mileage is a tax deduction, not money spent, so it isn’t taken off). It leaves out pensions, savings interest, dividends, rental expenses and payments on account. Self Assessment for {t.year.label} is due online by 31 January {Number(t.year.to.slice(0, 4)) + 1}.
       </p>
     </div>
