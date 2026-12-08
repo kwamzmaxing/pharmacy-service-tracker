@@ -16,7 +16,7 @@ const partName = (p: PaymentPart) =>
 
 /** The next Self Assessment payments, with payments on account called out. */
 export function PaymentDeadlines({ compact = false }: { compact?: boolean }) {
-  const { data } = useApp()
+  const { data, commit } = useApp()
   const { payments, firstYear, prev, cur } = upcomingPayments(data)
   const t = today()
   const nextBig = payments[0]
@@ -68,6 +68,10 @@ export function PaymentDeadlines({ compact = false }: { compact?: boolean }) {
           To have {money(nextBig.amount)} ready by {fmtDate(nextBig.date)}, put aside about <b className="num">{money(nextBig.amount / monthsUntil(nextBig.date))}</b> a month from now.
         </p>
       )}
+      {!compact && [prev, cur].filter((b) => b.atSource > 0 && b.taxNi >= 1000).map((b) => (
+        <PayeCheck key={b.label} label={b.label} share={b.atSourceShare} atSource={b.atSource} entered={b.payeEntered}
+          onSave={(n) => commit((d) => { d.profile.payeTax = { ...(d.profile.payeTax || {}), [b.label]: n }; if (!n) delete d.profile.payeTax[b.label] }, "Saved ✓")} />
+      ))}
       {hasPoa && !compact && (
         <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
           <b className="font-medium text-foreground">Payments on account</b> are advance payments towards next year’s bill: each is half of the year before’s Income Tax and Class 4 NI (student loan isn’t included), due 31 January and 31 July. They aren’t needed if your bill was under £1,000 or more than 80% of your tax was taken at source. If you expect to earn less, you can ask HMRC to reduce them.{" "}
@@ -78,6 +82,32 @@ export function PaymentDeadlines({ compact = false }: { compact?: boolean }) {
         Worked out from what you’ve recorded{cur.projected ? `, with ${cur.label} at this year’s pace so far` : ""}. If you were self-employed before using KASA.Rx, or HMRC has set different payments on account, your online HMRC account has the real figures. A guide, not tax advice.
       </p>
     </Panel>
+  )
+}
+
+/** The 80% test for one tax year: how much of the tax is taken through PAYE, with a box for the real figure. */
+function PayeCheck({ label, share, atSource, entered, onSave }: { label: string; share: number; atSource: number; entered: boolean; onSave: (n: number) => void }) {
+  const [v, setV] = useState(entered ? String(Math.round(atSource * 100) / 100) : "")
+  const pct = Math.round(share * 1000) / 10
+  const close = Math.abs(share - 0.8) < 0.1
+  return (
+    <div className={cn("mt-3 grid gap-2 rounded-lg px-3 py-2.5 text-[13px]", close ? "bg-warn-tint" : "bg-secondary/60")}>
+      <p>
+        <b className="font-medium">{label}: about {pct}% of your tax is taken through PAYE</b>{entered ? " (the figure you entered)" : " (estimated from your salary)"}.{" "}
+        {share > 0.8 ? "That’s over 80%, so no payments on account are due for it." : "That’s 80% or less, so payments on account apply."}
+        {close && !entered && " It’s close to the line, so check it with your real PAYE figure."}
+      </p>
+      <label className="flex flex-wrap items-center gap-2">
+        <span className="text-muted-foreground">Income tax taken through PAYE in {label} (payslips or P60)</span>
+        <span className="relative w-32">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">£</span>
+          <Input inputMode="decimal" value={v} placeholder={String(Math.round(atSource))} aria-label={`PAYE tax for ${label}`} className="h-9 bg-field pl-7"
+            onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, "").slice(0, 9))}
+            onBlur={() => { const n = Math.max(0, Math.round((Number(v) || 0) * 100) / 100); if (n !== (entered ? Math.round(atSource * 100) / 100 : 0)) onSave(n) }}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+        </span>
+      </label>
+    </div>
   )
 }
 

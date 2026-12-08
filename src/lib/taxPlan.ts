@@ -22,6 +22,11 @@ export type YearBill = {
   projected: boolean
   /** Whether that bill means payments on account towards the next year. */
   poa: boolean
+  /** Tax taken at source (PAYE) and its share of all the year's Income Tax and Class 4 NI (the 80% test). */
+  atSource: number
+  atSourceShare: number
+  /** True when `atSource` is the PAYE tax they entered, not an estimate from the salary. */
+  payeEntered: boolean
 }
 
 export function yearBill(d: Data, onDate: string): YearBill {
@@ -36,10 +41,12 @@ export function yearBill(d: Data, onDate: string): YearBill {
   const profit = Math.max(0, t.income / k - deduct)
   const y = yearTax({ trading: profit, property: t.property.income / k, salary, scotland: !!p.scotland })
   const studentLoan = studentLoanOnProfit(salary, profit, plans)
-  // 80% rule: tax taken at source on a salary, against the whole Income Tax and Class 4 NI for the year
-  const atSource = incomeTax(salary, !!p.scotland).tax
-  const mostlyAtSource = atSource > 0 && atSource / (atSource + y.total) > 0.8
-  return { label: t.year.label, taxNi: y.total, studentLoan, profit, projected: k !== 1, poa: y.total >= 1000 && !mostlyAtSource }
+  // 80% rule: tax taken at source (PAYE), against all the Income Tax and Class 4 NI for the year. Uses the
+  // PAYE tax they've entered from payslips or a P60 when there is one, otherwise an estimate from the salary.
+  const entered = Number(p.payeTax?.[t.year.label]) || 0
+  const atSource = entered > 0 ? entered : incomeTax(salary, !!p.scotland).tax
+  const share = atSource > 0 ? atSource / (atSource + y.total) : 0
+  return { label: t.year.label, taxNi: y.total, studentLoan, profit, projected: k !== 1, poa: y.total >= 1000 && !(share > 0.8), atSource, atSourceShare: share, payeEntered: entered > 0 }
 }
 
 /** What's left of a shift's pay after the extra tax, NI and student loan it adds this year. */

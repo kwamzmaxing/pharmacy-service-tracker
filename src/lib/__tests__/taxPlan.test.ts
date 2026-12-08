@@ -81,3 +81,30 @@ describe("A shift after tax", () => {
     expect(shiftTakeHome(d, 350).tax).toBe(0)
   })
 })
+
+describe("The 80% test (an external audit's example)", () => {
+  // Salary £46,800 (PAYE ≈ £6,846), locum profit projected to add £1,948.94 of income tax, no Class 4:
+  // 6,846 / 8,794.94 = 77.8%, under 80%, so payments on account DO apply.
+  function audit() {
+    const d = locum({ "2025-10-01": 7607.35 }) // less the £1,000 trading allowance → £6,607.35 profit → £1,948.94 extra tax
+    d.profile.otherIncome = 46800
+    d.profile.deductionMethod = "allowance"
+    return d
+  }
+  it("estimates PAYE from the salary and finds 77.8% at source: payments on account apply", () => {
+    const b = yearBill(audit(), "2025-10-01")
+    expect(p2(b.atSource)).toBe(6846)
+    expect(p2(b.taxNi)).toBe(1948.94)
+    expect(b.payeEntered).toBe(false)
+    expect(Math.round(b.atSourceShare * 1000) / 10).toBe(77.8)
+    expect(b.poa).toBe(true)
+  })
+  it("uses the PAYE tax from a P60 when entered: over 80% at source means no payments on account", () => {
+    const d = audit()
+    d.profile.payeTax = { "2025/26": 8000 } // e.g. a tax code taking more than the estimate
+    const b = yearBill(d, "2025-10-01")
+    expect(b.payeEntered).toBe(true)
+    expect(b.atSourceShare).toBeGreaterThan(0.8)
+    expect(b.poa).toBe(false)
+  })
+})

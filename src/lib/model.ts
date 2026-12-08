@@ -88,6 +88,8 @@ export type Profile = {
   scotland?: boolean
   /** Yearly income from employment (PAYE), to place self-employed profit in the right tax bands. */
   otherIncome?: number
+  /** Income tax actually taken through PAYE, by tax year label ("2026/27"), from payslips or a P60. Used for the 80% payments on account test. */
+  payeTax?: Record<string, number>
   /** Student loan plans they repay (none if empty). */
   studentLoans?: StudentPlan[]
   /** Count income when it's paid (cash basis, HMRC's default) or when the work was done. */
