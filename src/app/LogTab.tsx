@@ -8,6 +8,8 @@ import { entryAmt, feeText, fmtDate, money, qtyText, today, uid, unitOf, UNITS, 
 import { useApp } from "./ctx"
 import { Empty, Field, MoneyField, Panel, Pill } from "./bits"
 import { JourneyForm } from "./JourneyForm"
+import { QuickLog } from "./QuickLog"
+import { identifierWarnings, PRESET_DESCRIPTIONS } from "@/lib/quickLog"
 import { cn } from "@/lib/utils"
 
 const hoursService = (d: Data) => d.services.find((s) => /hour/i.test(s.name))
@@ -15,7 +17,8 @@ const hoursService = (d: Data) => d.services.find((s) => /hour/i.test(s.name))
 export function LogTab() {
   const { data, commit, ask, logMode } = useApp()
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [mode, setMode] = useState<"service" | "hours" | "journey">(compactUI() && logMode === "hours" ? "service" : logMode)
+  // "Log a service" opens the quick tally; the full form is one tab along
+  const [mode, setMode] = useState<"quick" | "service" | "hours" | "journey">(logMode === "service" || (compactUI() && logMode === "hours") ? "quick" : logMode)
   const editing = editingId ? data.entries.find((e) => e.id === editingId) : undefined
 
   const lastClient = (data.meta.lastClientId as string | undefined) ?? ""
@@ -37,7 +40,9 @@ export function LogTab() {
     const s = data.services.find((x) => x.id === id)
     setForm((f) => ({ ...f, serviceId: id, fee: !editing && s ? String(s.fee) : f.fee }))
   }
-  function saveEntry() {
+  const warn = identifierWarnings(form.desc)
+  async function saveEntry() {
+    if (warn.length && !(await ask({ title: "Patient details?", message: `The description looks like it might include ${warn.join(" and ")}. KASA.Rx isn’t a patient record, so it’s best to take it out. Save it anyway?`, ok: "Save anyway" }))) return
     if (!form.serviceId) return toast(pickable.length ? "Choose a service first." : "Add a service type first, on the Services tab.")
     if (!editing && unitOf(data.services.find((x) => x.id === form.serviceId)) === "hour") return toast("Log hours on the Hours tab.")
     const qty = parseQty(form.qty)
@@ -110,9 +115,9 @@ export function LogTab() {
 
   return (
     <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
-      <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : "Add to your log"} aside={!editing && (
+      <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : mode === "quick" ? "Quick service log" : "Add to your log"} aside={!editing && (
         <div role="tablist" aria-label="What to add" className="flex rounded-full bg-secondary p-1">
-          {([["service", "Service"], ["hours", "Hours"], ["journey", "Journey"]] as const).filter(([k]) => !(compactUI() && k === "hours")).map(([k, l]) => (
+          {([["quick", "Quick"], ["service", "Service"], ["hours", "Hours"], ["journey", "Journey"]] as const).filter(([k]) => !(compactUI() && k === "hours")).map(([k, l]) => (
             <button key={k} role="tab" type="button" aria-selected={mode === k} onClick={() => setMode(k)}
               className={cn("rounded-full px-4 py-1.5 text-[13.5px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", mode === k && "bg-background text-foreground")}>
               {l}
@@ -120,7 +125,7 @@ export function LogTab() {
           ))}
         </div>
       )}>
-        {mode === "journey" && !editing ? <JourneyForm /> : mode === "hours" && !editing ? (
+        {mode === "quick" && !editing ? <QuickLog onFullForm={() => setMode("service")} /> : mode === "journey" && !editing ? <JourneyForm /> : mode === "hours" && !editing ? (
         <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); saveHours() }}>
           {pharmacyPicker}
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -155,8 +160,16 @@ export function LogTab() {
           <div className="grid gap-3 sm:grid-cols-[0.8fr_2fr]">
             <MoneyField id="f-fee" label={unit === "mile" ? "Rate per mile" : unit === "hour" ? "Rate per hour" : "Fee each"} value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} />
             <div className="grid gap-1">
-              <Field id="f-desc" label="Description" hint="(optional)" placeholder="e.g. UTI consultation, morning clinic" value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} aria-describedby="f-desc-note" />
-              <p id="f-desc-note" className="text-[12px] text-muted-foreground">Don’t add patient names, initials or anything else that could identify a patient.</p>
+              <Field id="f-desc" label="Description" hint="(optional)" placeholder="Pick one below or leave blank" value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} aria-describedby="f-desc-note" />
+              <div className="flex flex-wrap gap-1.5" aria-label="Common descriptions">
+                {PRESET_DESCRIPTIONS.map((p) => (
+                  <button key={p} type="button" aria-pressed={form.desc === p} onClick={() => setForm({ ...form, desc: form.desc === p ? "" : p })}
+                    className={cn("rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors", form.desc === p ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground")}>{p}</button>
+                ))}
+              </div>
+              {warn.length > 0
+                ? <p id="f-desc-note" role="alert" className="text-[12.5px] font-medium text-warn">This looks like it might include {warn.join(" and ")}. KASA.Rx is for your work and pay, not patient records: please take it out.</p>
+                : <p id="f-desc-note" className="text-[12px] text-muted-foreground">Don’t add patient names, initials or anything else that could identify a patient.</p>}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-1">
