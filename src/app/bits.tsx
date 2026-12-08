@@ -47,7 +47,7 @@ type FieldProps = {
 } & React.InputHTMLAttributes<HTMLInputElement>
 export function Field({ id, label, hint, className, ...input }: FieldProps) {
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id} className="text-[12.5px] font-normal text-muted-foreground">
         {label} {hint && <span className="font-normal">{hint}</span>}
       </Label>
@@ -58,7 +58,7 @@ export function Field({ id, label, hint, className, ...input }: FieldProps) {
 export function MoneyField(props: FieldProps) {
   const { id, label, className, ...input } = props
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id} className="text-[12.5px] font-normal text-muted-foreground">{label}</Label>
       <div className="relative">
         <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[15px] text-muted-foreground">£</span>

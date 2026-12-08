@@ -117,7 +117,7 @@ export function LogTab() {
 
   return (
     <div className="grid gap-5 sm:gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] xl:items-start">
-      <Panel className="xl:sticky xl:top-20" title={editing ? "Edit entry" : mode === "quick" ? "Today" : mode === "service" ? "Add a service" : mode === "hours" ? "Hours without a booked shift" : "Add a journey"}
+      <Panel className="xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto xl:overscroll-contain" title={editing ? "Edit entry" : mode === "quick" ? "Today" : mode === "service" ? "Add a service" : mode === "hours" ? "Hours without a booked shift" : "Add a journey"}
         aside={!editing && mode !== "quick" && <button type="button" onClick={() => setMode("quick")} className="text-[13px] font-medium text-brand-ink hover:underline">← Back to today</button>}>
         {mode === "quick" && !editing && (
           <div className="mb-5 grid gap-5">
