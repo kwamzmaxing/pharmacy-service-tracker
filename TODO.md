@@ -19,7 +19,7 @@ Last updated 8 December 2026. Tick items off as you go.
 - [ ] A few weeks later: remove `kwamzmaxing.github.io` from Firebase authorised domains and the Google client's JavaScript origins
 
 ## 2. Legal basics (this week)
-- [ ] Register with the ICO and pay the data protection fee (£52 or £78 for most small businesses, per GOV.UK)
+- [x] Register with the ICO and pay the data protection fee (paid 8 December 2026; registration number to add once the ICO sends it)
 - [ ] Accept Google Cloud's data processing terms (Google Cloud console → IAM & Admin → Settings / Privacy & Security)
 - [ ] Note your Firestore region (Firebase → Firestore Database, shown at the top)
 - [ ] Send Claude: legal or trading name, a postal address, ICO registration number and Firestore region, for the privacy policy
