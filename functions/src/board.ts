@@ -27,7 +27,8 @@ export const SMTP_PASSWORD = defineSecret("SMTP_PASSWORD")
 export const SMTP_FROM = defineSecret("SMTP_FROM")
 export const MAIL = [GMAIL_APP_PASSWORD, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]
 const SENDER = "KASA.Scripts@gmail.com"
-const ADMIN_EMAIL = "KASA.Scripts@gmail.com"
+/** The business inbox: admin notifications go here, and replies to KASA.Rx emails come here. */
+const ADMIN_EMAIL = "admin@kasarx.co.uk"
 const SITE = "https://kasarx.co.uk/"
 const REGION = "europe-west2"
 const db = () => getFirestore()

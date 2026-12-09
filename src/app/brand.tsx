@@ -3,7 +3,9 @@ import { cn } from "@/lib/utils"
 
 export const BRAND = "KASA.Rx"
 export const TAGLINE = "The operating and financial management platform for pharmacy services"
-export const CONTACT_EMAIL = "KASA.Scripts@gmail.com"
+export const CONTACT_EMAIL = "admin@kasarx.co.uk"
+/** The Google account the admin sends outbox emails (invoices and follow-ups for people without Gmail) from. */
+export const SEND_AS = "admin@kasarx.co.uk"
 export const PRIVACY_URL = `${import.meta.env.BASE_URL}privacy.html`
 
 /** The KASA.Rx mark (navy and teal) on a light tile, so it reads well in light and dark mode. */

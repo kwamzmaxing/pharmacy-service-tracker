@@ -13,7 +13,7 @@ import { AdminDashboard } from "./AdminDashboard"
 import { clearError, listErrors, type ErrorReport } from "@/lib/errors"
 import { applyRetention } from "@/lib/retention"
 import { listRequests, markEmailed, requestEmail, setRequestStatus, type AccountantRequest, type RequestStatus } from "@/lib/accountant"
-import { CONTACT_EMAIL } from "./brand"
+import { CONTACT_EMAIL, SEND_AS } from "./brand"
 import { Empty, Field, Panel } from "./bits"
 import { BoardAdmin } from "./BoardAdmin"
 import { HmrcAdmin } from "./HmrcAdmin"
@@ -66,7 +66,7 @@ export function AdminTab() {
   async function send(o: OutboxItem) {
     setBusy(o.id)
     try {
-      await sendOne(o, me.email)
+      await sendOne(o, SEND_AS)
       toast.success(`Sent to ${o.to} ✓`)
     } catch (e) {
       if (!(e instanceof GoogleError && e.kind === "cancelled")) toast.error("Gmail didn’t send it. " + GOOGLE_HELP[e instanceof GoogleError ? e.kind : "failed"] + (e instanceof Error ? ` ${e.message}` : ""))
@@ -143,12 +143,12 @@ export function AdminTab() {
       <Panel title="Waiting to send" aside={<Button size="sm" variant="ghost" className="h-7" onClick={reload} disabled={loading}><RefreshCw /> Refresh</Button>}>
         {google.gmail !== "ready" && (
           <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-tint px-3 py-2.5 text-[12.5px] text-warn">
-            Connect your Gmail to send these.
+            Connect Gmail as {SEND_AS} to send these.
             <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => connect("gmail")}>Connect Gmail</button>
           </p>
         )}
         <p className="mb-3 max-w-[64ch] text-[12.5px] text-muted-foreground">
-          These go out from your Gmail, so read each one before sending. Replies go to the account holder, and a line at the end says who it’s from. Reject anything that looks wrong, such as links or requests you wouldn’t send yourself.
+          These go out from {SEND_AS}, so read each one before sending. Replies go to the account holder, and a line at the end says who it’s from. Reject anything that looks wrong, such as links or requests you wouldn’t send yourself.
         </p>
         {!waiting.length ? (
           <Empty title="Nothing waiting">Invoice and follow-up emails that account holders send through you appear here for you to check.</Empty>
@@ -323,7 +323,7 @@ function AccountantPanel() {
 
   const emailOne = useCallback(async (r: AccountantRequest, quiet = false) => {
     const m = requestEmail(r)
-    await sendMail({ to: CONTACT_EMAIL, subject: m.subject, body: m.body, replyTo: r.email }, me.email)
+    await sendMail({ to: CONTACT_EMAIL, subject: m.subject, body: m.body, replyTo: r.email }, SEND_AS)
     await markEmailed(r.uid)
     if (!quiet) toast.success(`Emailed to ${CONTACT_EMAIL} ✓`)
   }, [me.email])
