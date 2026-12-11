@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, Wordmark } from "../brand"
+import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, TERMS_URL, Wordmark } from "../brand"
 import { HomePage } from "./Home"
 import { POSTS } from "./posts"
 import { InvoiceLinkPage } from "./InvoiceLink"
@@ -109,6 +109,7 @@ export function Site({ page, nav, signedIn, onLogin, onSignup, onOpenApp }: {
             <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2">
               {LINKS.map(([k, l]) => <A key={k} to={href(k)} nav={go} className="hover:text-foreground">{l}</A>)}
               <a href={PRIVACY_URL} className="hover:text-foreground">Privacy policy</a>
+              <a href={TERMS_URL} className="hover:text-foreground">Terms of use</a>
               <a href={`${BASE}changelog.html`} className="hover:text-foreground">What’s new</a>
             </nav>
           </div>

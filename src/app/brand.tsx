@@ -7,6 +7,7 @@ export const CONTACT_EMAIL = "admin@kasarx.co.uk"
 /** The Google account the admin sends outbox emails (invoices and follow-ups for people without Gmail) from. */
 export const SEND_AS = "admin@kasarx.co.uk"
 export const PRIVACY_URL = `${import.meta.env.BASE_URL}privacy.html`
+export const TERMS_URL = `${import.meta.env.BASE_URL}terms.html`
 
 /** The KASA.Rx mark (navy and teal) on a light tile, so it reads well in light and dark mode. */
 export function Mark({ size = "md" }: { size?: "md" | "lg" }) {

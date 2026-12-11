@@ -11,7 +11,7 @@ const SITE = "https://kasarx.co.uk";
 export function sitemapXml(postsSource: string) {
   const posts = [...postsSource.matchAll(/slug: "([a-z0-9-]+)"[\s\S]*?date: "(\d{4}-\d{2}-\d{2})"/g)].map((m) => ({ slug: m[1], date: m[2] }));
   const urls = [
-    ...["", "about", "guide", "faq", "blog", "contact", "privacy.html", "changelog.html"].map((p) => ({ loc: `${SITE}/${p}`, date: "" })),
+    ...["", "about", "guide", "faq", "blog", "contact", "privacy.html", "terms.html", "changelog.html"].map((p) => ({ loc: `${SITE}/${p}`, date: "" })),
     ...posts.map((p) => ({ loc: `${SITE}/blog/${p.slug}`, date: p.date })),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls

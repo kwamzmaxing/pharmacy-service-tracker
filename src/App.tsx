@@ -31,7 +31,7 @@ import { lockSettings } from "@/lib/appLock"
 import { isNative } from "@/lib/native"
 import { buildReminders, notifyPrefs, syncReminders } from "@/lib/reminders"
 import { LockScreen } from "@/app/LockScreen"
-import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, Wordmark } from "@/app/brand"
+import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, TERMS_URL, Wordmark } from "@/app/brand"
 import { LogTab } from "@/app/LogTab"
 import { HomeTab } from "@/app/HomeTab"
 import { Welcome } from "@/app/Welcome"
@@ -86,6 +86,7 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
       <nav aria-label="Site" className="flex flex-wrap gap-x-5 gap-y-1">
         <button type="button" className={link} onClick={onHome}>Home</button>
         <a className={link} href={PRIVACY_URL} target="_blank" rel="noopener">Privacy & disclaimer</a>
+        <a className={link} href={TERMS_URL} target="_blank" rel="noopener">Terms</a>
         <a className={link} href={`${import.meta.env.BASE_URL}changelog.html`} target="_blank" rel="noopener">What’s new</a>
         <button type="button" className={link} onClick={onFeedback}>Send feedback</button>
         <a className={link} href={`mailto:${CONTACT_EMAIL}`}>Contact</a>
