@@ -22,7 +22,7 @@ export const ROBOTS = `User-agent: *\nDisallow: /i/\nDisallow: /hmrc-callback\n\
 const seo = () => ({
   name: "kasa-seo",
   generateBundle(this: { emitFile: (f: { type: "asset"; fileName: string; source: string }) => void }) {
-    if (process.env.BASE_PATH) return; // the GitHub address only redirects to kasarx.co.uk
+    if ((process.env.BASE_PATH || "/") !== "/") return; // the GitHub address only redirects to kasarx.co.uk
     const posts = fs.readFileSync(path.resolve(__dirname, "src/app/site/posts.tsx"), "utf8");
     this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapXml(posts) });
     this.emitFile({ type: "asset", fileName: "robots.txt", source: ROBOTS });
