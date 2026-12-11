@@ -2,7 +2,7 @@
 // A company keeps the invoice links it has been sent (companies/{uid}/invoices/{token}); each one still reads
 // the locum's live copy at invoiceLinks/{token}, so payments and changes show up as the locum makes them.
 // Reviews of locums (companies/{uid}/reviews/{locumUid}) are private: only that company can read them.
-import { collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore"
+import { collection, deleteDoc, doc, getDoc, getDocFromCache, getDocs, onSnapshot, query, serverTimestamp, setDoc, where } from "firebase/firestore"
 import { db } from "./firebase"
 import { addLinkEvent, type LinkDoc } from "./invoiceLinks"
 import { today } from "./model"
@@ -15,8 +15,11 @@ export type Saved = { token: string; addedAt?: string; paidSent?: string; hidden
 export type CoInvoice = Saved & { link: LinkDoc | null; /** Found because it was sent to this account's email */ byEmail?: boolean }
 export type Review = { stars: number; again: "yes" | "maybe" | "no" | ""; note: string; locumName: string; updatedAt?: string }
 
-export const getCompany = async (uid: string): Promise<Company | null> => {
-  const s = await getDoc(doc(db, "companies", uid))
+/** The company account, null if this login isn't one, or "unknown" when offline and it isn't on this device. */
+export const getCompany = async (uid: string): Promise<Company | null | "unknown"> => {
+  const ref = doc(db, "companies", uid)
+  const s = await getDoc(ref).catch(() => getDocFromCache(ref).catch(() => null))
+  if (!s) return "unknown"
   return s.exists() ? (s.data() as Company) : null
 }
 export async function createCompany(uid: string, c: Company) {

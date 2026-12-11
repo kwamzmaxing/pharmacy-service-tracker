@@ -10,7 +10,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { applyTheme, resolveTheme, themePref, type ThemePref } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 import { isConfigured } from "@/config"
-import { auth } from "@/lib/firebase"
+import { auth, db } from "@/lib/firebase"
+import { waitForPendingWrites } from "firebase/firestore"
 import { followUpsDue, initials, newData, today, type Data } from "@/lib/model"
 import { getSettings, isAdmin as checkAdmin, myOutbox, openVault, recordPerson, type OutboxItem, type PublicSettings, type SaveProblem, type Vault } from "@/lib/cloud"
 import { disconnect, GOOGLE_HELP, GoogleError, status as googleStatus, token as googleToken, type ConnStatus, type GoogleArea } from "@/lib/google"
@@ -238,7 +239,12 @@ export default function App() {
   // Changes made offline are kept on the device and sent later, so say so while the connection is down
   const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false)
   useEffect(() => {
-    const on = () => setOffline(false), off = () => setOffline(true)
+    // Back in range: once everything saved on the device has reached the server, say so
+    const on = () => {
+      setOffline(false)
+      if (vaultRef.current) waitForPendingWrites(db).then(() => toast.success("Back online. Your changes are saved ✓")).catch(() => {})
+    }
+    const off = () => setOffline(true)
     window.addEventListener("online", on); window.addEventListener("offline", off)
     return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off) }
   }, [])
@@ -269,12 +275,9 @@ export default function App() {
       for (const k of ["pst_company", "pst_company_org", "pst_company_link"]) sessionStorage.removeItem(k)
     } catch { /* private mode */ }
     let co: Company | null
-    try {
-      co = await getCompany(u.uid)
-    } catch {
-      setPhase("error")
-      return
-    }
+    // Offline and not on this device: open the tracker kept on this device if there is one
+    const found = await getCompany(u.uid).catch(() => "unknown" as const)
+    co = found === "unknown" ? null : found
     const vault = openVault(u.uid, onProblem)
     vaultRef.current = vault
     let d: Data | null = null
@@ -285,6 +288,8 @@ export default function App() {
         setPhase("error")
         return
       }
+      // No signal and nothing saved on this device yet: there's nothing to open
+      if (found === "unknown" && !d) { setPhase("error"); return }
       if (wantsCompany && !d) {
         try { co = await createCompany(u.uid, { name: org || m.name, contact: m.name, email: m.email }) } catch { setPhase("error"); return }
       } else if (wantsCompany) {

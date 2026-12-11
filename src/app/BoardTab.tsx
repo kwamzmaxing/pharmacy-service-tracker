@@ -12,6 +12,7 @@ import { fmtDate, money, plural, today } from "@/lib/model"
 import { pinPharmacy, DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
+import { useOnline } from "@/lib/online"
 import { useApp } from "./ctx"
 import { TrueRate } from "./TrueRate"
 import { useBookedShifts } from "./useBookedShifts"
@@ -44,6 +45,7 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
 export function BoardTab() {
   const { data, commit, me, isAdmin } = useApp()
   const board = useBoard()
+  const online = useOnline()
   const [pasting, setPasting] = useState(false)
   const [applying, setApplying] = useState<BoardShift | null>(null)
   const [pharmacy, setPharmacy] = useState<string | null>(null)
@@ -104,6 +106,12 @@ export function BoardTab() {
   // Opening the board counts as having seen the new shifts near you
   useEffect(() => { if (board.loadedAt) markSeen(board.shifts.filter(near).map((s) => s.id)) }, [board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Shifts are shared live, so with no signal there's nothing up to date to show (or check you're verified)
+  if (!online && (!board.loadedAt || !board.open)) return (
+    <Panel title="Find a shift needs signal">
+      <p className="max-w-[60ch] text-[13.5px] text-muted-foreground">Shifts are shared live by locums, pharmacies and agencies, so this page needs a connection. Everything else works offline: your booked shifts are in My shifts, and anything you log is saved on this device.</p>
+    </Panel>
+  )
   if (board.loadedAt && !board.open) return <BoardVerify />
   return (
     <div className="grid gap-5 sm:gap-6">

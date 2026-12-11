@@ -29,7 +29,7 @@ export function InvoiceLinkPage({ token }: { token: string }) {
   const [co, setCo] = useState<"" | "out" | "company" | "saved" | "locum">("")
   useEffect(() => onAuthStateChanged(auth, (u) => {
     if (!u) return setCo("out")
-    getCompany(u.uid).then((c) => setCo(c ? "company" : "locum")).catch(() => setCo("locum"))
+    getCompany(u.uid).then((c) => setCo(c && c !== "unknown" ? "company" : "locum")).catch(() => setCo("locum"))
   }), [])
   async function keep() {
     const u = auth.currentUser

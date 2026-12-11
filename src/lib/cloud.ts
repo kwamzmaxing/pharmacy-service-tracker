@@ -7,7 +7,7 @@
 //   admins/{uid}                exists → that person is an admin (created in the Firebase console)
 //   settings/public             { adminName, relay, sheetId, sheetUrl, sheetUpdatedAt }
 import {
-  addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  addDoc, collection, deleteDoc, doc, getDoc, getDocs, getDocsFromCache, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type Unsubscribe,
 } from "firebase/firestore"
 import { db } from "./firebase"
@@ -38,17 +38,27 @@ export function openVault(uid: string, onProblem: (p: SaveProblem) => void): Vau
       return false
     }
   }
-  async function flush(docs: DocMap) {
+  // Each change goes into the device's own copy straight away. Firestore sends it to the server when it
+  // can; with no signal that can take hours, so nothing here waits for the server before the next change.
+  // If a write fails, it's forgotten from `last` so the next save tries it again.
+  function flush(docs: DocMap) {
     for (const [k, v] of Object.entries(docs)) {
       const s = JSON.stringify(v)
       if (last[k] === s) continue
-      if (await write(() => setDoc(doc(col, k), v))) last[k] = s
+      last[k] = s
+      void write(() => setDoc(doc(col, k), v)).then((ok) => { if (!ok && last[k] === s) delete last[k] })
     }
-    for (const k of Object.keys(last)) if (!(k in docs) && (await write(() => deleteDoc(doc(col, k))))) delete last[k]
+    for (const k of Object.keys(last)) {
+      if (k in docs) continue
+      const was = last[k]
+      delete last[k]
+      void write(() => deleteDoc(doc(col, k))).then((ok) => { if (!ok && !(k in last)) last[k] = was })
+    }
   }
   return {
     async load() {
-      const snap = await getDocs(col)
+      // Offline: the copy kept on this device
+      const snap = await getDocs(col).catch(() => getDocsFromCache(col))
       const docs: DocMap = {}
       snap.forEach((d) => (docs[d.id] = d.data()))
       remember(docs)
