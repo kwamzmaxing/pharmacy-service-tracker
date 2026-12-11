@@ -1,13 +1,40 @@
+import fs from "fs";
 import path from "path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+// Search engines: robots.txt keeps them out of private pages (invoice links, the HMRC sign-in
+// return page) and sitemap.xml lists the public ones, with blog posts read from posts.tsx so a
+// new post is listed the next time the site is published.
+const SITE = "https://kasarx.co.uk";
+export function sitemapXml(postsSource: string) {
+  const posts = [...postsSource.matchAll(/slug: "([a-z0-9-]+)"[\s\S]*?date: "(\d{4}-\d{2}-\d{2})"/g)].map((m) => ({ slug: m[1], date: m[2] }));
+  const urls = [
+    ...["", "about", "guide", "faq", "blog", "contact", "privacy.html", "changelog.html"].map((p) => ({ loc: `${SITE}/${p}`, date: "" })),
+    ...posts.map((p) => ({ loc: `${SITE}/blog/${p.slug}`, date: p.date })),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+    .map((u) => `  <url><loc>${u.loc}</loc>${u.date ? `<lastmod>${u.date}</lastmod>` : ""}</url>`)
+    .join("\n")}\n</urlset>\n`;
+}
+export const ROBOTS = `User-agent: *\nDisallow: /i/\nDisallow: /hmrc-callback\n\nSitemap: ${SITE}/sitemap.xml\n`;
+const seo = () => ({
+  name: "kasa-seo",
+  generateBundle(this: { emitFile: (f: { type: "asset"; fileName: string; source: string }) => void }) {
+    if (process.env.BASE_PATH) return; // the GitHub address only redirects to kasarx.co.uk
+    const posts = fs.readFileSync(path.resolve(__dirname, "src/app/site/posts.tsx"), "utf8");
+    this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapXml(posts) });
+    this.emitFile({ type: "asset", fileName: "robots.txt", source: ROBOTS });
+  },
+});
 
 // BASE_PATH is set by the GitHub Pages workflow (the site lives under /<repo>/).
 export default defineConfig({
   base: process.env.BASE_PATH || "/",
   plugins: [
     react(),
+    seo(),
     // Installable app with an offline copy of the site; the tracker's data already works offline
     // through Firestore's own cache, so the service worker never touches Firebase or Google requests.
     VitePWA({
