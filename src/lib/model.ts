@@ -227,12 +227,36 @@ export type Budget = {
   plans: Record<string, MonthPlan>
   /** When "Next month" was chosen, which month that was (so it rolls over to "This month" on the 1st). */
   basisFor?: string
+  /** What they said was in their accounts, and on which day: the starting point of the cash flow forecast. */
+  cashStart?: { amount: number; date: string }
+  /** Bank statements: settings, and monthly totals read from the statements they uploaded (never the statements themselves). */
+  bank?: BankState
   /** Older single next-month settings, moved into `plans` when loaded. */
   nextPick?: Record<string, boolean>
   nextShifts?: boolean
   nextExtra?: number
   nextExtraTaxed?: boolean
 }
+/** How often to remind them to upload a bank statement. */
+export type BankRemind = "off" | "weekly" | "fortnightly" | "monthly"
+/** Spending categories for bank statement lines: the budget's own, plus a few only a statement has. */
+export type BankCat = OutCat | "work" | "tax" | "transfer" | "cash" | "shopping" | "other"
+/** One month's totals from bank statements: money in, money out, and money out by category. */
+export type BankMonth = { in: number; out: number; cats: Partial<Record<BankCat, number>> }
+export type BankState = {
+  remind: BankRemind
+  /** When a statement was last uploaded, and the last day it covered. */
+  lastUpload?: string
+  lastTo?: string
+  /** The closing balance on the last statement (when it had a balance column). */
+  balance?: { amount: number; date: string }
+  months: Record<string, BankMonth>
+  /** Short fingerprints of lines already counted, so uploading overlapping statements doesn't count twice. */
+  seen: string[]
+  /** Their own category for a payee (by a simplified payee name). */
+  rules: Record<string, BankCat>
+}
+export const defaultBank = (): BankState => ({ remind: "monthly", months: {}, seen: [], rules: {} })
 /** What's expected in a month: invoices and income ticked in or out, booked shifts, anything else. */
 export type MonthPlan = { picks: Record<string, boolean>; shifts: boolean; extra: number; extraTaxed: boolean }
 export const blankPlan = (): MonthPlan => ({ picks: {}, shifts: false, extra: 0, extraTaxed: true })
@@ -251,6 +275,15 @@ function normBudget(raw: any): Budget {
   b.goals = Array.isArray(b.goals) ? b.goals.slice(0, 8) : []
   b.taxPot = Array.isArray(b.taxPot) ? b.taxPot : []
   b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
+  if (b.cashStart && !(typeof b.cashStart === "object" && Number.isFinite(Number(b.cashStart.amount)) && /^\d{4}-\d{2}-\d{2}$/.test(String(b.cashStart.date)))) delete b.cashStart
+  if (b.bank) {
+    const k = b.bank
+    b.bank = { ...defaultBank(), ...(typeof k === "object" ? k : {}) }
+    if (!["off", "weekly", "fortnightly", "monthly"].includes(b.bank.remind)) b.bank.remind = "monthly"
+    b.bank.months = b.bank.months && typeof b.bank.months === "object" ? b.bank.months : {}
+    b.bank.seen = Array.isArray(b.bank.seen) ? b.bank.seen.slice(-4000) : []
+    b.bank.rules = b.bank.rules && typeof b.bank.rules === "object" ? b.bank.rules : {}
+  }
   // The first version kept one set of next-month settings: they become the plan for next month
   if (b.nextPick || b.nextShifts || Number(b.nextExtra) > 0) {
     const t = new Date(), ym = isoOf(new Date(t.getFullYear(), t.getMonth() + 1, 1)).slice(0, 7)

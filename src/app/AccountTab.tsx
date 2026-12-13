@@ -22,6 +22,7 @@ import { InstallApp } from "./InstallApp"
 import { isNative } from "@/lib/native"
 import { LockPanel, NotificationsPanel } from "./DevicePanels"
 import { AreaField, Chips, Field, Panel, Pill } from "./bits"
+import { SpreadsheetImportDialog } from "./SpreadsheetImport"
 import type { ThemePref } from "@/lib/theme"
 
 const STATUS_LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" }
@@ -32,6 +33,7 @@ export function AccountTab() {
   const { data, commit, me, ask, askFor, replaceAll, logOut, accountDeleted, google, connect, disconnectGoogle, settings, isAdmin, adminNeedsGoogle, recheckAdmin, openFeedback, go, theme, setTheme } = useApp()
   const p = data.profile
   const restoreRef = useRef<HTMLInputElement>(null)
+  const [sheetImport, setSheetImport] = useState(false)
   const combineRef = useRef<HTMLInputElement>(null)
 
   const set = (k: keyof Profile, v: string | number | boolean) => {
@@ -379,11 +381,13 @@ export function AccountTab() {
           <Button variant="outline" onClick={backup}>Back up to file</Button>
           <Button variant="outline" onClick={() => restoreRef.current?.click()}>Restore from file</Button>
           <Button variant="outline" onClick={() => combineRef.current?.click()}>Combine back-ups</Button>
+          <Button variant="outline" onClick={() => setSheetImport(true)}>Import from a spreadsheet</Button>
           <input ref={restoreRef} id="restore-input" type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) restore(f); e.target.value = "" }} />
           <input ref={combineRef} id="combine-input" type="file" accept="application/json,.json" multiple hidden onChange={(e) => { const fs = [...(e.target.files || [])]; if (fs.length) combine(fs); e.target.value = "" }} />
         </div>
       </Panel>
 
+      {sheetImport && <SpreadsheetImportDialog onClose={() => setSheetImport(false)} />}
       <Panel title="Feedback">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="max-w-[56ch] text-[13px] text-muted-foreground">Tell {settings?.adminName || "KASA"} what’s working, what isn’t, or what you’d like added. You can also email <a href={`mailto:${CONTACT_EMAIL}`} className="font-medium text-brand-ink hover:underline">{CONTACT_EMAIL}</a>.</p>

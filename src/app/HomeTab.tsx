@@ -1,5 +1,6 @@
 // Home: where things stand, what needs doing, and a way into every part of the tracker.
 import type { ReactNode } from "react"
+import { statementDue } from "@/lib/bank"
 import { useEffect } from "react"
 import { ArrowRight, CalendarDays, Calculator, Car, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
 import { upcomingPayments } from "@/lib/taxPlan"
@@ -91,6 +92,11 @@ export function HomeTab() {
     if (on) todo.push({ tone: "info", text: `${st.paid?.name || inv.to.name || "The pharmacy"} says ${inv.number} (${money(inv.total)}) was paid on ${fmtDate(on)}. Check it’s arrived.`, cta: "Mark paid", act: () => commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x) { x.status = "paid"; x.paidDate = on } }, `${inv.number} marked as paid ✓`) })
     if (st.queries.length) todo.push({ tone: "warn", text: `${inv.to.name || "The pharmacy"} asked a question about ${inv.number}.`, cta: "Read it", act: () => viewInvoice(inv.id) })
   }
+  // Time to upload a bank statement (their chosen interval), and an invoice is still waiting to be paid
+  if (statementDue(data, t)) todo.push({ tone: "info", text: "Time to upload your bank statement: KASA.Rx finds the payments for your invoices and marks them paid.", cta: "Upload statement", act: () => {
+    try { sessionStorage.setItem("kasa_hub", "bank"); sessionStorage.setItem("kasa_hub_app", "bank") } catch { /* private mode */ }
+    go("budget")
+  } })
   const shiftsDone = toLog(data)
   // The next shift if it starts within a day (also sent as a reminder notification where possible)
   const soon = upcoming(data).find((s) => { const ms = new Date(`${s.date}T${s.start}:00`).getTime() - Date.now(); return ms > 0 && ms < 86_400_000 })

@@ -158,8 +158,8 @@ export type Column = { label: string; long?: string; value: number; note?: strin
  * Monthly totals as columns on one axis (magnitude per period), with a dashed average line,
  * a hover/tap tooltip, and a table view. One series, so one colour.
  */
-export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel = "Monthly average", average }: {
-  points: Column[]; format: (v: number) => string; axis: (v: number) => string; ariaLabel: string; empty?: string; avgLabel?: string
+export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel = "Monthly average", average, valueLabel = "Revenue" }: {
+  points: Column[]; format: (v: number) => string; axis: (v: number) => string; ariaLabel: string; empty?: string; avgLabel?: string; valueLabel?: string
   /** Use this average instead of the plain mean of the columns (e.g. one weighted by hours). */
   average?: number
 }) {
@@ -201,7 +201,7 @@ export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel =
       {table ? (
         <div className="max-h-[280px] overflow-auto">
           <table className="w-full text-[13px]">
-            <thead><tr className="text-left text-[11px] uppercase tracking-[0.06em] text-muted-foreground"><th className="py-1.5 font-bold">Month</th><th className="py-1.5 text-right font-bold">Revenue</th></tr></thead>
+            <thead><tr className="text-left text-[11px] uppercase tracking-[0.06em] text-muted-foreground"><th className="py-1.5 font-bold">Month</th><th className="py-1.5 text-right font-bold">{valueLabel}</th></tr></thead>
             <tbody className="divide-y">{points.map((p) => <tr key={p.long || p.label}><td className="py-1.5">{p.long || p.label}{p.note ? ` (${p.note})` : ""}</td><td className="num py-1.5 text-right">{format(p.value)}</td></tr>)}</tbody>
           </table>
         </div>

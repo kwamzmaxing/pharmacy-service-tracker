@@ -1,0 +1,135 @@
+// Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
+import { describe, expect, it } from "vitest"
+import {
+  addToMonths, closingBalance, csvRows, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, parseDate, parseMoney,
+  readStatement, spendingVsBudget, statementDue, toTxns,
+} from "../bank"
+import { defaultBank, newData, type Invoice } from "../model"
+
+const inv = (id: string, number: string, total: number, issued: string, name: string, clientId?: string): Invoice => ({
+  id, number, issued, due: issued, terms: "14th", period: "", total, entryIds: [], status: "unpaid", paidDate: null, reminders: [], created: "",
+  from: { name: "", trading: "", address: "", phone: "", email: "", gphc: "" }, to: { name, address: "", email: "" },
+  pay: { accountName: "", bankName: "", sortCode: "", accountNumber: "" }, lines: [], clientId,
+})
+
+describe("reading statements", () => {
+  it("dates and amounts in UK formats", () => {
+    expect(parseDate("03/12/2026")).toBe("2026-12-03")
+    expect(parseDate("3/12/26")).toBe("2026-12-03")
+    expect(parseDate("2026-12-03")).toBe("2026-12-03")
+    expect(parseDate("03 Dec 2026")).toBe("2026-12-03")
+    expect(parseDate("03-Dec-2026")).toBe("2026-12-03")
+    expect(parseDate("31/02/2026")).toBeNull()
+    expect(parseMoney("£1,234.56")).toBe(1234.56)
+    expect(parseMoney("-12.50")).toBe(-12.5)
+    expect(parseMoney("(12.50)")).toBe(-12.5)
+    expect(parseMoney("12.50 DR")).toBe(-12.5)
+    expect(parseMoney("")).toBeNull()
+  })
+  it("quoted cells with commas", () => {
+    expect(csvRows('a,"b, c",d\r\n1,"say ""hi""",3\n')).toEqual([["a", "b, c", "d"], ["1", 'say "hi"', "3"]])
+  })
+  it("a signed amount column, with a balance (newest last)", () => {
+    const p = readStatement("Date,Counter Party,Reference,Type,Amount (GBP),Balance (GBP)\n01/12/2026,Tesco,,CARD,-23.40,976.60\n02/12/2026,Green Cross Pharmacy,INV-0007,FASTER PAYMENT,480.00,1456.60\n")
+    expect(p.cols).toMatchObject({ date: 0, desc: 1, amount: 4, balance: 5 })
+    const t = toTxns(p, p.cols!)
+    expect(t.map((x) => x.amount)).toEqual([-23.4, 480])
+    expect(closingBalance(p, p.cols!)).toEqual({ amount: 1456.6, date: "2026-12-02" })
+  })
+  it("separate money in and out columns, under account details, newest first", () => {
+    const p = readStatement('"Account Name:","Current"\n"Account Balance:","£900.00"\n\nDate,Transaction type,Description,Paid out,Paid in,Balance\n05 Dec 2026,DEB,SHELL BEXLEYHEATH,£40.00,,£900.00\n04 Dec 2026,BGC,ALPHA LOCUMS,,£300.00,£940.00\n')
+    expect(p.cols).toMatchObject({ date: 0, desc: 2, out: 3, in: 4 })
+    expect(toTxns(p, p.cols!).map((x) => [x.date, x.amount])).toEqual([["2026-12-04", 300], ["2026-12-05", -40]])
+    expect(closingBalance(p, p.cols!)).toEqual({ amount: 900, date: "2026-12-05" })
+  })
+  it("no header row: date, description, amount", () => {
+    const p = readStatement("03/12/2026,NETFLIX.COM,-10.99\n04/12/2026,SALARY,1500.00\n")
+    expect(toTxns(p, p.cols!).length).toBe(2)
+  })
+})
+
+describe("categories", () => {
+  it("guesses common UK payees and remembers their own choice", () => {
+    expect(guessCat("TESCO STORES 3021")).toBe("food")
+    expect(guessCat("HMRC SELF ASSESSMENT")).toBe("tax")
+    expect(guessCat("NETFLIX.COM")).toBe("subscriptions")
+    expect(guessCat("GPHC FEE")).toBe("work")
+    expect(guessCat("SOMETHING ODD")).toBe("other")
+    expect(guessCat("VISA PURCHASE CURRENT ACCOUNT")).toBe("other") // not an ISA, not rent
+    expect(guessCat("UBER EATS")).toBe("lifestyle")
+    expect(guessCat("UBER TRIP")).toBe("transport")
+    expect(guessCat("TESCO STORES 3021", { "tesco stores": "shopping" })).toBe("shopping")
+  })
+})
+
+describe("matching payments to invoices", () => {
+  it("matches to the penny, using the pharmacy name when two invoices have the same total", () => {
+    const d = newData("T")
+    d.clients.push({ id: "c1", name: "Green Cross Pharmacy", contact: "", email: "", phone: "", address: "", notes: "", created: "" })
+    d.clients.push({ id: "c2", name: "Riverside Chemist", contact: "", email: "", phone: "", address: "", notes: "", created: "" })
+    d.invoices.push(inv("a", "INV-1", 480, "2026-11-20", "Green Cross Pharmacy", "c1"), inv("b", "INV-2", 480, "2026-11-22", "Riverside Chemist", "c2"), inv("c", "INV-3", 99, "2026-11-25", "Riverside Chemist", "c2"))
+    const r = matchInvoices(d, [
+      { date: "2026-12-02", desc: "GREEN CROSS LTD", amount: 480 },
+      { date: "2026-12-03", desc: "RIVERSIDE", amount: 480 },
+      { date: "2026-12-04", desc: "TRANSFER", amount: 99 },
+      { date: "2026-12-04", desc: "REFUND", amount: 12 },
+    ])
+    expect(r.matches.map((m) => [m.inv.id, m.sure])).toEqual([["a", true], ["b", true], ["c", false]])
+    expect(r.matches[2].clash).toBeUndefined()
+    expect(r.unsure).toEqual([])
+  })
+  it("flags a payment that names a different pharmacy", () => {
+    const d = newData("T")
+    d.clients.push({ id: "c1", name: "High Street Pharmacy", contact: "", email: "", phone: "", address: "", notes: "", created: "" })
+    d.clients.push({ id: "c2", name: "Riverside Pharmacy", contact: "", email: "", phone: "", address: "", notes: "", created: "" })
+    d.invoices.push(inv("b", "INV-2", 300, "2026-11-22", "Riverside Pharmacy", "c2"))
+    const r = matchInvoices(d, [{ date: "2026-12-03", desc: "HIGH STREET PHARMACY", amount: 300 }])
+    expect(r.matches[0]).toMatchObject({ sure: false, clash: "High Street Pharmacy" })
+  })
+  it("leaves it to them when it can't tell, and never matches a payment before the invoice", () => {
+    const d = newData("T")
+    d.invoices.push(inv("a", "INV-1", 200, "2026-11-20", "A"), inv("b", "INV-2", 200, "2026-11-21", "B"), inv("c", "INV-3", 50, "2026-12-10", "C"))
+    const r = matchInvoices(d, [{ date: "2026-12-01", desc: "BACS", amount: 200 }, { date: "2026-12-01", desc: "BACS", amount: 50 }])
+    expect(r.matches).toEqual([])
+    expect(r.unsure[0].options.map((o) => o.id)).toEqual(["a", "b"])
+  })
+})
+
+describe("monthly totals", () => {
+  it("counts each line once across overlapping uploads, leaves out transfers, and can forget a month", () => {
+    const b = defaultBank()
+    const lines = [
+      { date: "2026-12-01", desc: "Costa", amount: -3.2, cat: "lifestyle" as const },
+      { date: "2026-12-01", desc: "Costa", amount: -3.2, cat: "lifestyle" as const },
+      { date: "2026-12-02", desc: "Pharmacy", amount: 480, cat: "other" as const },
+      { date: "2026-12-03", desc: "To savings pot", amount: -200, cat: "transfer" as const },
+    ]
+    addToMonths(b, lines)
+    expect(b.months["2026-12"]).toEqual({ in: 480, out: 6.4, cats: { lifestyle: 6.4 } })
+    expect(freshTxns(b, lines)).toEqual([])
+    addToMonths(b, lines)
+    expect(b.months["2026-12"].out).toBe(6.4)
+    forgetMonth(b, "2026-12")
+    expect(b.months["2026-12"]).toBeUndefined()
+    expect(b.seen).toEqual([])
+  })
+  it("spending against the budget, with highlights", () => {
+    const d = newData("T")
+    d.budget.outgoings = [{ id: "f", name: "Food", cat: "food", amount: 300 }]
+    d.budget.bank = { ...defaultBank(), months: { "2026-11": { in: 0, out: 200, cats: { food: 200 } }, "2026-12": { in: 0, out: 420, cats: { food: 380, lifestyle: 40 } } } }
+    const rows = spendingVsBudget(d, "2026-12", "2026-11")
+    expect(rows[0]).toMatchObject({ cat: "food", spent: 380, budget: 300, prev: 200 })
+    expect(highlights(rows).join(" ")).toMatch(/over your £300/)
+  })
+  it("reminds only once they've used it, when it's time, and something's unpaid", () => {
+    const d = newData("T")
+    expect(statementDue(d, "2026-12-13")).toBe(false)
+    d.budget.bank = { ...defaultBank(), remind: "weekly", lastUpload: "2026-12-01" }
+    expect(statementDue(d, "2026-12-13")).toBe(false) // nothing unpaid
+    d.invoices.push(inv("a", "INV-1", 100, "2026-12-05", "A"))
+    expect(statementDue(d, "2026-12-13")).toBe(true)
+    expect(statementDue(d, "2026-12-07")).toBe(false) // not a week yet
+    d.budget.bank.remind = "off"
+    expect(statementDue(d, "2026-12-13")).toBe(false)
+  })
+})

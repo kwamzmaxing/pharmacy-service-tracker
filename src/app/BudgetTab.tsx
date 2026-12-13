@@ -18,6 +18,8 @@ import { GoalsPanel } from "./Goals"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
 import { SpendPanel } from "./SpendPanel"
+import { CashFlowPanel } from "./CashFlow"
+import { BankPanel } from "./BankStatements"
 import { spendView } from "@/lib/spend"
 import { Chips, Empty, Field, Ledger, MoneyField, Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
@@ -40,11 +42,11 @@ export function BudgetTab() {
   const setB = (fn: (b: Budget) => void, message?: string, undo = false) => commit((d) => fn(d.budget), message, { undo })
   const [hot, setHot] = useState<string | null>(null)
   // Which part of the hub is open, remembered for this visit
-  const [section, setSectionState] = useState<HubSection>(() => { try { const v = sessionStorage.getItem("kasa_hub"); return v === "plan" || v === "goals" ? v : "overview" } catch { return "overview" } })
+  const [section, setSectionState] = useState<HubSection>(() => { try { const v = sessionStorage.getItem("kasa_hub"); return v === "plan" || v === "goals" || v === "cashflow" || v === "bank" ? v : "overview" } catch { return "overview" } })
   const setSection = (v: HubSection) => { setSectionState(v); setHot(null); try { sessionStorage.setItem("kasa_hub", v) } catch { /* private mode */ } }
 
   // The iPhone app's sections, remembered for this visit
-  const [appSec, setAppSecState] = useState<AppSection>(() => { try { const v = sessionStorage.getItem("kasa_hub_app"); return v === "split" || v === "goals" ? v : "overview" } catch { return "overview" } })
+  const [appSec, setAppSecState] = useState<AppSection>(() => { try { const v = sessionStorage.getItem("kasa_hub_app"); return v === "split" || v === "goals" || v === "cashflow" || v === "bank" ? v : "overview" } catch { return "overview" } })
   const setAppSec = (v: AppSection) => { setAppSecState(v); setHot(null); try { sessionStorage.setItem("kasa_hub_app", v) } catch { /* private mode */ } }
   const thisYm = today().slice(0, 7), nextYm = nextYmOf()
   // On the 1st, "Next month" has become this month: show it there, and next month starts blank
@@ -142,10 +144,12 @@ export function BudgetTab() {
           {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
         </>}
 
+        {appSec === "cashflow" && <CashFlowPanel setB={setB} />}
+        {appSec === "bank" && <BankPanel setB={setB} />}
         {appSec === "goals" && <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />}
 
-        <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>
-        <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>
+        {appSec !== "cashflow" && appSec !== "bank" && <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>}
+        {appSec !== "cashflow" && appSec !== "bank" && <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>}
       </div>
     )
   }
@@ -159,7 +163,7 @@ export function BudgetTab() {
 
       <HubTabs value={section} onChange={setSection} sections={SECTIONS} />
 
-      {section !== "goals" && (
+      {(section === "overview" || section === "plan") && (
         <div className="grid gap-3">
           <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
           {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
@@ -306,20 +310,23 @@ export function BudgetTab() {
         <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
       </>}
 
+      {section === "cashflow" && <CashFlowPanel setB={setB} />}
+      {section === "bank" && <BankPanel setB={setB} />}
+
       {section === "goals" && <>
         <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
         <SavingsGuide />
       </>}
 
-      <p className="max-w-3xl px-1 text-[12.5px] leading-relaxed text-muted-foreground">
+      {(section === "overview" || section === "plan" || section === "goals") && <p className="max-w-3xl px-1 text-[12.5px] leading-relaxed text-muted-foreground">
         <Sparkles className="mr-1 inline size-3.5 -translate-y-px" />
         The suggested split is worked out from your own figures: what came in, your expenses, your tax settings and the amounts above. The tax pot uses this year’s UK rates on a full year at this month’s pace, so treat it as an estimate. This is general guidance, not financial advice. Nothing moves money for you: tick off each pot when you’ve moved it at your bank.
-      </p>
+      </p>}
     </div>
   )
 }
 
-const SECTIONS: [HubSection, string][] = [["overview", "Overview"], ["plan", "Plan"], ["goals", "Goals & savings"]]
+const SECTIONS: [HubSection, string][] = [["overview", "Overview"], ["cashflow", "Cash flow"], ["bank", "Bank statements"], ["plan", "Plan"], ["goals", "Goals & savings"]]
 function HubTabs<T extends string>({ value, onChange, sections }: { value: T; onChange: (v: T) => void; sections: [T, string][] }) {
   return (
     <div role="tablist" aria-label="Financial hub sections" className="flex gap-1 overflow-x-auto border-b">
@@ -332,9 +339,9 @@ function HubTabs<T extends string>({ value, onChange, sections }: { value: T; on
   )
 }
 
-export type HubSection = "overview" | "plan" | "goals"
-type AppSection = "overview" | "split" | "goals"
-const APP_SECTIONS: [AppSection, string][] = [["overview", "Overview"], ["split", "Your split"], ["goals", "Savings goals"]]
+export type HubSection = "overview" | "cashflow" | "bank" | "plan" | "goals"
+type AppSection = "overview" | "cashflow" | "bank" | "split" | "goals"
+const APP_SECTIONS: [AppSection, string][] = [["overview", "Overview"], ["cashflow", "Cash flow"], ["bank", "Bank"], ["split", "Split"], ["goals", "Goals"]]
 
 /* ---------- my own split ---------- */
 function CustomPots({ pots, total, hot, setHot, setB, free, over, ask }: {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { ChevronRight, Eye, EyeOff, Plus, Upload } from "lucide-react"
+import { ChevronRight, Eye, EyeOff, FileSpreadsheet, Plus, Upload } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { compactUI, openOnWeb } from "@/lib/compact"
 import { PastInvoicesDialog } from "./PastInvoices"
+import { SpreadsheetImportDialog } from "./SpreadsheetImport"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
@@ -24,6 +25,7 @@ export function InvoicesTab() {
   const { data, me, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
   const [filter, setFilter] = useState<Filter>("all")
   const [past, setPast] = useState(false)
+  const [sheet, setSheet] = useState(false)
   // Invoices, or Reports (which pharmacies are worth it, who pays late, rate per hour, mix)
   const [view, setViewState] = useState<"list" | "reports">(() => { try { return sessionStorage.getItem("kasa_inv_view") === "reports" ? "reports" : "list" } catch { return "list" } })
   const setView = (v: "list" | "reports") => { setViewState(v); try { sessionStorage.setItem("kasa_inv_view", v) } catch { /* private mode */ } }
@@ -108,10 +110,12 @@ export function InvoicesTab() {
         <h2 className="font-display text-[20px] font-medium">Invoices</h2>
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => setPast(true)}><Upload /> Add past invoices</Button>
+          <Button variant="outline" onClick={() => setSheet(true)}><FileSpreadsheet /> Import from Excel</Button>
           <Button onClick={() => go("summary")}><Plus /> Create invoice</Button>
         </div>
       </div>
       {past && <PastInvoicesDialog onClose={() => setPast(false)} />}
+      {sheet && <SpreadsheetImportDialog kind="invoices" onClose={() => setSheet(false)} />}
       <Ledger
         cells={[
           { label: "Owed to you", value: money(sum(out)), sub: out.length ? plural(out.length, "unpaid invoice") : "Nothing outstanding" },
