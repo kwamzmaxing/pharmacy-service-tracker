@@ -22,18 +22,18 @@ Last updated 8 December 2026. Tick items off as you go.
 - [x] Register with the ICO and pay the data protection fee (registration number ZC322869, now in the privacy policy)
 - [ ] Accept Google Cloud's data processing terms (Google Cloud console → IAM & Admin → Settings / Privacy & Security)
 - [ ] Note your Firestore region (Firebase → Firestore Database, shown at the top)
-- [ ] Send Claude: legal or trading name, a postal address, ICO registration number and Firestore region, for the privacy policy
+- [ ] Send Claude the Firestore region for the privacy policy (name William Adomako and ICO number added; no postal address, by choice)
 
 ## 3. Google sign-in and Gmail for everyone (Google verification)
-- [ ] Prove you own kasarx.co.uk in Google Search Console (add the TXT record it gives you at GoDaddy)
-- [ ] Consent screen (Google Auth Platform → Branding): name KASA.Rx, logo, support email, home page `https://kasarx.co.uk/`, privacy policy `https://kasarx.co.uk/privacy.html`, terms of use (Claude to write the page), authorised domain `kasarx.co.uk`
-- [ ] Reasons for each permission: Gmail send, Calendar events, Drive files (Claude to write)
+- [x] Prove you own kasarx.co.uk in Google Search Console (verified; sitemap submitted)
+- [x] Consent screen (Google Auth Platform → Branding): name KASA.Rx, logo, support email, home page `https://kasarx.co.uk/`, privacy policy `https://kasarx.co.uk/privacy.html`, terms of use (Claude to write the page), authorised domain `kasarx.co.uk`
+- [x] Reasons for each permission: Gmail send, Calendar events (entered on Data Access)
 - [ ] Record the demo video from Claude's script and upload it to YouTube as unlisted
 - [ ] Switch Publishing status to "In production" and submit for verification (allow a few days to a few weeks)
 - [ ] Meanwhile, add beta testers' Gmail addresses as test users
 
 ## 4. Documents (next 2–4 weeks; Claude drafts, you check)
-- [ ] Terms of use
+- [x] Terms of use (kasarx.co.uk/terms.html)
 - [ ] Record of processing
 - [ ] Data protection impact assessment (DPIA)
 - [ ] Breach plan (the ICO must be told within 72 hours when a breach is reportable)
@@ -42,7 +42,7 @@ Last updated 8 December 2026. Tick items off as you go.
 ## 5. Before charging users
 - [ ] Decide pricing (suggested: free plan plus a paid plan; no ads)
 - [ ] Solicitor review: privacy policy, terms, accountant agreement (and the Open Banking provider, if adding the bank link)
-- [ ] Move the business email to Google Workspace
+- [x] Move the business email to Google Workspace (admin@kasarx.co.uk)
 - [ ] Optional: Cyber Essentials
 - [ ] Ongoing: delete accountant-request emails older than 12 months from KASA.Scripts@gmail.com (the privacy policy promises this)
 
