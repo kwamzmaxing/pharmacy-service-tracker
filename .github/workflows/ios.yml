@@ -16,8 +16,9 @@ concurrency:
 
 jobs:
   testflight:
-    # Intel Macs: GitHub's Apple Silicon Macs often have long queues for free builds
-    runs-on: macos-15-intel
+    # Apple-chip Macs: the Intel Macs (macos-15-intel) stopped being given to builds in December 2026, so jobs sat
+    # queued and were cancelled. Switch back here if these ever queue for too long.
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
