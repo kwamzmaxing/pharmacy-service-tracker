@@ -167,3 +167,67 @@ describe("bank transaction codes", () => {
     expect(guessCat("DD OCTOPUS ENERGY")).toBe("bills")
   })
 })
+
+import { addCustomCat, forgetMonthAll, fromBankCategory, moveTxn, removeCustomCat, saveStatement, setPayeeCat } from "../bank"
+import { assembleDocs, buildDocs } from "../model"
+describe("sorting payments", () => {
+  it("looks past card machine and payment firm names, knows more shops, and uses the bank's own category", () => {
+    expect(guessCat("SUMUP *JOES CAFE LONDON")).toBe("lifestyle")
+    expect(guessCat("PAYPAL *VINTED")).toBe("shopping")
+    expect(guessCat("CARD PAYMENT TO WAGAMAMA ON 03 DEC")).toBe("lifestyle")
+    expect(guessCat("SCREWFIX DIRECT")).toBe("shopping")
+    expect(guessCat("SQ *SMITHS BUTCHER")).toBe("food")
+    expect(guessCat("ABC TRADING 123", {}, "Groceries")).toBe("food")
+    expect(guessCat("ABC TRADING 123", {}, "EATING_OUT")).toBe("lifestyle")
+    expect(guessCat("ABC TRADING 123", {}, "Personal care")).toBe("health")
+    expect(fromBankCategory("General")).toBeNull()
+  })
+  it("remembers a payee they sorted, even under a slightly different name", () => {
+    const rules = { "greenfields stores": "food" as const }
+    expect(guessCat("GREENFIELDS STORES 4410", rules)).toBe("food")
+    expect(guessCat("GREENFIELDS EXPRESS", rules)).toBe("food")
+    expect(guessCat("PAYMENT TO J SMITH", { "card thing": "food" })).toBe("other") // generic words aren't brands
+  })
+})
+
+describe("kept transactions", () => {
+  it("are saved with the totals, can be moved one at a time or by payee, and go with the month", () => {
+    const d = newData("T")
+    d.budget.bank = defaultBank()
+    const n = saveStatement(d, [
+      { date: "2026-12-02", desc: "MYSTERY SHOP 1", amount: -40, cat: "other" },
+      { date: "2026-12-05", desc: "MYSTERY SHOP 2", amount: -10, cat: "other" },
+      { date: "2026-12-06", desc: "TESCO", amount: -25, cat: "food" },
+    ])
+    expect(n).toBe(3)
+    expect(d.bankTxns).toHaveLength(3)
+    expect(d.budget.bank.months["2026-12"].cats).toEqual({ other: 50, food: 25 })
+    const pets = addCustomCat(d.budget.bank, " Pets ")!
+    expect(addCustomCat(d.budget.bank, "pets")).toBe(pets)
+    expect(addCustomCat(d.budget.bank, "Food and groceries")).toBe("food")
+    moveTxn(d, d.bankTxns[0].id, pets)
+    expect(d.budget.bank.months["2026-12"].cats).toEqual({ other: 10, food: 25, [pets]: 40 })
+    // Always: the other payment from the same payee moves too, and the rule is saved
+    expect(setPayeeCat(d, "MYSTERY SHOP 9", pets)).toBe(1)
+    expect(d.budget.bank.months["2026-12"].cats).toEqual({ food: 25, [pets]: 50 })
+    expect(guessCat("MYSTERY SHOP 77", d.budget.bank.rules)).toBe(pets)
+    // Removing their category puts its payments back in Other
+    removeCustomCat(d, pets)
+    expect(d.budget.bank.months["2026-12"].cats).toEqual({ food: 25, other: 50 })
+    expect(d.budget.bank.custom).toEqual([])
+    // Saved per month, and read back the same
+    const docs = buildDocs(d)
+    expect(Object.keys(docs)).toContain("b-2026-12")
+    expect(assembleDocs(docs)!.bankTxns).toHaveLength(3)
+    forgetMonthAll(d, "2026-12")
+    expect(d.bankTxns).toHaveLength(0)
+    expect(d.budget.bank.months["2026-12"]).toBeUndefined()
+  })
+  it("only totals when they've turned keeping off", () => {
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), keepLines: false }
+    saveStatement(d, [{ date: "2026-12-02", desc: "X", amount: -40, cat: "other" }])
+    expect(d.bankTxns).toHaveLength(0)
+    expect(d.budget.bank.months["2026-12"].out).toBe(40)
+  })
+})

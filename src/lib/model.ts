@@ -242,7 +242,11 @@ export type Budget = {
 /** How often to remind them to upload a bank statement. */
 export type BankRemind = "off" | "weekly" | "fortnightly" | "monthly"
 /** Spending categories for bank statement lines: the budget's own, plus a few only a statement has. */
-export type BankCat = OutCat | "work" | "tax" | "transfer" | "cash" | "shopping" | "other"
+export type BankCat = OutCat | "work" | "tax" | "transfer" | "cash" | "shopping" | "other" | `c-${string}`
+/** A category of their own ("Pets", "Kids' clubs"): an id starting "c-" and a name. */
+export type CustomCat = { id: `c-${string}`; name: string }
+/** One line from an uploaded statement, kept (unless they turn it off) so they can look through it and move it. */
+export type BankTxn = { id: string; date: string; desc: string; amount: number; cat: BankCat }
 /** One month's totals from bank statements: money in, money out, and money out by category. */
 export type BankMonth = { in: number; out: number; cats: Partial<Record<BankCat, number>> }
 export type BankState = {
@@ -257,6 +261,10 @@ export type BankState = {
   seen: string[]
   /** Their own category for a payee (by a simplified payee name). */
   rules: Record<string, BankCat>
+  /** Their own categories. */
+  custom?: CustomCat[]
+  /** Keep each statement line (date, description, amount, category) in their account. On unless turned off. */
+  keepLines?: boolean
 }
 export const defaultBank = (): BankState => ({ remind: "monthly", months: {}, seen: [], rules: {} })
 /** What's expected in a month: invoices and income ticked in or out, booked shifts, anything else. */
@@ -285,6 +293,7 @@ function normBudget(raw: any): Budget {
     b.bank.months = b.bank.months && typeof b.bank.months === "object" ? b.bank.months : {}
     b.bank.seen = Array.isArray(b.bank.seen) ? b.bank.seen.slice(-4000) : []
     b.bank.rules = b.bank.rules && typeof b.bank.rules === "object" ? b.bank.rules : {}
+    b.bank.custom = Array.isArray(b.bank.custom) ? b.bank.custom.filter((c) => c && typeof c.id === "string" && c.id.startsWith("c-") && typeof c.name === "string").slice(0, 40) : []
   }
   // The first version kept one set of next-month settings: they become the plan for next month
   if (b.nextPick || b.nextShifts || Number(b.nextExtra) > 0) {
@@ -383,6 +392,8 @@ export type Data = {
   expenses: Expense[]
   entries: Entry[]
   invoices: Invoice[]
+  /** Statement lines kept from bank statement uploads (lib/bank.ts), newest two years. */
+  bankTxns: BankTxn[]
   profile: Profile
   meta: { ratesV?: string; [k: string]: unknown }
 }
@@ -505,7 +516,7 @@ export function newData(name = ""): Data {
   const profile = defaultProfile()
   profile.fullName = name
   profile.accountName = name
-  return { shifts: [], shiftCal: normShiftCal(null), budget: defaultBudget(), services: STD_SERVICES(), clients: [], journeys: [], expenses: [], entries: [], invoices: [], profile, meta: { ratesV: "d1", mileage: 1, clients: 1 } }
+  return { shifts: [], shiftCal: normShiftCal(null), budget: defaultBudget(), services: STD_SERVICES(), clients: [], journeys: [], expenses: [], entries: [], invoices: [], bankTxns: [], profile, meta: { ratesV: "d1", mileage: 1, clients: 1 } }
 }
 /** Fill in anything missing, so old back-ups and older saved data still load. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -550,6 +561,7 @@ export function normalize(raw: any): Data {
     expenses: Array.isArray(d.expenses) ? d.expenses : [],
     entries: Array.isArray(d.entries) ? d.entries : [],
     invoices,
+    bankTxns: Array.isArray(d.bankTxns) ? d.bankTxns.filter((t: BankTxn) => t && typeof t.date === "string" && typeof t.amount === "number") : [],
     profile,
     meta,
   }
@@ -764,18 +776,21 @@ export function buildDocs(d: Data): DocMap {
     ;((m.expenses ??= []) as Expense[]).push(x)
   }
   for (const i of d.invoices) docs["inv-" + i.id] = { invoice: i }
+  // Statement lines: a document per month
+  for (const t of d.bankTxns || []) ((docs["b-" + t.date.slice(0, 7)] ??= { txns: [] }).txns as BankTxn[]).push(t)
   return JSON.parse(JSON.stringify(docs))
 }
 export function assembleDocs(docs: DocMap): Data | null {
   const core = docs.core
   if (!core) return null
-  const d = { services: core.services, clients: core.clients, profile: core.profile, meta: core.meta || {}, journeys: (docs.journeys?.journeys as Journey[]) || [], budget: docs.budget?.budget as Budget | undefined, shifts: (docs.shifts?.shifts as Shift[]) || [], shiftCal: docs.shifts?.cal, entries: [] as Entry[], expenses: [] as Expense[], invoices: [] as Invoice[] }
+  const d = { services: core.services, clients: core.clients, profile: core.profile, meta: core.meta || {}, journeys: (docs.journeys?.journeys as Journey[]) || [], budget: docs.budget?.budget as Budget | undefined, shifts: (docs.shifts?.shifts as Shift[]) || [], shiftCal: docs.shifts?.cal, entries: [] as Entry[], expenses: [] as Expense[], invoices: [] as Invoice[], bankTxns: [] as BankTxn[] }
   for (const k of Object.keys(docs).sort()) {
     if (k.startsWith("m-")) {
       d.entries.push(...((docs[k].entries as Entry[]) || []))
       d.expenses.push(...((docs[k].expenses as Expense[]) || []))
     }
     else if (k.startsWith("inv-") && docs[k].invoice) d.invoices.push(docs[k].invoice as Invoice)
+    else if (k.startsWith("b-")) d.bankTxns.push(...((docs[k].txns as BankTxn[]) || []))
   }
   return normalize(d)
 }

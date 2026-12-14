@@ -1,11 +1,11 @@
 // Bank statements: read a statement CSV on the device, match money in to unpaid invoices, and sort money
 // out into the budget's categories. Only monthly totals (and short fingerprints so a line isn't counted
 // twice) are saved: the statement itself never leaves the device.
-import { addDays, money, type BankCat, type BankMonth, type BankState, type Data, type Invoice, type OutCat } from "./model"
+import { addDays, money, type BankCat, type BankMonth, type BankState, type BankTxn, type CustomCat, type Data, type Invoice, type OutCat } from "./model"
 import { OUT_CATS } from "./budget"
 
-export type Txn = { date: string; desc: string; amount: number; balance?: number }
-export type Columns = { date: number; desc: number; amount?: number; out?: number; in?: number; balance?: number }
+export type Txn = { date: string; desc: string; amount: number; balance?: number; /** The bank's own category, when its export has one (Monzo, Starling…). */ bankCat?: string }
+export type Columns = { date: number; desc: number; amount?: number; out?: number; in?: number; balance?: number; cat?: number }
 export type Parsed = { rows: string[][]; header: string[] | null; start: number; cols: Columns | null }
 
 /* ---------- reading the file ---------- */
@@ -78,9 +78,11 @@ export function guessColumns(header: string[]): Columns | null {
   const inn = find(/paid in|credit|money in|deposit|received/)
   const amount = find(/^amount$|^amount \(|^value$|^amount/)
   const balance = find(/balance/)
+  const cat = find(/^(spending )?category$/)
   if (date < 0 || desc < 0) return null
-  if (out >= 0 && inn >= 0) return { date, desc, out, in: inn, ...(balance >= 0 ? { balance } : {}) }
-  if (amount >= 0) return { date, desc, amount, ...(balance >= 0 ? { balance } : {}) }
+  const extra = { ...(balance >= 0 ? { balance } : {}), ...(cat >= 0 ? { cat } : {}) }
+  if (out >= 0 && inn >= 0) return { date, desc, out, in: inn, ...extra }
+  if (amount >= 0) return { date, desc, amount, ...extra }
   return null
 }
 
@@ -111,7 +113,8 @@ export function toTxns(p: Parsed, cols: Columns): Txn[] {
     }
     if (amount === null || amount === 0) continue
     const bal = cols.balance !== undefined ? parseMoney(r[cols.balance] || "") : null
-    out.push({ date, desc: (r[cols.desc] || "").replace(/\s+/g, " ").slice(0, 140), amount, ...(bal !== null ? { balance: bal } : {}) })
+    const bankCat = cols.cat !== undefined ? (r[cols.cat] || "").trim().slice(0, 40) : ""
+    out.push({ date, desc: (r[cols.desc] || "").replace(/\s+/g, " ").slice(0, 140), amount, ...(bal !== null ? { balance: bal } : {}), ...(bankCat ? { bankCat } : {}) })
   }
   return out.sort((a, b) => a.date.localeCompare(b.date))
 }
@@ -128,13 +131,33 @@ export function closingBalance(p: Parsed, cols: Columns): { amount: number; date
 
 /* ---------- categories ---------- */
 export const EXTRA_CATS: [BankCat, string][] = [["work", "Work costs"], ["tax", "HMRC and tax"], ["transfer", "Transfers (your own accounts)"], ["shopping", "Shopping"], ["cash", "Cash"], ["other", "Other"]]
-export const bankCatLabel = (c: BankCat) => EXTRA_CATS.find((x) => x[0] === c)?.[1] ?? OUT_CATS.find((x) => x[0] === c)?.[1] ?? "Other"
+export const bankCatLabel = (c: BankCat, custom: CustomCat[] = []) =>
+  custom.find((x) => x.id === c)?.name ?? EXTRA_CATS.find((x) => x[0] === c)?.[1] ?? OUT_CATS.find((x) => x[0] === c)?.[1] ?? "Other"
 export const ALL_BANK_CATS: BankCat[] = [...OUT_CATS.map((x) => x[0] as BankCat), ...EXTRA_CATS.map((x) => x[0])]
+/** Every category they can pick: the built-in ones, then their own. */
+export const allCats = (bank?: BankState | null): BankCat[] => [...ALL_BANK_CATS.filter((c) => c !== "other"), ...(bank?.custom || []).map((c) => c.id), "other"]
+/** A new category of their own (or the existing one with that name). */
+export function addCustomCat(bank: BankState, name: string): BankCat | null {
+  const n = name.trim().replace(/\s+/g, " ").slice(0, 40)
+  if (!n) return null
+  const same = (bank.custom ||= []).find((c) => c.name.toLowerCase() === n.toLowerCase())
+  if (same) return same.id
+  const built = ALL_BANK_CATS.find((c) => bankCatLabel(c).toLowerCase() === n.toLowerCase())
+  if (built) return built
+  const id = `c-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}` as const
+  bank.custom.push({ id, name: n })
+  return id
+}
 
 /** A simplified payee name, used to remember the category they chose for it. */
 export function payeeKey(desc: string) {
-  return desc.toLowerCase().replace(/\b(card|payment|purchase|pos|contactless|visa|debit|ddr?|so|bp|fpo|fpi|bgc|tfr|ref|on|to|from)\b/g, " ")
+  return stripProcessor(desc.toLowerCase()).replace(/\b(card|payment|purchase|pos|contactless|visa|debit|ddr?|so|bp|fpo|fpi|bgc|tfr|ref|on|to|from)\b/g, " ")
     .replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ")
+}
+/** Card machines and payment firms put their own name before the shop's: "SUMUP *JOES CAFE", "SQ *MARKET", "PAYPAL *EBAY". */
+function stripProcessor(d: string) {
+  return d.replace(/^(card payment to |card purchase |contactless |pos |visa |vis |)/, "")
+    .replace(/^(sumup|sq|zettle_?|izettle|iz|paypal|pp|crv|sp|tst|google|apple pay|amznmktplace|lsp|wpy|ptp)\s?\*\s?/, "")
 }
 // Common UK payees, checked in order (first match wins). A guess: they can change it.
 const RULES: [RegExp, BankCat][] = [
@@ -142,27 +165,49 @@ const RULES: [RegExp, BankCat][] = [
   [/gphc|general pharmaceutical|\brps\b|royal pharmaceutical|\bpda\b|indemnity|cppe|nhs pension/, "work"],
   [/\brent\b|mortgage|letting|estate agent|landlord/, "housing"],
   [/council tax|octopus|british gas|\bedf\b|e\.on|\beon next\b|\bovo\b|scottish power|\bsse\b|thames water|severn trent|anglian water|united utilities|yorkshire water|water|bt group|\bbt\b|virgin media|\bsky\b|talktalk|plusnet|tv licen|vodafone|\bee\b|\bo2\b|\bthree\b|giffgaff|tesco mobile|id mobile/, "bills"],
-  [/tesco|sainsbury|asda|morrisons|aldi|lidl|waitrose|\bco-?op\b|iceland|m&s food|marks.*food|ocado|farmfoods|budgens/, "food"],
-  [/\btfl\b|trainline|national rail|\buber\b(?! eats)|\bbolt\b|addison lee|\bshell\b|\bbp\b|\besso\b|texaco|\bjet\b|\bgulf\b|petrol|fuel|parking|ringgo|paybyphone|dvla|congestion|ulez|stagecoach|arriva|first bus|avanti|\blner\b|\bgwr\b|southern|southeastern|thameslink/, "transport"],
+  [/tesco|sainsbury|asda|morrisons|aldi|lidl|waitrose|\bco-?op\b|iceland|m&s food|marks.*food|ocado|farmfoods|budgens|spar\b|londis|nisa|costcutter|one stop|premier stores|booths|whole foods|getir|gorillas|zapp|milk ?& ?more|abel ?& ?cole|hello ?fresh|gousto|mindful chef|butcher|bakery|greengrocer|supermarket|food ?store|mini ?market|convenience/, "food"],
+  [/\btfl\b|trainline|national rail|\buber\b(?! eats)|\bbolt\b|addison lee|\bshell\b|\bbp\b|\besso\b|texaco|\bjet\b|\bgulf\b|petrol|fuel|parking|ringgo|paybyphone|dvla|congestion|ulez|stagecoach|arriva|first bus|avanti|\blner\b|\bgwr\b|southern|southeastern|thameslink|northern rail|scotrail|transport for|merseyrail|metrolink|\bnct\b|national express|megabus|\bcitymapper|zipcar|enterprise rent|hertz|europcar|\bkwik ?fit|halfords|\bmot\b|car wash|\bevri\b|pod point|bp pulse|instavolt|\bionity|tesla|\bnjp\b|\bapcoa|\bncp\b|justpark|q-?park|\bmfg\b|\brontec|\bmotor fuel|\bsainsburys? petrol|\btesco pfs|\bpfs\b|service station|\bdart charge|\btoll/, "transport"],
   [/insurance|aviva|admiral|direct line|churchill|hastings|lv=|legal & general|vitality/, "insurance"],
-  [/netflix|spotify|disney|amazon prime|prime video|apple\.com|icloud|google storage|youtube premium|now tv|audible|patreon|microsoft 365|adobe/, "subscriptions"],
-  [/pharmacy|boots|superdrug|dentist|dental|optician|specsavers|gym|puregym|the gym|david lloyd|nuffield/, "health"],
+  [/netflix|spotify|disney|amazon prime|prime video|apple\.com|icloud|google storage|youtube premium|now tv|audible|patreon|microsoft 365|adobe|chatgpt|openai|\bclaude\.ai|anthropic|dropbox|canva|linkedin premium|duolingo|headspace|calm\.com|strava|peloton|\bdazn|britbox|paramount|apple music|amazon music|deezer|tidal|kindle unlimited|xbox|playstation|nintendo|\bsteam\b|twitch|onlyfans|substack|medium\.com|the times|guardian|telegraph|economist|ft\.com|nyt/, "subscriptions"],
+  [/pharmacy|boots|superdrug|dentist|dental|optician|specsavers|gym|puregym|the gym|david lloyd|nuffield|virgin active|bannatyne|everyone active|better leisure|anytime fitness|f45|barry'?s|hairdress|barber|salon|\bnails?\b|beauty|lloyds pharmacy|well pharmacy|holland ?& ?barrett|\bvision express|physio|chiropract|\bbupa\b|\bspire\b|\bnhs\b(?!.*pension)|prescription|\bdoctor|\bgp\b|clinic/, "health"],
   [/nursery|childcare|school/, "childcare"],
   [/loan|klarna|clearpay|paypal credit|credit card|barclaycard|\bamex\b|american express|capital one|vanquis|\baqua\b/, "debt"],
   [/pension|\bnest\b|aviva pension/, "pension"],
   [/\bisa\b|vanguard|trading 212|freetrade|hargreaves|aj bell|moneybox|\bchip\b|\bplum\b|nutmeg/, "isa"],
   [/savings|saver|\bpots?\b|\bvault\b|round ?up|transfer (to|from)|tfr (to|from)|(to|from) a\/c|own account|between accounts|internal transfer|moved (to|from)|money moved|to savings|from savings|\bstash\b/, "transfer"],
-  [/restaurant|cafe|coffee|costa|starbucks|\bpret\b|greggs|nando|mcdonald|\bkfc\b|burger|pizza|deliveroo|just eat|uber eats|\bpub\b|\bbar\b|cinema|odeon|\bvue\b|ticketmaster|airbnb|booking\.com|hotel/, "lifestyle"],
-  [/amazon|amzn|ebay|argos|ikea|john lewis|primark|\bnext\b|asos|zara|h&m|currys|b&q|wickes|tk maxx/, "shopping"],
+  [/restaurant|cafe|coffee|costa|starbucks|\bpret\b|greggs|nando|mcdonald|\bkfc\b|burger|pizza|deliveroo|just eat|uber eats|\bpub\b|\bbar\b|cinema|odeon|\bvue\b|ticketmaster|airbnb|booking\.com|hotel|wagamama|wetherspoon|jd wetherspoon|toby carvery|harvester|five guys|\bleon\b|itsu|wasabi|subway|tortilla|chipotle|dishoom|caffe nero|\bnero\b|black sheep|gail'?s|joe ?& ?the ?juice|\bwhsmith|cineworld|picturehouse|everyman|bowling|hollywood bowl|\bseetickets|eventbrite|\bdice\.fm|skiddle|expedia|easyjet|ryanair|british airways|\bjet2|\btui\b|premier inn|travelodge|\bhilton|marriott|\bihg\b|holiday inn|restaurant|kitchen|grill|\bdiner\b|takeaway|kebab|chicken|curry|noodle|sushi|\bthai\b|tapas|brewery|\btavern|\binn\b|\barms\b|lounge|\bclub\b|bet365|paddy power|sky bet|william hill|ladbrokes|coral|betfair|national lottery|camelot/, "lifestyle"],
+  [/amazon|amzn|ebay|argos|ikea|john lewis|primark|\bnext\b|asos|zara|h&m|currys|b&q|wickes|tk maxx|\btemu\b|shein|etsy|vinted|depop|\bboohoo|very\.co|\bjd sports|sports direct|decathlon|uniqlo|\bgap\b|river island|new look|matalan|\bdunelm|the range|\bhomebase|screwfix|toolstation|\bwilko|poundland|b&m|home bargains|\bhobbycraft|\bwaterstones|apple store|\bargos|\bselfridges|harrods|\bhm\b|\bmango\b|\bnike\b|adidas|\bschuh|clarks|\bpandora|\bsmyths|the entertainer|\bikea|\bwayfair|\bmade\.com|\bao\.com|\bvery\b|\bjohn lewis|\bm ?& ?s\b|marks (and|&) spencer|\bnext retail|\bebay|\baliexpress/, "shopping"],
   [/cash|\batm\b|withdrawal/, "cash"],
 ]
-export function guessCat(desc: string, rules: BankState["rules"] = {}): BankCat {
+export function guessCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string): BankCat {
   const k = payeeKey(desc)
   if (k && rules[k]) return rules[k]
+  // A payee they've sorted before under a slightly different name ("tesco stores 3021" → "tesco express"): the brand word
+  const brand = k.split(" ")[0]
+  if (brand && brand.length >= 4 && !GENERIC.has(brand)) {
+    const hit = Object.entries(rules).find(([key]) => key.split(" ")[0] === brand)
+    if (hit) return hit[1]
+  }
   // Leave out a bank's transaction-type code at the start ("BP" is a bill payment there, not the petrol company)
   const d = desc.toLowerCase().replace(/^(so|dd|ddr|bp|fpo|fpi|bgc|vis|visa|cr|dr|tfr|chq|pos|bacs|dpc|obp|cpt)\s+/, "")
-  for (const [re, c] of RULES) if (re.test(d)) return c
-  return "other"
+  const plain = stripProcessor(d)
+  for (const [re, c] of RULES) if (re.test(d) || re.test(plain)) return c
+  return (bankCat && fromBankCategory(bankCat)) || "other"
+}
+const GENERIC = new Set(["card", "payment", "transfer", "direct", "debit", "standing", "order", "faster", "bank", "online", "mobile", "cash", "refund", "interest", "charge", "the", "from"])
+/** A bank's own category (Monzo, Starling, Revolut and others put one in their export) in ours, or null. */
+export function fromBankCategory(raw: string): BankCat | null {
+  const c = raw.toLowerCase().replace(/[_-]+/g, " ")
+  const map: [RegExp, BankCat][] = [
+    [/grocer|supermarket/, "food"], [/eating out|restaurant|takeaway|entertainment|holiday|travel|leisure|lifestyle|going out|drinks|gambling/, "lifestyle"],
+    [/transport|fuel|petrol|\bcars?\b|parking|taxi/, "transport"], [/bills|utilities|services|phone|broadband|energy/, "bills"],
+    [/shopping|clothes|home|household|gifts?/, "shopping"], [/personal care|health|medical|fitness|wellbeing/, "health"],
+    [/subscription/, "subscriptions"], [/rent|mortgage|housing/, "housing"], [/insurance/, "insurance"], [/charity|donation/, "other"],
+    [/savings|saving|transfers?|pots?|investments?/, "transfer"], [/cash|atm/, "cash"], [/tax/, "tax"], [/expenses|business/, "work"],
+    [/family|kids|child/, "childcare"], [/debt|loan|credit/, "debt"],
+  ]
+  for (const [re, cat] of map) if (re.test(c)) return cat
+  return null
 }
 
 /* ---------- money moved between their own accounts ---------- */
@@ -262,10 +307,22 @@ export function freshTxns(bank: BankState, txns: Txn[]) {
     return !seen.has(n === 1 ? base : `${base}~${n}`)
   })
 }
-/** Add the lines (already categorised) to the monthly totals and remember them. */
+/** Count one line in (sign 1) or out of (sign -1) a month's totals. Transfers between their own accounts aren't counted. */
+function applyLine(m: BankMonth, t: { amount: number; cat: BankCat }, sign: 1 | -1) {
+  if (t.cat === "transfer") return
+  if (t.amount > 0) m.in = r2(Math.max(0, m.in + sign * t.amount))
+  else {
+    m.out = r2(Math.max(0, m.out - sign * t.amount))
+    const v = r2((m.cats[t.cat] || 0) - sign * t.amount)
+    if (v > 0.004) m.cats[t.cat] = v
+    else delete m.cats[t.cat]
+  }
+}
+/** Add the lines (already categorised) to the monthly totals and remember them. Returns the lines counted, with their fingerprints. */
 export function addToMonths(bank: BankState, txns: (Txn & { cat: BankCat })[]) {
   const seen = new Set(bank.seen)
   const counts = new Map<string, number>()
+  const added: { fp: string; t: Txn & { cat: BankCat } }[] = []
   for (const t of txns) {
     const base = fingerprint(t), n = (counts.get(base) || 0) + 1
     counts.set(base, n)
@@ -274,17 +331,60 @@ export function addToMonths(bank: BankState, txns: (Txn & { cat: BankCat })[]) {
     seen.add(fp)
     bank.seen.push(fp)
     const ym = t.date.slice(0, 7)
-    const m: BankMonth = bank.months[ym] || (bank.months[ym] = { in: 0, out: 0, cats: {} })
-    if (t.cat === "transfer") continue // moving money between their own accounts isn't spending or income
-    if (t.amount > 0) m.in = r2(m.in + t.amount)
-    else { m.out = r2(m.out - t.amount); m.cats[t.cat] = r2((m.cats[t.cat] || 0) - t.amount) }
+    applyLine(bank.months[ym] || (bank.months[ym] = { in: 0, out: 0, cats: {} }), t, 1)
+    added.push({ fp, t })
   }
   bank.seen = bank.seen.slice(-4000)
   // Keep two years of months
   const keys = Object.keys(bank.months).sort()
   for (const k of keys.slice(0, Math.max(0, keys.length - 24))) delete bank.months[k]
+  return added
 }
+/** Save a statement: the monthly totals, and each line too unless they've turned that off. */
+export function saveStatement(d: Data, txns: (Txn & { cat: BankCat })[]) {
+  const bank = (d.budget.bank ||= { remind: "monthly", months: {}, seen: [], rules: {} })
+  const added = addToMonths(bank, txns)
+  if (bank.keepLines !== false) d.bankTxns.push(...added.map(({ fp, t }): BankTxn => ({ id: fp, date: t.date, desc: t.desc, amount: r2(t.amount), cat: t.cat })))
+  d.bankTxns = d.bankTxns.filter((t) => bank.months[t.date.slice(0, 7)])
+  return added.length
+}
+/** Move one kept line to another category; the month's totals follow. */
+export function moveTxn(d: Data, id: string, cat: BankCat) {
+  const t = d.bankTxns.find((x) => x.id === id)
+  const m = t && d.budget.bank?.months[t.date.slice(0, 7)]
+  if (!t || t.cat === cat) return
+  if (m) applyLine(m, t, -1)
+  t.cat = cat
+  if (m) applyLine(m, t, 1)
+}
+/** Always put a payee in a category: remembered for future statements, and every kept line from them moved now. Returns how many moved. */
+export function setPayeeCat(d: Data, desc: string, cat: BankCat, direction: "out" | "in" = "out") {
+  const bank = d.budget.bank
+  if (!bank) return 0
+  const key = payeeKey(desc) || desc.toLowerCase().slice(0, 30)
+  bank.rules[key] = cat
+  let n = 0
+  for (const t of d.bankTxns) if ((direction === "out" ? t.amount < 0 : t.amount > 0) && (payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)) === key && t.cat !== cat) { moveTxn(d, t.id, cat); n++ }
+  return n
+}
+/** Remove one of their own categories: its lines and payees go back to Other. */
+export function removeCustomCat(d: Data, id: string) {
+  const bank = d.budget.bank
+  if (!bank) return
+  for (const t of d.bankTxns) if (t.cat === id) moveTxn(d, t.id, "other")
+  for (const m of Object.values(bank.months)) { const v = m.cats[id as BankCat]; if (v) { m.cats.other = r2((m.cats.other || 0) + v); delete m.cats[id as BankCat] } }
+  for (const [k, c] of Object.entries(bank.rules)) if (c === id) delete bank.rules[k]
+  bank.custom = (bank.custom || []).filter((c) => c.id !== id)
+}
+/** The kept lines for a month (newest first), optionally just one category's money out. */
+export const monthTxns = (d: Data, ym: string, cat?: BankCat) =>
+  d.bankTxns.filter((t) => t.date.startsWith(ym) && (!cat || (t.cat === cat && t.amount < 0))).sort((a, b) => b.date.localeCompare(a.date) || a.amount - b.amount)
 const r2 = (n: number) => Math.round(n * 100) / 100
+/** Forget a month everywhere: totals, fingerprints and kept lines. */
+export function forgetMonthAll(d: Data, ym: string) {
+  if (d.budget.bank) forgetMonth(d.budget.bank, ym)
+  d.bankTxns = d.bankTxns.filter((t) => !t.date.startsWith(ym))
+}
 /** Forget a month: its totals and fingerprints (so it can be uploaded again with different categories). */
 export function forgetMonth(bank: BankState, ym: string) {
   delete bank.months[ym]
@@ -311,7 +411,7 @@ export function spendingVsBudget(d: Data, ym: string, prevYm: string): CatRow[] 
   const budget = new Map<BankCat, number>()
   for (const o of d.budget.outgoings) budget.set(o.cat, (budget.get(o.cat) || 0) + (Number(o.amount) || 0))
   const cats = new Set<BankCat>([...(Object.keys(cur) as BankCat[]), ...budget.keys()])
-  return [...cats].map((cat) => ({ cat, label: bankCatLabel(cat), spent: cur[cat] || 0, budget: budget.has(cat) ? r2(budget.get(cat)!) : null, prev: prev[cat] || 0 }))
+  return [...cats].map((cat) => ({ cat, label: bankCatLabel(cat, b?.custom), spent: cur[cat] || 0, budget: budget.has(cat) ? r2(budget.get(cat)!) : null, prev: prev[cat] || 0 }))
     .filter((x) => x.spent > 0 || (x.budget ?? 0) > 0)
     .sort((a, c) => c.spent - a.spent)
 }

@@ -3,15 +3,16 @@
 // monthly totals are saved.
 import { useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { CheckCircle2, FileUp, Lock, Trash2 } from "lucide-react"
+import { CheckCircle2, ChevronDown, FileUp, Lock, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { defaultBank, fmtDate, money, monthLabel, plural, today, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  ALL_BANK_CATS, addToMonths, bankCatLabel, closingBalance, findTransfers, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, payeeKey,
+  addCustomCat, allCats, bankCatLabel, closingBalance, findTransfers, forgetMonthAll, freshTxns, guessCat, highlights, matchInvoices, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
   readStatement, REMIND_LABEL, spendingVsBudget, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
@@ -23,9 +24,33 @@ type SetB = (fn: (b: Budget) => void, message?: string, undo?: boolean) => void
 const prevYm = (ym: string) => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}` }
 const shortMonth = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "short" })
 
-export function BankPanel({ setB }: { setB: SetB }) {
-  const { data, ask } = useApp()
+/** A category picker: the built-in categories, their own, and "New category…". */
+function CatSelect({ value, onChange, label, className, trigger = "h-8 text-[12.5px]" }: { value: BankCat; onChange: (c: BankCat, name?: string) => void; label: string; className?: string; trigger?: string }) {
+  const { data, commit, askFor } = useApp()
   const bank = data.budget.bank
+  async function pick(v: string) {
+    if (v !== "__new") return onChange(v as BankCat)
+    const name = await askFor({ title: "New category", message: "For example Pets, Kids’ clubs or Gifts. It’s yours to use for any payment.", ok: "Add", input: { label: "Name", type: "text" } })
+    if (!name?.trim()) return
+    let id: BankCat | null = null
+    commit((d) => { const b = (d.budget.bank ||= defaultBank()); id = addCustomCat(b, name) }, `Added “${name.trim()}” ✓`)
+    if (id) onChange(id, name.trim())
+  }
+  return (
+    <Select value={value} onValueChange={(v) => void pick(v)}>
+      <SelectTrigger aria-label={label} className={cn(trigger, className)}><SelectValue /></SelectTrigger>
+      <SelectContent className="max-h-80">
+        {allCats(bank).map((c) => <SelectItem key={c} value={c}>{bankCatLabel(c, bank?.custom)}</SelectItem>)}
+        <SelectItem value="__new">+ New category…</SelectItem>
+      </SelectContent>
+    </Select>
+  )
+}
+
+export function BankPanel({ setB }: { setB: SetB }) {
+  const { data, ask, commit } = useApp()
+  const bank = data.budget.bank
+  const keep = bank?.keepLines !== false
   const file = useRef<HTMLInputElement>(null)
   const [parsed, setParsed] = useState<{ p: Parsed; name: string } | null>(null)
   const [cols, setCols] = useState<Columns | null>(null)
@@ -61,8 +86,16 @@ export function BankPanel({ setB }: { setB: SetB }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => file.current?.click()}><FileUp /> Upload a statement (PDF or CSV)</Button>
           <input ref={file} type="file" accept=".pdf,application/pdf,.csv,text/csv,.txt" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = "" }} />
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><Lock className="size-3.5" aria-hidden /> Read on your device. Only monthly totals are saved.</span>
+          <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><Lock className="size-3.5" aria-hidden /> Read on your device. {keep ? "Your transactions are saved to your account so you can look through them." : "Only monthly totals are saved."}</span>
         </div>
+        <label className="mt-5 flex max-w-2xl items-start justify-between gap-4 text-[13.5px]">
+          <span>Keep each transaction<span className="block text-[12.5px] text-muted-foreground">So you can see what’s in each category and move payments. Kept for two years, private to you. Turn off to save only monthly totals.</span></span>
+          <Switch checked={keep} onCheckedChange={async (v) => {
+            if (v) return setB((x) => { x.bank = { ...(x.bank || defaultBank()), keepLines: true } }, "Transactions will be kept from your next upload ✓")
+            if (data.bankTxns.length && !(await ask({ title: "Stop keeping transactions?", message: `The ${plural(data.bankTxns.length, "transaction")} already kept will be deleted. Your monthly totals stay.`, ok: "Delete them", danger: true }))) return
+            commit((d) => { d.bankTxns = []; d.budget.bank = { ...(d.budget.bank || defaultBank()), keepLines: false } }, "Only monthly totals will be kept ✓")
+          }} />
+        </label>
         <div className="mt-5 grid gap-2">
           <span className="text-[12.5px] text-muted-foreground">Remind me to upload one</span>
           <Chips label="How often to remind me" value={bank?.remind || "monthly"} options={REMIND_LABEL} onChange={setRemind} />
@@ -77,12 +110,12 @@ export function BankPanel({ setB }: { setB: SetB }) {
       </Panel>
 
       {shownYm && bank && <Spending bank={bank} ym={shownYm} months={months} setYm={setYm} onForget={async () => {
-        if (await ask({ title: `Forget ${monthLabel(shownYm)}?`, message: "Its totals are removed, so you can upload that month again (for example with different categories). Invoices already marked paid stay paid.", ok: "Forget it", danger: true }))
-          setB((x) => { if (x.bank) forgetMonth(x.bank, shownYm) }, `${monthLabel(shownYm)} forgotten`)
+        if (await ask({ title: `Forget ${monthLabel(shownYm)}?`, message: "Its totals and transactions are removed, so you can upload that month again. Invoices already marked paid stay paid.", ok: "Forget it", danger: true }))
+          commit((d) => forgetMonthAll(d, shownYm), `${monthLabel(shownYm)} forgotten`)
       }} />}
 
       {parsed && (cols
-        ? <Review key={parsed.name} parsed={parsed.p} cols={cols} name={parsed.name} setB={setB} onClose={() => { setParsed(null); setCols(null) }} />
+        ? <Review key={parsed.name} parsed={parsed.p} cols={cols} name={parsed.name} onClose={() => { setParsed(null); setCols(null) }} />
         : <ColumnPicker parsed={parsed.p} onPick={setCols} onClose={() => setParsed(null)} />)}
     </div>
   )
@@ -127,8 +160,8 @@ function ColumnPicker({ parsed, onPick, onClose }: { parsed: Parsed; onPick: (c:
 }
 
 /* ---------- checking a statement before it's saved ---------- */
-function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: Columns; name: string; setB: SetB; onClose: () => void }) {
-  const { data } = useApp()
+function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns; name: string; onClose: () => void }) {
+  const { data, commit } = useApp()
   const bank = data.budget.bank || defaultBank()
   const all = useMemo(() => toTxns(parsed, cols), [parsed, cols])
   const fresh = useMemo(() => freshTxns(bank, all), [bank, all])
@@ -142,12 +175,12 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
     return { txns: new Set([...found.keys()].map((i) => all[i])), invoice: new Set([...inv].map((i) => all[i])) }
   }, [data, all, bank.rules, matches, unsure])
   const keyOf = (t: Txn) => payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)
-  type Group = { key: string; sample: string; total: number; count: number; moved: boolean }
+  type Group = { key: string; sample: string; total: number; count: number; moved: boolean; bankCat?: string }
   const group = (list: Txn[]) => {
     const g = new Map<string, Group>()
     for (const t of list) {
       const key = keyOf(t)
-      const cur = g.get(key) || { key, sample: t.desc, total: 0, count: 0, moved: false }
+      const cur = g.get(key) || { key, sample: t.desc, total: 0, count: 0, moved: false, bankCat: t.bankCat }
       cur.total += Math.abs(t.amount); cur.count++; cur.moved ||= moved.txns.has(t)
       g.set(key, cur)
     }
@@ -157,10 +190,10 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
   const groups = useMemo(() => group(fresh.filter((x) => x.amount < 0)), [fresh, moved])
   // Money in that isn't an invoice payment: income, or from one of their own accounts
   const inGroups = useMemo(() => group(fresh.filter((x) => x.amount > 0 && !moved.invoice.has(x))), [fresh, moved])
-  const [cats, setCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(groups.map((x) => [x.key, x.moved ? "transfer" : guessCat(x.sample, bank.rules)])))
+  const [cats, setCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(groups.map((x) => [x.key, x.moved ? "transfer" : guessCat(x.sample, bank.rules, x.bankCat)])))
   const [inCats, setInCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(inGroups.map((x) => [x.key, x.moved ? "transfer" : "other"])))
   const [allPayees, setAllPayees] = useState(false)
-  const catOf = (t: Txn): BankCat => t.amount < 0 ? (cats[keyOf(t)] ?? guessCat(t.desc, bank.rules)) : moved.invoice.has(t) ? "other" : (inCats[keyOf(t)] ?? "other")
+  const catOf = (t: Txn): BankCat => t.amount < 0 ? (cats[keyOf(t)] ?? guessCat(t.desc, bank.rules, t.bankCat)) : moved.invoice.has(t) ? "other" : (inCats[keyOf(t)] ?? "other")
   const movedOut = fresh.filter((t) => t.amount < 0 && catOf(t) === "transfer").reduce((a, t) => a - t.amount, 0)
   const movedIn = fresh.filter((t) => t.amount > 0 && catOf(t) === "transfer").reduce((a, t) => a + t.amount, 0)
   const totals = new Map<BankCat, number>()
@@ -174,23 +207,22 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
 
   function save() {
     const bal = closingBalance(parsed, cols)
-    setB((b) => {
-      const k = (b.bank = { ...defaultBank(), ...(b.bank || {}) })
+    commit((d) => {
+      const k = (d.budget.bank = { ...defaultBank(), ...(d.budget.bank || {}) })
       // Remember a payee's category when it differs from our own guess (or they undid a transfer we spotted)
       const remember = (g: Group, c: BankCat | undefined, base: BankCat) => { if (c && (c !== base || (g.moved && c !== "transfer"))) k.rules[g.key] = c; else delete k.rules[g.key] }
       for (const g of inGroups) remember(g, inCats[g.key], guessCat(g.sample, {}) === "transfer" ? "transfer" : "other")
-      for (const g of groups) remember(g, cats[g.key], guessCat(g.sample, {}))
-      addToMonths(k, fresh.map((t) => ({ ...t, cat: catOf(t) })))
+      for (const g of groups) remember(g, cats[g.key], guessCat(g.sample, {}, g.bankCat))
+      saveStatement(d, fresh.map((t) => ({ ...t, cat: catOf(t) })))
       k.lastUpload = today()
       if (to && (!k.lastTo || to > k.lastTo)) k.lastTo = to
       if (bal && (!k.balance || bal.date >= k.balance.date)) k.balance = bal
-    })
+    }, unique.length ? undefined : `Statement saved: ${plural(fresh.length, "line")} added ✓`)
     markPaid(unique)
     onClose()
   }
-  const { commit } = useApp()
   function markPaid(list: { inv: Invoice; date: string }[]) {
-    if (!list.length) { toast.success(`Statement saved: ${plural(fresh.length, "line")} added ✓`); return }
+    if (!list.length) return
     commit((d) => { for (const x of list) { const i = d.invoices.find((y) => y.id === x.inv.id); if (i && i.status !== "paid") { i.status = "paid"; i.paidDate = x.date } } },
       `${plural(list.length, "invoice")} marked as paid from your statement ✓`, { undo: true })
   }
@@ -244,16 +276,13 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
                     <li key={g.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[1fr_170px_auto]">
                       <span className="min-w-0 truncate" title={g.sample}>{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
                       <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
-                      <Select value={cats[g.key] || "other"} onValueChange={(v) => setCats({ ...cats, [g.key]: v as BankCat })}>
-                        <SelectTrigger aria-label={`Category for ${g.sample}`} className="col-span-2 h-8 text-[12.5px] sm:col-span-1"><SelectValue /></SelectTrigger>
-                        <SelectContent>{ALL_BANK_CATS.map((c) => <SelectItem key={c} value={c}>{bankCatLabel(c)}</SelectItem>)}</SelectContent>
-                      </Select>
+                      <CatSelect value={cats[g.key] || "other"} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
                     </li>
                   ))}
                 </ul>
                 {groups.length > 12 && <button type="button" className="justify-self-start text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAllPayees(!allPayees)}>{allPayees ? "Show fewer" : `Show all ${groups.length} payees`}</button>}
                 <div className="mt-1 flex flex-wrap gap-1.5">
-                  {[...totals.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => <span key={c} className="rounded-full bg-secondary px-2.5 py-1 text-[12px]">{bankCatLabel(c)} <b className="num">{money(v)}</b></span>)}
+                  {[...totals.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => <span key={c} className="rounded-full bg-secondary px-2.5 py-1 text-[12px]">{bankCatLabel(c, bank.custom)} <b className="num">{money(v)}</b></span>)}
                 </div>
               </section>
             )}
@@ -297,12 +326,26 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
 /* ---------- a month's spending against the budget ---------- */
 function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: string; months: string[]; setYm: (v: string) => void; onForget: () => void }) {
   const { data } = useApp()
+  const { commit, ask } = useApp()
+  const [open, setOpen] = useState<BankCat | null>(null)
   const m = bank.months[ym]
   const rows = spendingVsBudget(data, ym, prevYm(ym))
   const notes = highlights(rows)
   const left = (m?.in || 0) - (m?.out || 0)
   const trend = months.slice(0, 6).reverse().map((k) => ({ label: shortMonth(k), long: monthLabel(k), value: bank.months[k].out }))
   const max = Math.max(1, ...rows.map((r) => Math.max(r.spent, r.budget || 0)))
+  const lines = monthTxns(data, ym)
+  const other = rows.find((r) => r.cat === "other")
+  const otherShare = other && m?.out ? other.spent / m.out : 0
+  function move(id: string, desc: string, cat: BankCat, name?: string) {
+    const label = (c: BankCat) => name ?? bankCatLabel(c, bank.custom)
+    commit((d) => moveTxn(d, id, cat))
+    const others = data.bankTxns.filter((t) => t.id !== id && t.amount < 0 && payeeKey(t.desc) === payeeKey(desc) && t.cat !== cat).length
+    toast.success(`Moved to ${label(cat)} ✓`, {
+      description: `Always put ${desc.slice(0, 40)} in ${label(cat)}?${others ? ` (${plural(others, "other payment")} too)` : ""}`,
+      action: { label: "Always", onClick: () => commit((d) => void setPayeeCat(d, desc, cat), `${desc.slice(0, 30)} will always go in ${label(cat)} ✓`) },
+    })
+  }
   return (
     <Panel title="Your spending" aside={<button type="button" onClick={onForget} className="inline-flex items-center gap-1 font-medium text-muted-foreground hover:text-foreground"><Trash2 className="size-3.5" aria-hidden /> Forget this month</button>}>
       {months.length > 1 && <div className="mb-4"><Chips label="Month" value={ym} options={months.slice(0, 6).map((k) => [k, shortMonth(k) + (k.slice(0, 4) !== today().slice(0, 4) ? ` ${k.slice(2, 4)}` : "")] as [string, string])} onChange={setYm} /></div>}
@@ -313,20 +356,58 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
         { label: "Biggest category", value: rows[0] ? money(rows[0].spent) : "—", sub: rows[0]?.label },
       ]} />
       {notes.length > 0 && <ul className="mt-4 grid gap-1.5">{notes.map((n) => <li key={n} className="rounded-xl bg-warn-tint px-4 py-2.5 text-[13.5px] text-warn">{n}</li>)}</ul>}
+      {other && otherShare >= 0.1 && lines.length > 0 && open !== "other" && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-[13.5px]">
+          <span><b className="num">{money(other.spent)}</b> ({Math.round(otherShare * 100)}% of your spending) is in Other. Sort it once and KASA.Rx remembers each payee.</span>
+          <Button size="sm" variant="outline" onClick={() => setOpen("other")}>Sort it</Button>
+        </div>
+      )}
       <ul className="mt-5 grid gap-3" aria-label="Spending by category">
-        {rows.map((r) => (
-          <li key={r.cat} className="grid gap-1">
-            <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
-              <span>{r.label}</span>
-              <span className="num whitespace-nowrap"><b className={cn(r.budget !== null && r.spent > r.budget + 1 && "text-danger-ink")}>{money(r.spent)}</b>{r.budget !== null ? <span className="text-muted-foreground"> of {money(r.budget)}</span> : <span className="text-[12px] text-muted-foreground"> · no budget set</span>}</span>
-            </div>
-            <div className="relative h-2 overflow-hidden rounded-full bg-secondary">
-              <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(Math.min(r.spent, max) / max) * 100}%`, background: r.budget !== null && r.spent > r.budget + 1 ? "hsl(var(--danger-ink))" : "var(--series-logged)" }} />
-              {r.budget !== null && <div className="absolute inset-y-0 w-[2px] bg-foreground/70" style={{ left: `calc(${(r.budget / max) * 100}% - 1px)` }} aria-hidden />}
-            </div>
-          </li>
-        ))}
+        {rows.map((r) => {
+          const list = open === r.cat ? monthTxns(data, ym, r.cat) : []
+          const canOpen = lines.some((t) => t.cat === r.cat && t.amount < 0)
+          return (
+            <li key={r.cat} className="grid gap-1">
+              <button type="button" disabled={!canOpen} onClick={() => setOpen(open === r.cat ? null : r.cat)} aria-expanded={open === r.cat}
+                className="grid gap-1 rounded-lg text-left enabled:hover:bg-secondary/50 disabled:cursor-default">
+                <span className="flex items-baseline justify-between gap-3 text-[13.5px]">
+                  <span className="inline-flex items-center gap-1">{r.label}{canOpen && <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open === r.cat && "rotate-180")} aria-hidden />}</span>
+                  <span className="num whitespace-nowrap"><b className={cn(r.budget !== null && r.spent > r.budget + 1 && "text-danger-ink")}>{money(r.spent)}</b>{r.budget !== null ? <span className="text-muted-foreground"> of {money(r.budget)}</span> : <span className="text-[12px] text-muted-foreground"> · no budget set</span>}</span>
+                </span>
+                <span className="relative block h-2 overflow-hidden rounded-full bg-secondary">
+                  <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(Math.min(r.spent, max) / max) * 100}%`, background: r.budget !== null && r.spent > r.budget + 1 ? "hsl(var(--danger-ink))" : "var(--series-logged)" }} />
+                  {r.budget !== null && <span className="absolute inset-y-0 w-[2px] bg-foreground/70" style={{ left: `calc(${(r.budget / max) * 100}% - 1px)` }} aria-hidden />}
+                </span>
+              </button>
+              {open === r.cat && (
+                <ul className="mt-1 grid divide-y rounded-lg bg-secondary/40 px-3 text-[13px]" aria-label={`Payments in ${r.label}`}>
+                  {list.map((t) => (
+                    <li key={t.id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[56px_1fr_170px_auto]">
+                      <span className="hidden text-muted-foreground sm:block">{fmtDate(t.date).replace(/ \d{4}$/, "")}</span>
+                      <span className="min-w-0 truncate" title={t.desc}><span className="text-muted-foreground sm:hidden">{fmtDate(t.date).replace(/ \d{4}$/, "")} · </span>{t.desc}</span>
+                      <span className="num text-right sm:order-4">{money(-t.amount)}</span>
+                      <CatSelect value={t.cat} onChange={(c, name) => move(t.id, t.desc, c, name)} label={`Category for ${t.desc}`} className="col-span-2 sm:col-span-1" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
       </ul>
+      {lines.length === 0 && rows.length > 0 && <p className="mt-3 text-[12px] text-muted-foreground">Transactions weren’t kept for {monthLabel(ym)}. To look through them, forget this month and upload its statement again.</p>}
+      {(bank.custom || []).length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          <span className="text-muted-foreground">Your categories:</span>
+          {(bank.custom || []).map((c) => (
+            <span key={c.id} className="inline-flex items-center gap-1 rounded-full bg-secondary py-0.5 pl-2.5 pr-1">{c.name}
+              <button type="button" aria-label={`Remove ${c.name}`} className="rounded-full p-0.5 text-muted-foreground hover:text-foreground" onClick={async () => {
+                if (await ask({ title: `Remove ${c.name}?`, message: "Payments in it go back to Other.", ok: "Remove", danger: true })) commit((d) => removeCustomCat(d, c.id), `${c.name} removed`)
+              }}><Trash2 className="size-3" aria-hidden /></button>
+            </span>
+          ))}
+        </div>
+      )}
       {rows.some((r) => r.budget !== null) && <p className="mt-3 text-[12px] text-muted-foreground">The line on each bar is your monthly amount for it, from “What you pay each month” under Plan.</p>}
       {trend.length > 1 && (
         <div className="mt-6">
