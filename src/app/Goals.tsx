@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Briefcase, Check, PiggyBank, Plus, T
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { money, monthLabel, today, uid, type Budget, type Data, type SavingsGoal } from "@/lib/model"
-import { goalBehind, goalLeft, goalMonthly, goalMonths, goalPlanned, goalReachedBy, shiftsForGoal, typicalShift, type Plan } from "@/lib/budget"
+import { goalBehind, goalLeft, goalMonthly, goalMonths, goalPlanned, goalReachedBy, shiftCosts, shiftsForGoal, typicalShift, type Plan } from "@/lib/budget"
 import { shiftTakeHome } from "@/lib/taxPlan"
 import { cn } from "@/lib/utils"
 import { Panel } from "./bits"
@@ -221,28 +221,45 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
   )
 }
 
-/** How many extra shifts a month would pay for a goal, after the tax, NI and student loan they'd add. */
+/** How many extra shifts a month would pay for a goal, after travel, other work costs, and the tax, NI and student loan they'd add. */
 function GoalShifts({ d, monthly }: { d: Data; monthly: number }) {
   const typical = typicalShift(d)
+  const usual = shiftCosts(d)
   const [pay, setPay] = useState(typical?.pay || 0)
-  const r = shiftsForGoal(monthly, pay, (extra) => shiftTakeHome(d, extra).keep)
+  const [travel, setTravel] = useState(usual?.travel || 0)
+  const [other, setOther] = useState(usual?.other || 0)
+  const profit = Math.max(0, pay - travel - other)
+  const r = shiftsForGoal(monthly, profit, (extra) => shiftTakeHome(d, extra).keep)
+  const tax = r ? profit - r.keepPerShift : 0
   return (
-    <div className={cn("mt-2 grid gap-2 rounded-xl bg-secondary/50 px-4 py-3 text-[13.5px]")}>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="grid gap-1 text-[12.5px] text-muted-foreground">Pay for one shift
+    <div className={cn("mt-2 grid gap-3 rounded-xl bg-secondary/50 px-4 py-3 text-[13.5px]")}>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="grid content-start gap-1 text-[12.5px] text-muted-foreground">Pay for one shift
           <AmountBox value={pay} label="Pay for one extra shift" onSave={setPay} />
+          <span className="text-[12px]">{typical ? `Your usual lately: ${money(typical.pay)}${typical.hours ? ` for ${typical.hours} hours` : ""}.` : "What one shift pays you."}</span>
         </label>
-        <p className="pb-2 text-[12.5px] text-muted-foreground">
-          {typical ? `Your typical shift lately: ${money(typical.pay)}${typical.hours ? ` for ${typical.hours} hours` : ""} (middle of your last ${typical.count} ${typical.count === 1 ? "shift" : "shifts"}).` : "Enter what one shift pays you."}
-        </p>
+        <label className="grid content-start gap-1 text-[12.5px] text-muted-foreground">Travel there and back
+          <AmountBox value={travel} label="Travel cost for one shift" onSave={setTravel} />
+          <span className="text-[12px]">{usual && usual.milesPerShift > 0 ? `Your usual lately: ${usual.milesPerShift} miles a shift at ${Math.round(usual.rate * 100)}p a mile (HMRC’s rate). Add parking or fares.` : "Fuel, parking or fares."}</span>
+        </label>
+        <label className="grid content-start gap-1 text-[12.5px] text-muted-foreground">Other costs per shift
+          <AmountBox value={other} label="Other costs for one shift" onSave={setOther} />
+          <span className="text-[12px]">{usual && usual.other > 0 ? `Your expenses lately, shared across your ${usual.count} shifts.` : "Anything else working a shift costs you."}</span>
+        </label>
       </div>
-      {pay > 0 && (r ? (
-        <p>
-          About <b className="num text-[16px]">{r.shifts}</b> extra {r.shifts === 1 ? "shift" : "shifts"} a month covers <b className="num">{money(monthly)}</b>.
-          <span className="block text-[12.5px] text-muted-foreground">You’d keep about {money(r.keepPerShift)} from each, after about {Math.round(r.deductionRate * 100)}% for the extra tax, National Insurance{d.profile.studentLoans?.length ? " and student loan" : ""} they’d add on top of what you already earn.</span>
-        </p>
+      {pay > 0 && (profit <= 0 ? <p>At these costs a shift leaves nothing over, so extra shifts wouldn’t pay for this goal.</p> : r ? (
+        <div>
+          <p>About <b className="num text-[16px]">{r.shifts}</b> extra {r.shifts === 1 ? "shift" : "shifts"} a month covers <b className="num">{money(monthly)}</b>.</p>
+          <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 text-[12.5px]">
+            <dt className="text-muted-foreground">Pay for one shift</dt><dd className="num text-right">{money(pay)}</dd>
+            {travel > 0 && <><dt className="text-muted-foreground">Travel</dt><dd className="num text-right">−{money(travel)}</dd></>}
+            {other > 0 && <><dt className="text-muted-foreground">Other costs</dt><dd className="num text-right">−{money(other)}</dd></>}
+            <dt className="text-muted-foreground">{d.profile.studentLoans?.length ? "Tax, NI and student loan" : "Tax and NI"}</dt><dd className="num text-right">−{money(tax)}</dd>
+            <dt className="border-t pt-0.5 font-medium">You keep</dt><dd className="num border-t pt-0.5 text-right font-medium">{money(r.keepPerShift)}</dd>
+          </dl>
+        </div>
       ) : <p>Even 31 extra shifts a month wouldn’t cover {money(monthly)} at that pay.</p>)}
-      <p className="text-[12px] text-muted-foreground">Illustrative: assumes all of each extra shift’s take-home goes to this goal, the same shifts every month, and this tax year’s rates. Before travel and other costs of working the shift.</p>
+      <p className="text-[12px] text-muted-foreground">Illustrative: assumes every extra shift is like this one, every month, at this tax year’s rates, with all of what you keep going to this goal. Travel and other costs are taken off before tax, as allowable expenses; the tax is what these shifts would add on top of what you already earn.</p>
     </div>
   )
 }

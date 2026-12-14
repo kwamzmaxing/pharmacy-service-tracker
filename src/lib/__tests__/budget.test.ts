@@ -307,3 +307,21 @@ describe("goalsInSplit", () => {
     expect(r.left).toEqual({ s: 240, i: 70 })
   })
 })
+
+import { shiftCosts } from "../budget"
+describe("what a shift costs to work", () => {
+  it("shares the last 90 days' logged miles (at HMRC's rate) and expenses across the shifts done", () => {
+    const d = newData("T")
+    const sh = (date: string) => ({ id: date, date, start: "09:00", end: "17:00", breakMins: 0, pay: "hourly", rate: 40 }) as unknown as (typeof d.shifts)[number]
+    d.shifts = [sh("2026-11-01"), sh("2026-11-08"), sh("2026-01-01")]
+    const mile = d.services.find((s) => /mile/i.test(s.name))!
+    d.entries = [
+      { id: "m1", serviceId: mile.id, date: "2026-11-01", qty: 30, fee: 0.55, desc: "", invoiced: false },
+      { id: "m2", serviceId: mile.id, date: "2026-11-08", qty: 10, fee: 0.55, desc: "", invoiced: false },
+    ]
+    d.expenses = [{ id: "x", date: "2026-11-05", category: "fees", amount: 50, desc: "" }]
+    // 40 miles over 2 shifts = 20 a shift, at 55p (2026/27) = £11; £50 of expenses over 2 shifts = £25
+    expect(shiftCosts(d, "2026-12-14")).toEqual({ count: 2, milesPerShift: 20, rate: 0.55, travel: 11, other: 25 })
+    expect(shiftCosts(newData("T"), "2026-12-14")).toBeNull()
+  })
+})

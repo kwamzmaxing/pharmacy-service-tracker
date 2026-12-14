@@ -3,7 +3,7 @@
 import { expectedPayment } from "./finance"
 import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
 import { hasSalary, salaryIncome } from "./salary"
-import { isoOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
+import { isoOf, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -489,6 +489,23 @@ export function typicalShift(d: Data, on = today()) {
   const med = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y), m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }
   const hours = done.map((s) => shiftHoursOf(s)).filter((h) => h > 0)
   return { pay: Math.round(med(done.map(shiftPay)) * 100) / 100, hours: hours.length ? Math.round(med(hours) * 10) / 10 : 0, count: done.length }
+}
+/**
+ * What one shift usually costs to work, from the last 90 days: miles logged (at HMRC's approved mileage
+ * rate, which is meant to cover a car's running costs) and expenses, each shared across the shifts done.
+ */
+export function shiftCosts(d: Data, on = today()) {
+  const from = isoOf(new Date(new Date(on).getTime() - 90 * 864e5)).slice(0, 10)
+  const inRange = (x: string) => x >= from && x <= on
+  const count = (d.shifts || []).filter((s) => !s.cancelled && inRange(s.date) && shiftPay(s) > 0).length
+  if (!count) return null
+  const mileSvc = new Set(d.services.filter((s) => unitOf(s) === "mile").map((s) => s.id))
+  const miles = d.entries.filter((e) => mileSvc.has(e.serviceId) && inRange(e.date)).reduce((a, e) => a + (Number(e.qty) || 0), 0)
+  const startYear = Number(on.slice(0, 4)) - (on.slice(5) < "04-06" ? 1 : 0)
+  const rate = mileageRates(d.profile.vehicle || "car", startYear).first
+  const other = d.expenses.filter((x) => inRange(x.date)).reduce((a, x) => a + (Number(x.amount) || 0), 0)
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  return { count, milesPerShift: Math.round((miles / count) * 10) / 10, rate, travel: r2((miles * rate) / count), other: r2(other / count) }
 }
 /**
  * How many extra shifts a month would cover `monthly`, keeping what's left after the extra tax, NI and
