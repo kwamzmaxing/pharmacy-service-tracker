@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { defaultBank, fmtDate, money, monthLabel, plural, today, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  ALL_BANK_CATS, addToMonths, bankCatLabel, closingBalance, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, payeeKey,
+  ALL_BANK_CATS, addToMonths, bankCatLabel, closingBalance, findTransfers, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, payeeKey,
   readStatement, REMIND_LABEL, spendingVsBudget, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
@@ -125,20 +125,34 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
   const { matches, unsure } = useMemo(() => matchInvoices(data, all), [data, all])
   const [tick, setTick] = useState<Record<string, boolean>>(() => Object.fromEntries(matches.map((m) => [m.inv.id + "|" + m.txn.date, !m.clash])))
   const [choice, setChoice] = useState<Record<number, string>>({})
-  // Spending grouped by payee, each with a category they can change
-  const groups = useMemo(() => {
-    const g = new Map<string, { key: string; sample: string; total: number; count: number }>()
-    for (const t of fresh.filter((x) => x.amount < 0)) {
-      const key = payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)
-      const cur = g.get(key) || { key, sample: t.desc, total: 0, count: 0 }
-      cur.total += -t.amount; cur.count++
+  // Money moved between their own accounts: not spending, not income (invoice payments are never counted as one)
+  const moved = useMemo(() => {
+    const inv = new Set<number>([...matches.map((m) => all.indexOf(m.txn)), ...unsure.map((u) => all.indexOf(u.txn))])
+    const found = findTransfers(data, all, bank.rules, inv)
+    return { txns: new Set([...found.keys()].map((i) => all[i])), invoice: new Set([...inv].map((i) => all[i])) }
+  }, [data, all, bank.rules, matches, unsure])
+  const keyOf = (t: Txn) => payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)
+  type Group = { key: string; sample: string; total: number; count: number; moved: boolean }
+  const group = (list: Txn[]) => {
+    const g = new Map<string, Group>()
+    for (const t of list) {
+      const key = keyOf(t)
+      const cur = g.get(key) || { key, sample: t.desc, total: 0, count: 0, moved: false }
+      cur.total += Math.abs(t.amount); cur.count++; cur.moved ||= moved.txns.has(t)
       g.set(key, cur)
     }
     return [...g.values()].sort((a, b) => b.total - a.total)
-  }, [fresh])
-  const [cats, setCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(groups.map((x) => [x.key, guessCat(x.sample, bank.rules)])))
+  }
+  // Spending grouped by payee, each with a category they can change
+  const groups = useMemo(() => group(fresh.filter((x) => x.amount < 0)), [fresh, moved])
+  // Money in that isn't an invoice payment: income, or from one of their own accounts
+  const inGroups = useMemo(() => group(fresh.filter((x) => x.amount > 0 && !moved.invoice.has(x))), [fresh, moved])
+  const [cats, setCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(groups.map((x) => [x.key, x.moved ? "transfer" : guessCat(x.sample, bank.rules)])))
+  const [inCats, setInCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(inGroups.map((x) => [x.key, x.moved ? "transfer" : "other"])))
   const [allPayees, setAllPayees] = useState(false)
-  const catOf = (t: Txn): BankCat => t.amount < 0 ? (cats[payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)] ?? guessCat(t.desc, bank.rules)) : guessCat(t.desc, bank.rules) === "transfer" ? "transfer" : "other"
+  const catOf = (t: Txn): BankCat => t.amount < 0 ? (cats[keyOf(t)] ?? guessCat(t.desc, bank.rules)) : moved.invoice.has(t) ? "other" : (inCats[keyOf(t)] ?? "other")
+  const movedOut = fresh.filter((t) => t.amount < 0 && catOf(t) === "transfer").reduce((a, t) => a - t.amount, 0)
+  const movedIn = fresh.filter((t) => t.amount > 0 && catOf(t) === "transfer").reduce((a, t) => a + t.amount, 0)
   const totals = new Map<BankCat, number>()
   for (const t of fresh) if (t.amount < 0) { const c = catOf(t); if (c !== "transfer") totals.set(c, (totals.get(c) || 0) + -t.amount) }
   const from = all[0]?.date, to = all[all.length - 1]?.date
@@ -152,7 +166,10 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
     const bal = closingBalance(parsed, cols)
     setB((b) => {
       const k = (b.bank = { ...defaultBank(), ...(b.bank || {}) })
-      for (const g of groups) { const c = cats[g.key]; if (c && c !== guessCat(g.sample, {})) k.rules[g.key] = c; else delete k.rules[g.key] }
+      // Remember a payee's category when it differs from our own guess (or they undid a transfer we spotted)
+      const remember = (g: Group, c: BankCat | undefined, base: BankCat) => { if (c && (c !== base || (g.moved && c !== "transfer"))) k.rules[g.key] = c; else delete k.rules[g.key] }
+      for (const g of inGroups) remember(g, inCats[g.key], guessCat(g.sample, {}) === "transfer" ? "transfer" : "other")
+      for (const g of groups) remember(g, cats[g.key], guessCat(g.sample, {}))
       addToMonths(k, fresh.map((t) => ({ ...t, cat: catOf(t) })))
       k.lastUpload = today()
       if (to && (!k.lastTo || to > k.lastTo)) k.lastTo = to
@@ -229,6 +246,31 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
                   {[...totals.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => <span key={c} className="rounded-full bg-secondary px-2.5 py-1 text-[12px]">{bankCatLabel(c)} <b className="num">{money(v)}</b></span>)}
                 </div>
               </section>
+            )}
+
+            {inGroups.length > 0 && (
+              <section className="grid gap-2">
+                <h3 className="text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Other money in</h3>
+                <p className="text-[12.5px] text-muted-foreground">Money moved in from your own accounts isn’t counted as income.</p>
+                <ul className="grid divide-y text-[13.5px]">
+                  {inGroups.map((g) => (
+                    <li key={g.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[1fr_190px_auto]">
+                      <span className="min-w-0 truncate" title={g.sample}>{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
+                      <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
+                      <Select value={inCats[g.key] || "other"} onValueChange={(v) => setInCats({ ...inCats, [g.key]: v as BankCat })}>
+                        <SelectTrigger aria-label={`What ${g.sample} is`} className="col-span-2 h-8 text-[12.5px] sm:col-span-1"><SelectValue /></SelectTrigger>
+                        <SelectContent><SelectItem value="other">Income or refund</SelectItem><SelectItem value="transfer">From your own account</SelectItem></SelectContent>
+                      </Select>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {(movedOut > 0 || movedIn > 0) && (
+              <p className="rounded-lg bg-secondary px-3 py-2.5 text-[13px]">
+                Moved between your own accounts: {[movedOut > 0 && `${money(movedOut)} out`, movedIn > 0 && `${money(movedIn)} in`].filter(Boolean).join(", ")}. Not counted as spending or income. We spot these from words like “pot” or “transfer”, your own name, or the same amount going out and back in within 3 days.
+              </p>
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2">

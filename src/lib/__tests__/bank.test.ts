@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  addToMonths, closingBalance, csvRows, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, parseDate, parseMoney,
+  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type Invoice } from "../model"
@@ -131,5 +131,31 @@ describe("monthly totals", () => {
     expect(statementDue(d, "2026-12-07")).toBe(false) // not a week yet
     d.budget.bank.remind = "off"
     expect(statementDue(d, "2026-12-13")).toBe(false)
+  })
+})
+
+describe("transfers between your own accounts", () => {
+  it("spots pots and savings, your own name, and money out then back in", () => {
+    const d = newData("T")
+    d.profile.fullName = "William Adomako"
+    d.clients.push({ id: "c1", name: "Riverside Pharmacy", contact: "", email: "", phone: "" } as never)
+    const t = (date: string, desc: string, amount: number) => ({ date, desc, amount })
+    const txns = [
+      t("2026-12-01", "Transfer to Bills Pot", -200),           // 0 words
+      t("2026-12-02", "W ADOMAKO", -500),                      // 1 own name (to another account)
+      t("2026-12-03", "FROM MR WILLIAM ADOMAKO", 300),         // 2 own name in
+      t("2026-12-04", "RIVERSIDE PHARMACY REF W ADOMAKO", 640), // 3 a pharmacy paying, not a transfer
+      t("2026-12-05", "J SMITH", -75),                          // 4 out...
+      t("2026-12-06", "J SMITH", 75),                           // 5 ...and back in: a pair
+      t("2026-12-07", "TESCO STORES", -20),                     // 6 shop
+      t("2026-12-08", "TESCO STORES", 20),                      // 7 refund, not a transfer
+      t("2026-12-09", "ADOMAKO PROPERTIES LTD", -900),          // 8 surname alone isn't enough
+    ]
+    const f = findTransfers(d, txns)
+    expect([...f.entries()].sort((a, b) => a[0] - b[0])).toEqual([[0, "words"], [1, "name"], [2, "name"], [4, "pair"], [5, "pair"]])
+    // A payee they put in another category stays there; invoice payments are skipped
+    const f2 = findTransfers(d, txns, { "w adomako": "other" }, new Set([2]))
+    expect(f2.has(1)).toBe(false)
+    expect(f2.has(2)).toBe(false)
   })
 })

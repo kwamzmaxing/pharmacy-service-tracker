@@ -151,7 +151,7 @@ const RULES: [RegExp, BankCat][] = [
   [/loan|klarna|clearpay|paypal credit|credit card|barclaycard|\bamex\b|american express|capital one|vanquis|\baqua\b/, "debt"],
   [/pension|\bnest\b|aviva pension/, "pension"],
   [/\bisa\b|vanguard|trading 212|freetrade|hargreaves|aj bell|moneybox|\bchip\b|\bplum\b|nutmeg/, "isa"],
-  [/savings|saver|\bpot\b|transfer to|tfr to|to a\/c|own account/, "transfer"],
+  [/savings|saver|\bpots?\b|\bvault\b|round ?up|transfer (to|from)|tfr (to|from)|(to|from) a\/c|own account|between accounts|internal transfer|moved (to|from)|money moved|to savings|from savings|\bstash\b/, "transfer"],
   [/restaurant|cafe|coffee|costa|starbucks|\bpret\b|greggs|nando|mcdonald|\bkfc\b|burger|pizza|deliveroo|just eat|uber eats|\bpub\b|\bbar\b|cinema|odeon|\bvue\b|ticketmaster|airbnb|booking\.com|hotel/, "lifestyle"],
   [/amazon|amzn|ebay|argos|ikea|john lewis|primark|\bnext\b|asos|zara|h&m|currys|b&q|wickes|tk maxx/, "shopping"],
   [/cash|\batm\b|withdrawal/, "cash"],
@@ -163,6 +163,55 @@ export function guessCat(desc: string, rules: BankState["rules"] = {}): BankCat 
   for (const [re, c] of RULES) if (re.test(d)) return c
   return "other"
 }
+
+/* ---------- money moved between their own accounts ---------- */
+export type TransferWhy = "words" | "name" | "pair"
+const tokens = (s: string) => s.toLowerCase().replace(/[^a-z ]/g, " ").split(/\s+/).filter(Boolean)
+/** Their own name, from their profile and the bank details on their invoices: [first, surname] pairs. */
+export function ownNames(d: Data): [string, string][] {
+  const raw = [d.profile.fullName, ...d.invoices.slice(-20).flatMap((i) => [i.from?.name, i.pay?.accountName])]
+  const out: [string, string][] = []
+  for (const r of raw) {
+    const t = tokens(r || "").filter((w) => !["mr", "mrs", "ms", "miss", "dr", "mx", "ltd", "limited"].includes(w))
+    if (t.length >= 2 && t[t.length - 1].length >= 3 && !out.some((x) => x[0] === t[0] && x[1] === t[t.length - 1])) out.push([t[0], t[t.length - 1]])
+  }
+  return out
+}
+/** Does a statement line name them (surname plus first name or initial)? */
+export function namesYou(desc: string, names: [string, string][]) {
+  const t = tokens(desc)
+  return names.some(([first, last]) => t.includes(last) && (t.includes(first) || t.includes(first[0])))
+}
+/**
+ * Lines that look like money moved between their own accounts, by index into `txns`: the words (pot,
+ * savings, transfer to…), their own name as the payee, or the same amount going out and coming back in
+ * within 3 days. Lines in `skip` (invoice payments) and payees they've put in another category are left alone.
+ */
+export function findTransfers(d: Data, txns: Txn[], rules: BankState["rules"] = {}, skip: Set<number> = new Set()): Map<number, TransferWhy> {
+  const names = ownNames(d)
+  const clientWords = d.clients.map((c) => words(c.name)).filter((w) => w.length)
+  const found = new Map<number, TransferWhy>()
+  const chosen = (t: Txn) => rules[payeeKey(t.desc)]
+  txns.forEach((t, i) => {
+    if (skip.has(i)) return
+    const c = chosen(t)
+    if (c) { if (c === "transfer") found.set(i, "words"); return }
+    if (guessCat(t.desc) === "transfer") return void found.set(i, "words")
+    const desc = t.desc.toLowerCase()
+    // A pharmacy paying you often puts your name in the reference, so money in that names a saved pharmacy isn't counted
+    if (namesYou(t.desc, names) && !(t.amount > 0 && clientWords.some((w) => w.every((x) => desc.includes(x))))) found.set(i, "name")
+  })
+  // The same amount out and back in within 3 days, neither of them looking like a shop or bill (that would be a refund)
+  const loose = (i: number) => !skip.has(i) && !found.has(i) && !chosen(txns[i]) && guessCat(txns[i].desc) === "other"
+  const used = new Set<number>()
+  txns.forEach((a, i) => {
+    if (a.amount >= 0 || !loose(i) || used.has(i)) return
+    const j = txns.findIndex((b, k) => k !== i && !used.has(k) && b.amount > 0 && Math.abs(b.amount + a.amount) < 0.005 && Math.abs(daysApart(a.date, b.date)) <= 3 && loose(k))
+    if (j >= 0) { used.add(i); used.add(j); found.set(i, "pair"); found.set(j, "pair") }
+  })
+  return found
+}
+const daysApart = (a: string, b: string) => (Date.parse(a) - Date.parse(b)) / 86400000
 
 /* ---------- matching money in to invoices ---------- */
 /** `sure`: the pharmacy's name or the invoice number is in the payment. `clash`: the payment names a different saved pharmacy. */
