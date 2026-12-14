@@ -26,6 +26,19 @@ describe("Accounting split", () => {
     expect(s.plan.lifestyle).toBeCloseTo(75) // subscriptions + gym sit in spending
     expect(s.amounts["s-invest"]).toBeGreaterThanOrEqual(200) // the ISA counts towards investing
   })
+  it("Balanced keeps about half of what's left for spending, even when listed saving is large", () => {
+    const d = locum()
+    d.budget.style = "balanced"
+    d.budget.outgoings.push(out("House deposit", "savings", 1500))
+    const s = suggest(d, moneyIn(6000))
+    const p = s.plan
+    const pool = p.takeHome - p.essentials - p.debt + 0 - p.lifestyle // what's left after the must-pays (debt here has no extra)
+    // Listed saving (1,900) already more than the saving half, so nothing is added on top and the rest is free to spend
+    expect(p.topUp.emergency ?? 0).toBe(0)
+    expect(p.topUp.invest ?? 0).toBe(0)
+    expect(p.freeSpending).toBeCloseTo(pool - 1900, 1)
+    expect(s.notes.some((n) => /Balanced keeps about 50%/.test(n))).toBe(true)
+  })
   it("listed saving counts towards the style's goals instead of being added twice", () => {
     const d = locum()
     const without = suggest({ ...d, budget: { ...d.budget, outgoings: d.budget.outgoings.filter((o) => o.cat !== "isa") } }, moneyIn(4000))

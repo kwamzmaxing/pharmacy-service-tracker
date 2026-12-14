@@ -428,13 +428,18 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   let spare = pool
   for (const g of SAVE_GROUPS) { const a = Math.min(spare, committed[g]); saveAmt[g as "emergency"] = a; spare -= a }
   if (listedSaving > pool) notes.push(`What you put into savings and investing (${money(listedSaving)}) is more than is left after tax, essentials, repayments and regular spending (${money(pool)}). The pie shows what fits; look at the list below.`)
-  // Then top up each goal the style asks for, as far as the spare money goes
-  for (const k of ["emergency", "savings", "invest", "debt"] as const) {
-    if (!w[k]) continue
-    const want = Math.max(0, goal(k) - (k === "debt" ? 0 : saveAmt[k]))
-    const add = Math.min(spare, want)
-    if (add > 0.005) { saveAmt[k] += add; topUp[k === "debt" ? "debt" : k] = add; spare -= add }
+  // Then top up what the style asks for, but never into the style's spending share: Balanced keeps about half
+  // of what's left for spending, so saving and goals they've listed count towards the saving half first.
+  const spendShare = goal("spending")
+  const cap = Math.max(0, Math.min(spare, pool - spendShare - listedSaving))
+  const wants = (["emergency", "savings", "invest", "debt"] as const).map((k) => [k, w[k] ? Math.max(0, goal(k) - (k === "debt" ? 0 : saveAmt[k])) : 0] as const)
+  const wanted = sum(wants.map(([, v]) => v))
+  const scale = wanted > 0 ? Math.min(1, cap / wanted) : 0
+  for (const [k, want] of wants) {
+    const add = Math.round(want * scale * 100) / 100
+    if (add > 0.005) { saveAmt[k] += add; topUp[k] = add; spare -= add }
   }
+  if (listedSaving > 0.005 && wanted > cap + 0.5 && spendShare > 0.005 && pool > listedSaving) notes.push(`${STYLES.find((x) => x[0] === style)?.[1] || "Your style"} keeps about ${Math.round((num(w.spending) / wTotal) * 100)}% of what’s left after your bills (${money(spendShare)}) for spending. What you already put into savings and goals (${money(listedSaving)}) ${cap > 0.005 ? "covers most of the saving share, so only " + money(cap) + " more is suggested" : "already covers the saving share, so nothing more is suggested"}.`)
   if (saveAmt.debt > 0) { amounts.debt = (amounts.debt || 0) + saveAmt.debt; why.debt = "Your repayments plus extra, highest interest rate first." }
   for (const k of ["emergency", "savings", "invest"] as const) if (saveAmt[k] > 0) amounts[k] = saveAmt[k]
   const freeSpending = spare
