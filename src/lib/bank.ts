@@ -255,6 +255,28 @@ export function namesYou(desc: string, names: [string, string][]) {
  * savings, transfer to…), their own name as the payee, or the same amount going out and coming back in
  * within 3 days. Lines in `skip` (invoice payments) and payees they've put in another category are left alone.
  */
+/**
+ * Moves between their own accounts across statements: a line in this statement with the opposite amount of
+ * one already uploaded from another account, within 3 days, neither looking like a shop or bill. Returns the
+ * lines in this statement (by index) and the kept lines to re-mark as moved.
+ */
+export function crossAccount(d: Data, txns: Txn[], acct: string | undefined, rules: BankState["rules"] = {}, skip: Set<number> = new Set()) {
+  const here = new Map<number, string>()
+  const used = new Set<string>()
+  const loose = (desc: string, cat?: BankCat) => {
+    const c = cat ?? guessCat(desc, rules)
+    return c === "other" || c === "transfer" || c === "savings" || c === "emergency"
+  }
+  const name = acct?.trim().toLowerCase()
+  txns.forEach((t, i) => {
+    if (skip.has(i) || !loose(t.desc)) return
+    const k = d.bankTxns.find((x) => !used.has(x.id) && (!name || (x.acct || "").toLowerCase() !== name)
+      && Math.abs(x.amount + t.amount) < 0.005 && Math.abs(daysApart(x.date, t.date)) <= 3
+      && ["other", "transfer", "savings", "emergency", "isa"].includes(x.cat) && loose(x.desc, x.cat === "other" ? undefined : "other"))
+    if (k) { used.add(k.id); here.set(i, k.id) }
+  })
+  return { here, retag: [...here.values()].filter((id) => d.bankTxns.find((x) => x.id === id)?.cat === "other") }
+}
 export function findTransfers(d: Data, txns: Txn[], rules: BankState["rules"] = {}, skip: Set<number> = new Set()): Map<number, TransferWhy> {
   const names = ownNames(d)
   const clientWords = d.clients.map((c) => words(c.name)).filter((w) => w.length)
@@ -363,10 +385,20 @@ export function addToMonths(bank: BankState, txns: (Txn & { cat: BankCat })[]) {
   return added
 }
 /** Save a statement: the monthly totals, and each line too unless they've turned that off. */
-export function saveStatement(d: Data, txns: (Txn & { cat: BankCat })[]) {
+export function saveStatement(d: Data, txns: (Txn & { cat: BankCat })[], acct?: string, retag: string[] = []) {
   const bank = (d.budget.bank ||= { remind: "monthly", months: {}, seen: [], rules: {} })
   const added = addToMonths(bank, txns)
-  if (bank.keepLines !== false) d.bankTxns.push(...added.map(({ fp, t }): BankTxn => ({ id: fp, date: t.date, desc: t.desc, amount: r2(t.amount), cat: t.cat })))
+  const name = acct?.trim().slice(0, 30)
+  if (name) {
+    if (!(bank.accounts ||= []).some((a) => a.toLowerCase() === name.toLowerCase())) bank.accounts = [...bank.accounts, name].slice(-10)
+    for (const ym of new Set(added.map((x) => x.t.date.slice(0, 7)))) {
+      const m = bank.months[ym]
+      if (m && !(m.accts ||= []).includes(name)) m.accts.push(name)
+    }
+  }
+  // The other side of a move between their own accounts, from a statement uploaded before
+  for (const id of retag) moveTxn(d, id, "transfer")
+  if (bank.keepLines !== false) d.bankTxns.push(...added.map(({ fp, t }): BankTxn => ({ id: fp, date: t.date, desc: t.desc, amount: r2(t.amount), cat: t.cat, ...(name ? { acct: name } : {}) })))
   d.bankTxns = d.bankTxns.filter((t) => bank.months[t.date.slice(0, 7)])
   return added.length
 }
@@ -474,7 +506,8 @@ export function spendingInsights(d: Data, ym: string): Insight[] {
   const ups = rows
     .filter((r) => !isSaving(r.cat) && !["work", "tax", "transfer"].includes(r.cat))
     .map((r) => ({ r, base: usual(r) }))
-    .filter((x): x is { r: CatRow; base: number } => x.base !== null && x.r.spent - x.base > 25 && x.r.spent > x.base * 1.15)
+    // Only against a real "usual": a monthly amount, or a category they've spent in before
+    .filter((x): x is { r: CatRow; base: number } => x.base !== null && x.base > 0 && x.r.spent - x.base > 25 && x.r.spent > x.base * 1.15)
     .map((x) => ({ ...x, extra: r2(x.r.spent - x.base) }))
     .sort((a, c) => c.extra - a.extra)
   if (ups.length) {
@@ -579,3 +612,49 @@ export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.bu
   })
 }
 
+
+/* ---------- subscriptions ---------- */
+export type Subscription = {
+  key: string; name: string; amount: number; monthly: number; yearly: boolean
+  last: string; first: string; count: number; prev?: number
+  status: "active" | "new" | "up" | "down" | "stopped"; acct?: string
+}
+const titleCase = (s: string) => s.toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase())
+/**
+ * Subscriptions from their kept statement lines: payments in Subscriptions (or paid as a card subscription and
+ * not sorted elsewhere), by payee. Yearly when payments are about a year apart. New when first seen in the latest
+ * statement month; price changes against the payment before; "stopped" when a monthly one hasn't been paid for
+ * the last 2 months of statements. Recalculated whenever a statement is added or a payment moved.
+ */
+export function subscriptions(d: Data) {
+  const months = Object.keys(d.budget.bank?.months || {}).sort()
+  const latest = months[months.length - 1]
+  const by = new Map<string, BankTxn[]>()
+  for (const t of d.bankTxns) {
+    if (t.amount >= 0) continue
+    if (!(t.cat === "subscriptions" || (t.cat === "other" && /subscription/i.test(t.desc)))) continue
+    const k = payeeKey(t.desc) || t.desc.toLowerCase()
+    by.set(k, [...(by.get(k) || []), t])
+  }
+  const list: Subscription[] = []
+  for (const [key, ts] of by) {
+    ts.sort((a, b) => a.date.localeCompare(b.date))
+    const last = ts[ts.length - 1], prev = ts.length > 1 ? ts[ts.length - 2] : undefined
+    const gaps = ts.slice(1).map((t, i) => daysApart(t.date, ts[i].date)).sort((a, b) => a - b)
+    const yearly = gaps.length > 0 && gaps[Math.floor(gaps.length / 2)] >= 300
+    const amount = r2(-last.amount)
+    const lastYm = last.date.slice(0, 7)
+    const missed = latest ? months.filter((m) => m > lastYm).length : 0
+    let status: Subscription["status"] = "active"
+    if (!yearly && missed >= 2) status = "stopped"
+    else if (prev && amount > -prev.amount + 0.005) status = "up"
+    else if (prev && amount < -prev.amount - 0.005) status = "down"
+    else if (ts.length === 1 && lastYm === latest && months.length > 1) status = "new"
+    const name = titleCase(stripProcessor(last.desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ")).replace(/\s+/g, " ").trim()).slice(0, 40) || "Subscription"
+    list.push({ key, name, amount, monthly: yearly ? r2(amount / 12) : amount, yearly, last: last.date, first: ts[0].date, count: ts.length, ...(prev ? { prev: r2(-prev.amount) } : {}), status, ...(last.acct ? { acct: last.acct } : {}) })
+  }
+  list.sort((a, b) => (a.status === "stopped" ? 1 : 0) - (b.status === "stopped" ? 1 : 0) || b.monthly - a.monthly)
+  const live = list.filter((s) => s.status !== "stopped")
+  const monthly = r2(live.reduce((a, s) => a + s.monthly, 0))
+  return { list, monthly, yearly: r2(monthly * 12), latest }
+}

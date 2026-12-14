@@ -1,10 +1,10 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, smartCats, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
+  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
-import { defaultBank, newData, type Invoice } from "../model"
+import { defaultBank, newData, type BankCat, type Invoice } from "../model"
 
 const inv = (id: string, number: string, total: number, issued: string, name: string, clientId?: string): Invoice => ({
   id, number, issued, due: issued, terms: "14th", period: "", total, entryIds: [], status: "unpaid", paidDate: null, reminders: [], created: "",
@@ -185,6 +185,51 @@ describe("monthly totals", () => {
     expect(guessCat("FASTER PAYMENT Cecilia Adomako", { "faster cecilia adomako": "housing" })).toBe("housing")
     // Another card subscription isn't caught by the "subscription" word of a rule
     expect(guessCat("CARD SUBSCRIPTION SOMEAPP", { "paypal credit": "debt" })).toBe("subscriptions")
+  })
+  it("two accounts in the same month: both counted, and a move between them isn't spending or income", () => {
+    const d = newData("T")
+    d.budget.bank = defaultBank()
+    saveSt(d, [
+      { date: "2026-12-02", desc: "TESCO", amount: -40, cat: "food" },
+      { date: "2026-12-03", desc: "FASTER PAYMENT W SMITH", amount: -500, cat: "other" },
+    ], "Monzo")
+    const second = [
+      { date: "2026-12-04", desc: "FASTER PAYMENT FROM MONZO", amount: 500 },
+      { date: "2026-12-05", desc: "ARGOS", amount: -25 },
+    ]
+    const x = crossAccount(d, second, "Barclays")
+    expect([...x.here.keys()]).toEqual([0])
+    expect(x.retag).toHaveLength(1)
+    // The same account isn't matched against itself
+    expect(crossAccount(d, second, "Monzo").here.size).toBe(0)
+    saveSt(d, [{ ...second[0], cat: "transfer" }, { ...second[1], cat: "shopping" }], "Barclays", x.retag)
+    const m = d.budget.bank!.months["2026-12"]
+    expect(m.accts).toEqual(["Monzo", "Barclays"])
+    expect(m.out).toBe(65)
+    expect(m.in).toBe(0)
+    expect(d.bankTxns.find((t) => t.amount === -500)!.cat).toBe("transfer")
+    expect(d.budget.bank!.accounts).toEqual(["Monzo", "Barclays"])
+  })
+  it("subscriptions: monthly and yearly, price rises, new ones, and ones no longer paid", () => {
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), months: { "2026-09": { in: 0, out: 0, cats: {} }, "2026-10": { in: 0, out: 0, cats: {} }, "2026-11": { in: 0, out: 0, cats: {} }, "2026-12": { in: 0, out: 0, cats: {} } } }
+    const t = (id: string, date: string, desc: string, amount: number, cat: BankCat = "subscriptions") => ({ id, date, desc, amount, cat })
+    d.bankTxns = [
+      t("1", "2026-09-05", "NETFLIX.COM", -10.99), t("2", "2026-10-05", "NETFLIX.COM", -10.99), t("3", "2026-11-05", "NETFLIX.COM", -10.99), t("4", "2026-12-05", "NETFLIX.COM", -12.99),
+      t("5", "2025-12-10", "AMAZON PRIME", -95), t("6", "2026-12-10", "AMAZON PRIME", -95),
+      t("7", "2026-12-12", "CARD SUBSCRIPTION NEWAPP", -4.99, "other"),
+      t("8", "2026-09-20", "SPOTIFY", -11.99),
+      t("9", "2026-12-01", "CARD SUBSCRIPTION PAYPAL CREDIT", -350, "debt"),
+    ]
+    const s = subscriptions(d)
+    const by = Object.fromEntries(s.list.map((x) => [x.name, x]))
+    expect(by["Netflix.com"]).toMatchObject({ status: "up", prev: 10.99, amount: 12.99, monthly: 12.99 })
+    expect(by["Amazon Prime"]).toMatchObject({ yearly: true, monthly: 7.92 })
+    expect(by["Newapp"]).toMatchObject({ status: "new" })
+    expect(by["Spotify"]).toMatchObject({ status: "stopped" })
+    expect(s.list.some((x) => /paypal/i.test(x.name))).toBe(false)
+    expect(s.monthly).toBe(25.9)
+    expect(s.yearly).toBe(310.8)
   })
   it("reminds only once they've used it, when it's time, and something's unpaid", () => {
     const d = newData("T")

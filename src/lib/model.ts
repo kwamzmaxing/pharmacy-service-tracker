@@ -252,9 +252,9 @@ export type BankCat = OutCat | "work" | "tax" | "transfer" | "cash" | "shopping"
 /** A category of their own ("Pets", "Kids' clubs"): an id starting "c-" and a name. */
 export type CustomCat = { id: `c-${string}`; name: string }
 /** One line from an uploaded statement, kept (unless they turn it off) so they can look through it and move it. */
-export type BankTxn = { id: string; date: string; desc: string; amount: number; cat: BankCat }
+export type BankTxn = { id: string; date: string; desc: string; amount: number; cat: BankCat; /** Which of their accounts it came from ("Monzo"). */ acct?: string }
 /** One month's totals from bank statements: money in, money out, and money out by category. */
-export type BankMonth = { in: number; out: number; cats: Partial<Record<BankCat, number>> }
+export type BankMonth = { in: number; out: number; cats: Partial<Record<BankCat, number>>; /** The accounts with a statement in this month. */ accts?: string[] }
 export type BankState = {
   remind: BankRemind
   /** When a statement was last uploaded, and the last day it covered. */
@@ -269,6 +269,8 @@ export type BankState = {
   rules: Record<string, BankCat>
   /** Their own categories. */
   custom?: CustomCat[]
+  /** Names of the accounts they upload statements for ("Monzo", "Barclays current"). */
+  accounts?: string[]
   /** Keep each statement line (date, description, amount, category) in their account. On unless turned off. */
   keepLines?: boolean
 }
