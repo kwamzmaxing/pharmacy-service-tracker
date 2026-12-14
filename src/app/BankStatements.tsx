@@ -111,7 +111,7 @@ export function BankPanel({ setB }: { setB: SetB }) {
         <div className="mt-5 grid gap-2">
           <span className="text-[12.5px] text-muted-foreground">Remind me to upload one</span>
           <Chips label="How often to remind me" value={bank?.remind || "monthly"} options={REMIND_LABEL} onChange={setRemind} />
-          <span className="text-[12px] text-muted-foreground">You’ll see it in “What to do next” on Home when it’s time and an invoice is still waiting to be paid. Mark invoices paid yourself any time and nothing changes.</span>
+          <span className="text-[12.5px] text-muted-foreground">You’ll see it in “What to do next” on Home when it’s time and an invoice is still waiting to be paid. Mark invoices paid yourself any time and nothing changes.</span>
         </div>
         </Folded>
         {!bank?.lastUpload && (
@@ -173,7 +173,7 @@ function ColumnPicker({ parsed, onPick, onClose }: { parsed: Parsed; onPick: (c:
           {sel("date", "Date")}
           {sel("desc", "Description or payee")}
           {sel("amount", "Amount (money in positive, money out negative)", true)}
-          <p className="text-[12px] text-muted-foreground">Or, if money in and out are in separate columns:</p>
+          <p className="text-[12.5px] text-muted-foreground">Or, if money in and out are in separate columns:</p>
           <div className="grid grid-cols-2 gap-3">{sel("in", "Money in", true)}{sel("out", "Money out", true)}</div>
           <div className="overflow-x-auto rounded-lg bg-secondary/50 p-2 text-[11.5px]">
             <table><tbody>{parsed.rows.slice(parsed.start, parsed.start + 3).map((r, i) => <tr key={i}>{r.map((x, k) => <td key={k} className="whitespace-nowrap px-2 py-1">{x}</td>)}</tr>)}</tbody></table>
@@ -310,13 +310,13 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
                 <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Your accounts">
                   {known.map((a) => (
                     <button key={a} type="button" role="radio" aria-checked={acct === a} onClick={() => setAcct(a)}
-                      className={cn("min-h-9 rounded-full border px-3.5 text-[13px] font-semibold", acct === a ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-secondary")}>{a}</button>
+                      className={cn("min-h-9 rounded-full border px-3.5 text-[13px] font-semibold", acct === a ? "border-foreground bg-foreground text-background" : "bg-card text-muted-foreground hover:text-foreground")}>{a}</button>
                   ))}
                 </div>
               )}
               <Input aria-label="Account name" placeholder={known.length ? "Or another account, e.g. Barclays savings" : "e.g. Monzo, Barclays current"} maxLength={30} className="h-10 bg-field text-[14px]"
                 value={known.includes(acct) ? "" : acct} onChange={(e) => setAcct(e.target.value)} />
-              <p className="text-[12px] text-muted-foreground">Upload a statement for each of your accounts, even for the same month. Money moved between them isn’t counted as spending or income.{moved.cross.size > 0 && <b className="font-semibold text-foreground"> {plural(moved.cross.size, "payment")} here {moved.cross.size === 1 ? "matches" : "match"} one in another account you’ve uploaded.</b>}</p>
+              <p className="text-[12.5px] text-muted-foreground">Upload a statement for each of your accounts, even for the same month. Money moved between them isn’t counted as spending or income.{moved.cross.size > 0 && <b className="font-semibold text-foreground"> {plural(moved.cross.size, "payment")} here {moved.cross.size === 1 ? "matches" : "match"} one in another account you’ve uploaded.</b>}</p>
             </section>
             <section className="grid gap-2">
               <h3 className="text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Invoice payments found</h3>
@@ -328,7 +328,7 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
                     <li key={k}>
                       <label className="flex items-start gap-3 rounded-lg bg-secondary/50 px-3 py-2.5 text-[13.5px]">
                         <Checkbox checked={!!tick[k]} onCheckedChange={(v) => setTick({ ...tick, [k]: !!v })} className="mt-0.5" />
-                        <span className="min-w-0 flex-1"><b>{m.inv.number}</b> · {m.inv.to.name || "Pharmacy"}<span className="block truncate text-[12px] text-muted-foreground">{fmtDate(m.txn.date)}: “{m.txn.desc}”{m.sure ? "" : " · same amount"}</span>
+                        <span className="min-w-0 flex-1"><b>{m.inv.number}</b> · {m.inv.to.name || "Pharmacy"}<span className="block truncate text-[12.5px] text-muted-foreground">{fmtDate(m.txn.date)}: “{m.txn.desc}”{m.sure ? "" : " · same amount"}</span>
                           {m.clash && <span className="block text-[12px] text-warn">This payment mentions {m.clash}, not {m.inv.to.name || "this pharmacy"}. Only tick it if you’re sure.</span>}</span>
                         <span className="num font-medium">{money(m.txn.amount)}</span>
                       </label>
@@ -360,7 +360,7 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
                       </div>
                     )}
                     {lookNote && <span role="status" className="font-medium">{lookNote}</span>}
-                    {toLook.length > 0 && !triedLook && <span className="text-[11.5px] text-muted-foreground">Only the shop names are sent, to Claude AI (Anthropic), which searches the web for what each business is. Not amounts, dates or anything else from your statement, and never payments to people. Its answers can be wrong, so check them.</span>}
+                    {toLook.length > 0 && !triedLook && <span className="text-[12px] text-muted-foreground">Only the shop names are sent, to Claude AI (Anthropic), which searches the web for what each business is. Not amounts, dates or anything else from your statement, and never payments to people. Its answers can be wrong, so check them.</span>}
                   </div>
                 )}
                 <ul className="grid divide-y text-[13.5px]">
@@ -370,14 +370,14 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
                         <span className="block truncate">{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
                         {(() => {
                           const sc = smart.get(g.key), changed = cats[g.key] !== undefined && cats[g.key] !== smartCat(g)
-                          if (g.moved) return <span className="block text-[11.5px] text-muted-foreground">{all.some((t) => moved.cross.has(t) && keyOf(t) === g.key) ? "Matches money into another of your accounts." : "Looks like money moved to your own account."}</span>
+                          if (g.moved) return <span className="block text-[12px] text-muted-foreground">{all.some((t) => moved.cross.has(t) && keyOf(t) === g.key) ? "Matches money into another of your accounts." : "Looks like money moved to your own account."}</span>
                           if (changed) return <span className="block text-[11.5px] text-ok-ink">Your choice: remembered next time.</span>
                           return sc?.note ? <span className={cn("block text-[11.5px]", sc.sure ? "text-muted-foreground" : "text-warn")}>{sc.note}</span> : null
                         })()}
                       </span>
                       <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
                       <CatSelect value={outCat(g)} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
-                      {flip.has(g.key) && <span className="col-span-2 text-[12px] text-muted-foreground sm:col-span-3">Moved here from money in. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => toggleFlip(g.key)}>Undo</button></span>}
+                      {flip.has(g.key) && <span className="col-span-2 text-[12.5px] text-muted-foreground sm:col-span-3">Moved here from money in. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => toggleFlip(g.key)}>Undo</button></span>}
                     </li>
                   ))}
                 </ul>
@@ -567,7 +567,7 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
               {n.text.map((t) => <span key={t}>{t}</span>)}
             </li>
           ))}
-          {notes.some((n) => n.tone === "warn") && <li className="px-1 text-[11.5px] text-muted-foreground">Worked out from your statements and goals, as if this month carried on. A guide, not financial advice.</li>}
+          {notes.some((n) => n.tone === "warn") && <li className="px-1 text-[12px] text-muted-foreground">Worked out from your statements and goals, as if this month carried on. A guide, not financial advice.</li>}
         </ul>
       )}
       {(fix.length > 0 || (lookable.length > 0 && !tried)) && (
@@ -595,7 +595,7 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
               <Button size="sm" variant="outline" onClick={lookUp} disabled={looking}>{looking ? <Loader2 className="animate-spin" /> : <Search />} {looking ? "Looking them up…" : "Look them up"}</Button>
             </div>
           )}
-          {lookable.length > 0 && !tried && <span className="text-[11.5px] text-muted-foreground">Only the shop names are sent, to Claude AI (Anthropic), which searches the web for what each business is. Not amounts, dates or anything else, and never payments to people. Its answers can be wrong, so check them.</span>}
+          {lookable.length > 0 && !tried && <span className="text-[12px] text-muted-foreground">Only the shop names are sent, to Claude AI (Anthropic), which searches the web for what each business is. Not amounts, dates or anything else, and never payments to people. Its answers can be wrong, so check them.</span>}
         </div>
       )}
       {other && otherShare >= 0.1 && lines.length > 0 && open !== "other" && (
@@ -611,7 +611,7 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
         {group("Nothing paid this month", m?.accts && m.accts.length ? `Not in the statements from ${m.accts.join(" or ")}. If you pay these from another account, upload its statement for ${monthLabel(ym)} too.` : "If you pay these from another account, upload its statement for this month too.", unpaid, "none")}
         {group("No monthly amount set", "Add one under “What you pay each month” in Plan to see how you’re doing.", loose, "none")}
       </div>
-      {lines.length === 0 && rows.length > 0 && <p className="mt-3 text-[12px] text-muted-foreground">Transactions weren’t kept for {monthLabel(ym)}. To look through them, forget this month and upload its statement again.</p>}
+      {lines.length === 0 && rows.length > 0 && <p className="mt-3 text-[12.5px] text-muted-foreground">Transactions weren’t kept for {monthLabel(ym)}. To look through them, forget this month and upload its statement again.</p>}
       {(bank.custom || []).length > 0 && (
         <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[12.5px]">
           <span className="text-muted-foreground">Your categories:</span>
@@ -630,7 +630,7 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
           <ColumnChart points={trend} format={money} axis={(v) => `£${v >= 1000 ? `${Math.round(v / 100) / 10}k` : Math.round(v)}`} ariaLabel="Money out each month from your statements" avgLabel="Average" valueLabel="Money out" />
         </div>
       )}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-muted-foreground">
         <span>Each bar ends at your monthly amount, or what you spent if that’s more. Categories are a best guess from each payee’s name: tap a category to move a payment.</span>
         <button type="button" onClick={onForget} className="inline-flex items-center gap-1 font-medium hover:text-foreground"><Trash2 className="size-3.5" aria-hidden /> Forget {monthLabel(ym)}</button>
       </div>
@@ -660,7 +660,7 @@ function Subscriptions({ keep }: { keep: boolean }) {
       <span className="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-3">
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-1.5"><span className="truncate font-medium">{x.name}</span>{SUB_TAG[x.status] && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", SUB_TAG[x.status][1])}>{SUB_TAG[x.status][0]}</span>}</span>
-          <span className="block text-[12px] text-muted-foreground">{x.why} · last paid {fmtDate(x.last)}{x.count > 1 ? `, ${x.count} times` : ""}{x.acct ? ` from ${x.acct}` : ""}{x.status === "stopped" ? ". Cancelled? It’s left out of the totals" : ""}</span>
+          <span className="block text-[12.5px] text-muted-foreground">{x.why} · last paid {fmtDate(x.last)}{x.count > 1 ? `, ${x.count} times` : ""}{x.acct ? ` from ${x.acct}` : ""}{x.status === "stopped" ? ". Cancelled? It’s left out of the totals" : ""}</span>
         </span>
         <span className="num whitespace-nowrap text-right font-medium">{money(x.amount)}<span className="block text-[11.5px] font-normal text-muted-foreground">{x.kind === "regular" ? "last payment" : x.every !== "month" ? `${EVERY_LABEL[x.every]} (${money(x.monthly)} a month)` : EVERY_LABEL[x.every]}</span></span>
       </span>
@@ -704,7 +704,7 @@ function Subscriptions({ keep }: { keep: boolean }) {
         {subs.notSubs.length > 0 && (
           <p className="mt-4 text-[12.5px] text-muted-foreground">Not subscriptions, as you said: {subs.notSubs.map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.name} <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => answer(x.key, undefined, `${x.name} is back on the list`)}>Undo</button></span>)}</p>
         )}
-        <p className="mt-3 text-[12px] text-muted-foreground">From payments in Subscriptions in your statements, updated each time you upload one. Your answers are remembered. Missing one? Move its payment into Subscriptions in Your spending habits above, or confirm it here.</p>
+        <p className="mt-3 text-[12.5px] text-muted-foreground">From payments in Subscriptions in your statements, updated each time you upload one. Your answers are remembered. Missing one? Move its payment into Subscriptions in Your spending habits above, or confirm it here.</p>
       </>}
     </Panel>
   )

@@ -42,11 +42,12 @@ export function OutgoingsPanel({ list, setB, ask, plan, usesList }: { list: Outg
   const monthly = list.reduce((a, o) => a + (Number(o.amount) || 0), 0)
   return (
     <Panel title="What you pay each month" aside={list.length ? <span className="num">{money(monthly)} a month</span> : undefined}>
-      <p className="mb-4 max-w-[64ch] text-[13.5px] text-muted-foreground">
-        Add what goes out regularly. The suggested split pays these first, then shares out what’s left to suit how you like to save. Anything you already put into savings, an emergency fund, an ISA or a pension counts towards those goals.
-      </p>
+      <details className="mb-4 max-w-[64ch] text-[13.5px] text-muted-foreground">
+        <summary className="cursor-pointer">Add what goes out regularly. The split pays these first. <span className="font-medium text-brand-ink">More</span></summary>
+        <p className="mt-1">It then shares out what’s left to suit how you like to save. Anything you already put into savings, an emergency fund, an ISA or a pension counts towards those goals.</p>
+      </details>
       {list.length > 0 && (
-        <ul className="mb-4 grid gap-1" aria-label="Your monthly outgoings">
+        <ul className="mb-4 grid max-w-3xl gap-1" aria-label="Your monthly outgoings">
           {list.map((o) => (
             <li key={o.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-lg px-1 py-1 sm:grid-cols-[minmax(0,1fr)_200px_auto_auto]">
               <span className="flex min-w-0 items-center gap-1">
@@ -75,7 +76,7 @@ export function OutgoingsPanel({ list, setB, ask, plan, usesList }: { list: Outg
         // Just this list: savings goals have their own panel
         const fits = list.reduce((a, o) => a + (plan.lines[o.id]?.fits || 0), 0)
         return (
-          <p className="mb-4 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px]">
+          <p className="mb-4 max-w-3xl rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px]">
             {fits + 0.005 < monthly
               ? <>After tax, <b>{money(fits)}</b> of the <b>{money(monthly)}</b> you pay fits into this period’s money. Lines marked in amber don’t fully fit.</>
               : <>All <b>{money(monthly)}</b> you pay fits, and each line is in the pie under the slice with the same colour.</>}
@@ -175,9 +176,10 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
           {list.map((t) => <li key={t} className={cn("rounded-lg bg-secondary/60 px-3 py-2.5")}>{t}</li>)}
         </ul>
       )}
-      <p className="mt-4 text-[12px] text-muted-foreground">
-        These are KASA.Rx’s own checks, not a validated measure of financial health, and the score isn’t a credit score. Each part counts for a share of it{hs && <>: {hs.areas.map((x) => `${x.label.toLowerCase()} ${x.weight}%`).join(", ")}</>}. Part marks are given for part of the way there (half your tax put aside counts for half), and parts it can’t tell yet are left out. Income that varies from month to month isn’t marked down when you have savings to cover it. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
-      </p>
+      <details className="mt-4 text-[13px] text-muted-foreground">
+        <summary className="cursor-pointer font-medium">How the score works</summary>
+        <p className="mt-2">These are KASA.Rx’s own checks, not a validated measure of financial health, and the score isn’t a credit score. Each part counts for a share of it{hs && <>: {hs.areas.map((x) => `${x.label.toLowerCase()} ${x.weight}%`).join(", ")}</>}. Part marks are given for part of the way there (half your tax put aside counts for half), and parts it can’t tell yet are left out. Income that varies from month to month isn’t marked down when you have savings to cover it. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
+      </p></details>
     </Panel>
   )
 }

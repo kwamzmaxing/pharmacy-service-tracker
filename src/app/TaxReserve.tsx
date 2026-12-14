@@ -64,7 +64,7 @@ export function TaxReserve({ t, current, projected, perMonth, perMonthNote, mont
                   <span className="mt-1 size-2.5 flex-none rounded-[3px]" style={{ background: s.color }} aria-hidden />
                   <span className="min-w-0">
                     <span className="block truncate text-muted-foreground">{s.label}</span>
-                    <span className="num font-medium">{money(s.value)}</span> <span className="num text-[12px] text-muted-foreground">{Math.round((s.value / barTotal) * 100)}%</span>
+                    <span className="num font-medium">{money(s.value)}</span> <span className="num text-[12.5px] text-muted-foreground">{Math.round((s.value / barTotal) * 100)}%</span>
                   </span>
                 </li>
               ))}

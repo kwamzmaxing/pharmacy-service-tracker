@@ -44,11 +44,10 @@ export function SalaryFields({ idPrefix = "sal" }: { idPrefix?: string }) {
         <Money id={`${idPrefix}-gross`} label="Yearly salary before tax" value={Number(p.otherIncome) || 0}
           onSave={(n) => commit((d) => void (d.profile.otherIncome = n), "Saved ✓")} />
       </div>
-      <p className="text-[12.5px] text-muted-foreground">
-        Take-home pay is what reaches your bank (from your payslip). It counts as money in for your budget and cash flow{upcoming ? `, next on ${fmtDate(upcoming)}` : ""}, on the Friday before if payday is at a weekend.
-        {" "}The yearly figure is the one on the Tax tab, for your tax bands.
-        {" "}A month that’s different? Add it under Other income as Employment and it’s used instead.
-      </p>
+      <details className="text-[13px] text-muted-foreground">
+        <summary className="cursor-pointer font-medium">How your salary is counted{upcoming ? ` · next payday ${fmtDate(upcoming)}` : ""}</summary>
+        <p className="mt-1.5">Take-home pay is what reaches your bank (from your payslip). It counts as money in for your budget and cash flow, on the Friday before if payday is at a weekend. The yearly figure is the one on the Tax tab, for your tax bands. A month that’s different? Add it under Other income as Employment and it’s used instead.</p>
+      </details>
     </div>
   )
 }

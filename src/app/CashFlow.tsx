@@ -124,7 +124,7 @@ function FlowChart({ weeks, start, days, others = [], reserve }: { weeks: FlowWe
               <div className="flex justify-between gap-4"><span className="text-muted-foreground">Lowest that week</span><span className={cn("num font-semibold", weeks[hover].low < (reserve || 0) && "text-danger-ink")}>{signed(weeks[hover].low)}</span></div>
               <div className="flex justify-between gap-4"><span className="text-muted-foreground">Balance after</span><span className={cn("num font-semibold", weeks[hover].balance < 0 && "text-danger-ink")}>{signed(weeks[hover].balance)}</span></div>
               {weeks[hover].items.filter((it) => it.kind !== "outgoings" && it.kind !== "costs").slice(0, 4).map((it, k) => (
-                <div key={k} className="mt-1 truncate text-[11.5px] text-muted-foreground">{it.amount > 0 ? "+" : "−"}{money(Math.abs(it.amount))} {it.label}</div>
+                <div key={k} className="mt-1 truncate text-[12px] text-muted-foreground">{it.amount > 0 ? "+" : "−"}{money(Math.abs(it.amount))} {it.label}</div>
               ))}
             </div>
           )}
@@ -211,7 +211,7 @@ export function CashFlowPanel({ setB }: { setB: (fn: (b: Budget) => void, messag
             <div role="radiogroup" aria-label="Which forecast" className="flex flex-wrap gap-1.5">
               {([["best", "Best case"], ["expected", "Expected"], ["worst", "Worst case"], ["own", "Try your own"]] as const).map(([k, l]) => (
                 <button key={k} type="button" role="radio" aria-checked={pick === k} onClick={() => setPick(k)}
-                  className={cn("min-h-9 rounded-full border px-3.5 text-[13px] font-semibold", pick === k ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-secondary")}>{l}</button>
+                  className={cn("min-h-9 rounded-full border px-3.5 text-[13px] font-semibold", pick === k ? "border-foreground bg-foreground text-background" : "bg-card text-muted-foreground hover:text-foreground")}>{l}</button>
               ))}
             </div>
             <p className="text-[12.5px] text-muted-foreground">
@@ -297,7 +297,7 @@ export function CashFlowPanel({ setB }: { setB: (fn: (b: Budget) => void, messag
                   <span className="whitespace-nowrap text-[12.5px] text-muted-foreground">{shortDate(x.date)}</span>
                   <span className="min-w-0">
                     <span className="flex items-start gap-1.5">{Icon && <Icon className="mt-[3px] size-3.5 flex-none text-muted-foreground" aria-hidden />}<span className="line-clamp-2">{x.label}</span></span>
-                    {x.note && <span className="block text-[12px] text-muted-foreground">{x.note}</span>}
+                    {x.note && <span className="block text-[12.5px] text-muted-foreground">{x.note}</span>}
                   </span>
                   <span className={cn("num whitespace-nowrap font-medium", x.amount > 0 ? "text-ok-ink" : "")}>{x.amount > 0 ? "+" : "−"}{money(Math.abs(x.amount))}</span>
                 </li>

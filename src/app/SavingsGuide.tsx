@@ -77,7 +77,7 @@ export function SavingsGuide() {
             </p>
           )}
         </div>
-        <p className="text-[12px] text-muted-foreground">General information, not financial advice. Figures checked on {fmtDate(RATES_CHECKED)}. Check an account’s terms before you open it, and speak to a regulated adviser if you’re unsure.</p>
+        <p className="text-[12.5px] text-muted-foreground">General information, not financial advice. Figures checked on {fmtDate(RATES_CHECKED)}. Check an account’s terms before you open it, and speak to a regulated adviser if you’re unsure.</p>
       </div>
     </Panel>
   )

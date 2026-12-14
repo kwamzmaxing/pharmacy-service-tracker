@@ -165,7 +165,7 @@ export function TaxTab() {
             ["4", "Tax, NI" + (t.studentLoan > 0 ? " and student loan" : ""), money(t.reserve)],
           ].map(([n, k, v]) => (
             <li key={n} className="rounded-lg bg-secondary/60 px-3 py-2.5">
-              <span className="text-[12px] text-muted-foreground">{n}. {k}</span>
+              <span className="text-[12.5px] text-muted-foreground">{n}. {k}</span>
               <span className="num block font-medium">{v}</span>
             </li>
           ))}
@@ -321,7 +321,7 @@ export function TaxTab() {
                   className={cn("rounded-full px-4 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", plans.includes(k) ? "bg-foreground text-background" : "bg-secondary text-muted-foreground hover:text-foreground")}>{l}</button>
               ))}
             </div>
-            <span className="text-[12px] text-muted-foreground">Not sure which plan you’re on? <a href="https://www.gov.uk/repaying-your-student-loan/which-repayment-plan-you-are-on" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-ink hover:underline">Check on GOV.UK</a></span>
+            <span className="text-[12.5px] text-muted-foreground">Not sure which plan you’re on? <a href="https://www.gov.uk/repaying-your-student-loan/which-repayment-plan-you-are-on" target="_blank" rel="noopener noreferrer" className="font-medium text-brand-ink hover:underline">Check on GOV.UK</a></span>
           </div>
           <div className="grid gap-1.5">
             <span className="text-[12.5px] font-normal text-muted-foreground">Count income</span>
@@ -350,7 +350,7 @@ export function TaxTab() {
             <p className="text-[12.5px] text-muted-foreground">For pensions that claim 20% back for you (relief at source, e.g. a SIPP). Your provider adds the 20%; if you pay higher-rate tax you claim the rest through Self Assessment, and it can bring back a tapered allowance. Leave out workplace pensions taken from pay before tax. <a href="https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a></p>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <label htmlFor="t-scot" className="text-[13.5px]">I live in Scotland <span className="block text-[12px] text-muted-foreground">Uses Scottish income tax bands; NI is the same everywhere.</span></label>
+            <label htmlFor="t-scot" className="text-[13.5px]">I live in Scotland <span className="block text-[12.5px] text-muted-foreground">Uses Scottish income tax bands; NI is the same everywhere.</span></label>
             <Switch id="t-scot" checked={!!p.scotland} onCheckedChange={(v) => set("scotland", v)} />
           </div>
         </div>

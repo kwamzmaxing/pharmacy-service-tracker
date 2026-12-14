@@ -163,8 +163,8 @@ export function BudgetTab() {
         {appSec === "goals" && <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />}
         {appSec === "worth" && <><NetWorthPanel ask={ask} onDebts={toDebts} /><div id="hub-debts"><DebtsPanel ask={ask} /></div></>}
 
-        {appSec !== "cashflow" && appSec !== "bank" && <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>}
-        {appSec !== "cashflow" && appSec !== "bank" && <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>}
+        {appSec !== "cashflow" && appSec !== "bank" && appSec !== "worth" && <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>}
+        {appSec !== "cashflow" && appSec !== "bank" && appSec !== "worth" && <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>}
       </div>
     )
   }
@@ -173,12 +173,22 @@ export function BudgetTab() {
     <div className="grid gap-5 sm:gap-6">
       <div className="grid gap-2">
         <h1 className="font-display text-[22px] font-medium">Financial hub</h1>
-        <p className="max-w-2xl text-[14px] text-muted-foreground">What’s come in, where it should go, and what you’re saving for. Tax first, then what you pay each month, then saving and spending.</p>
+
       </div>
 
       <HubTabs value={section} onChange={setSection} sections={SECTIONS} />
 
-      {(section === "overview" || section === "plan") && (
+      {section === "overview" && (
+        <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+          <span className="text-muted-foreground">Worked out from</span>
+          <Select value={b.basis} onValueChange={(v) => setB((x) => { x.basis = v as typeof b.basis; x.basisFor = v === "next" ? nextYm : undefined })}>
+            <SelectTrigger aria-label="Work it out from" className="h-9 w-auto gap-2 rounded-full bg-secondary px-4 text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
+            <SelectContent>{BASES.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+          </Select>
+          {(b.basis === "next" || b.basis === "own" || hasPlan(data, thisYm)) && <button type="button" onClick={() => setSection("plan")} className="font-medium text-brand-ink hover:underline">{b.basis === "own" ? "Change the figure in Plan" : "Edit the month’s plan in Plan"} →</button>}
+        </div>
+      )}
+      {section === "plan" && (
         <div className="grid gap-3">
           <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
           {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
@@ -191,14 +201,14 @@ export function BudgetTab() {
       )}
 
       {section === "overview" && <>
-        {m.total > 0 && pots.length > 0 && <MoneyPanel {...moneyProps} onPlan={() => setSection("plan")} onCashflow={() => setSection("cashflow")} />}
+        {m.total > 0 && pots.length > 0 && <MoneyPanel {...moneyProps} inNote={m.other > 0 ? `Invoices ${money(m.invoices)} · other income ${money(m.other)}` : b.basis === "own" ? "Your own figure" : "From invoices paid"} onPlan={() => setSection("plan")} onCashflow={() => setSection("cashflow")} />}
         <YearSoFar />
-        <Ledger cells={[
+        {!(m.total > 0 && pots.length > 0) && <Ledger cells={[
           { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
           { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? "Expected to be paid" : b.basis === "month" && hasPlan(data, thisYm) ? "Paid, plus still expected" : "Paid in this period" },
           { label: "Other income", value: money(m.other), sub: b.basis === "next" || (b.basis === "month" && hasPlan(data, thisYm)) ? "In your plan" : b.incomes.length ? "Added below" : "None added yet" },
           { label: "Saving & investing", value: m.total > 0 && sug.plan.takeHome > 0 ? pctText((saving / sug.plan.takeHome) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month, of your take-home` : "Once money comes in" },
-        ]} />
+        ]} />}
         {m.total <= 0 && (
           <Empty title={b.basis === "next" ? `Nothing expected yet for ${m.label.replace(", expected", "")}` : `No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
             <p className="mb-4">Mark invoices as paid, add other income in Plan, or plan with a figure of your own.</p>
@@ -247,7 +257,7 @@ export function BudgetTab() {
                 ["Left to share", money(Math.max(0, m.total - sug.plan.tax - sug.plan.business - sug.plan.listedFits)), "Extra saving and spending, by your style"],
               ].map(([k, v, sub], i) => (
                 <li key={k} className="rounded-lg bg-secondary/60 px-3 py-2.5">
-                  <span className="text-[12px] text-muted-foreground">{i ? "− " : ""}{k}</span>
+                  <span className="text-[12.5px] text-muted-foreground">{i ? "− " : ""}{k}</span>
                   <span className="num block text-[15px] font-medium">{v}</span>
                   <span className="block text-[11.5px] leading-snug text-muted-foreground">{sub}</span>
                 </li>
@@ -320,10 +330,10 @@ export function BudgetTab() {
         <div id="hub-debts"><DebtsPanel ask={ask} /></div>
       </>}
 
-      {(section === "overview" || section === "plan" || section === "goals") && <p className="max-w-3xl px-1 text-[12.5px] leading-relaxed text-muted-foreground">
-        <Sparkles className="mr-1 inline size-3.5 -translate-y-px" />
-        The suggested split is worked out from your own figures: what came in, your expenses, your tax settings and the amounts above. The tax pot uses this year’s UK rates on a full year at this month’s pace, so treat it as an estimate. This is general guidance, not financial advice. Nothing moves money for you: tick off each pot when you’ve moved it at your bank.
-      </p>}
+      {(section === "overview" || section === "plan" || section === "goals") && <details className="max-w-3xl px-1 text-[13px] leading-relaxed text-muted-foreground">
+        <summary className="cursor-pointer font-medium"><Sparkles className="mr-1 inline size-3.5 -translate-y-px" />How this is worked out. A guide, not financial advice</summary>
+        <p className="mt-2">The suggested split is worked out from your own figures: what came in, your expenses, your tax settings and the amounts above. The tax pot uses this year’s UK rates on a full year at this month’s pace, so treat it as an estimate. This is general guidance, not financial advice. Nothing moves money for you: tick off each pot when you’ve moved it at your bank.
+      </p></details>}
     </div>
   )
 }
@@ -453,11 +463,11 @@ function moveToggle(setB: SetB, pots: Pot[], amountOf: (p: Pot) => number, ym: s
  * The month in one block: what's free to spend (the Spending allowance, less the regular spending they've listed),
  * against what's in their accounts today when known, and the split with a tick for each pot once it's moved.
  */
-function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis, slices, rows, total, centreLabel, hot, setHot, pots, amountOf, moved, setB, goalNote, unallocated, onPlan, onCashflow }: {
+function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis, slices, rows, total, centreLabel, hot, setHot, pots, amountOf, moved, setB, goalNote, unallocated, inNote, onPlan, onCashflow }: {
   allowance: number; committedNames: string[]; committedAmt: number; period: string; ym: string; basis: Budget["basis"]
   slices: Slice[]; rows: (Slice & { sub?: boolean })[]; total: number; centreLabel: string; hot: string | null; setHot: (v: string | null) => void
   pots: Pot[]; amountOf: (p: Pot) => number; moved: Budget["moved"]; setB: SetB; goalNote: React.ReactNode; unallocated: number
-  onPlan: () => void; onCashflow: () => void
+  inNote?: string; onPlan: () => void; onCashflow: () => void
 }) {
   const { data } = useApp()
   const done = new Set(moved[ym] || [])
@@ -472,22 +482,22 @@ function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis
     <Panel title={`Your money · ${period}`} aside={<span className="text-[13px] text-muted-foreground">{count} of {pots.length} moved · <button type="button" onClick={onPlan} className="font-medium text-brand-ink hover:underline">Change split →</button></span>}>
       <div className="grid gap-2 sm:grid-cols-3">
         <div className={cn(cell, "bg-secondary/60")}>
-          <span className="text-[12.5px] text-muted-foreground">Spending allowance</span>
+          <span className="text-[13px] text-muted-foreground">Spending allowance</span>
           <span className="num text-[20px] font-medium">{money(allowance)}</span>
-          <span className="text-[12px] text-muted-foreground">Your Spending pot</span>
+          <span className="text-[12.5px] text-muted-foreground">Your Spending pot</span>
         </div>
         <div className={cn(cell, "bg-secondary/60")}>
-          <span className="text-[12.5px] text-muted-foreground">Already committed</span>
+          <span className="text-[13px] text-muted-foreground">Already committed</span>
           <span className="num text-[20px] font-medium">{money(committed)}</span>
-          <span className="text-[12px] text-muted-foreground">{committedNames.length ? `Regular spending you’ve listed: ${committedNames.slice(0, 4).join(", ")}${committedNames.length > 4 ? "…" : ""}` : "No regular spending listed"}</span>
+          <span className="text-[12.5px] text-muted-foreground">{committedNames.length ? `Regular spending you’ve listed: ${committedNames.slice(0, 4).join(", ")}${committedNames.length > 4 ? "…" : ""}` : "No regular spending listed"}</span>
         </div>
         <div className={cn(cell, free > 0 ? "bg-ok-tint" : "bg-warn-tint")}>
-          <span className={cn("text-[12.5px] font-semibold", free > 0 ? "text-ok-ink" : "text-warn")}>Free to spend</span>
+          <span className={cn("text-[13px] font-semibold", free > 0 ? "text-ok-ink" : "text-warn")}>Free to spend</span>
           <span className="num font-display text-[26px] font-medium leading-tight">{money(free)}</span>
-          <span className="text-[12px] text-muted-foreground">{free > 0 ? "Left of the allowance for anything else" : "The allowance is all committed"}</span>
+          <span className="text-[12.5px] text-muted-foreground">{free > 0 ? "Left of the allowance for anything else" : "The allowance is all committed"}</span>
         </div>
       </div>
-      <p className="mt-3 text-[12.5px] text-muted-foreground">
+      <p className="mt-3 text-[13px] text-muted-foreground">
         {forMonth ? `For the whole of ${period.replace(/, expected$/, "")}` : "A month’s worth"}, as the money comes in: not what you can spend today.{" "}
         {typeof startAmt === "number"
           ? <>In your accounts today: <b className="num font-semibold text-foreground">{money(startAmt)}</b>{startDate ? ` (as of ${fmtDate(startDate)})` : ""}. <button type="button" onClick={onCashflow} className="font-medium text-brand-ink hover:underline">See your cash flow →</button></>
@@ -496,8 +506,8 @@ function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis
       <div className="mt-5 grid items-center gap-6 border-t pt-5 md:grid-cols-[200px_1fr] md:gap-10">
         <Donut slices={slices} total={total} centreLabel={centreLabel} active={hot} onActive={setHot} />
         <div className="grid gap-2">
-          <p className="text-[12.5px] text-muted-foreground">Where the money goes. Tick each one off once you’ve moved it at your bank.</p>
-          <ul className="grid gap-0.5 text-[14px]" aria-label="Your split">
+          <p className="text-[13px] text-muted-foreground">Tick each pot once you’ve moved it at your bank.</p>
+          <ul className="grid max-w-md gap-0.5 text-[14px]" aria-label="Your split">
             {rows.map((r) => {
               const pot = pots.find((p) => p.id === r.id), on = pot ? done.has(pot.id) : false
               return (
@@ -511,13 +521,12 @@ function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis
                 </li>
               )
             })}
-            <li className="grid grid-cols-[auto_12px_1fr_auto] gap-x-3 border-t px-2 pt-2 font-medium"><span className="size-4" aria-hidden /><span aria-hidden /><span>{centreLabel}</span><span className="num">{money(total)}</span></li>
+            <li className="grid grid-cols-[auto_12px_1fr_auto] gap-x-3 border-t px-2 pt-2 font-medium"><span className="size-4" aria-hidden /><span aria-hidden /><span>{centreLabel}{inNote && <span className="block text-[12.5px] font-normal text-muted-foreground">{inNote}</span>}</span><span className="num">{money(total)}</span></li>
           </ul>
           {unallocated > 0 && <p className="text-[12.5px] text-muted-foreground">{money(unallocated)} isn’t in any pot yet. <button type="button" className="font-medium text-brand-ink hover:underline" onClick={onPlan}>Share it out in Plan</button>.</p>}
           {goalNote}
         </div>
       </div>
-      <p className="mt-4 text-[12px] text-muted-foreground">An estimate from your recorded payments and your split, not your bank balance. Check what’s actually there before you spend.</p>
     </Panel>
   )
 }
@@ -614,7 +623,7 @@ function OtherIncomePanel({ incomes, setB, ask }: {
       )}
 
       {!sorted.length && !form ? (
-        <Empty title="No other income yet">Invoices you mark as paid are counted already.</Empty>
+        <p className="text-[13.5px] text-muted-foreground">None added yet. Invoices you mark as paid are counted already.</p>
       ) : (
         <ul className="divide-y">
           {shown.map((i) => (
@@ -657,7 +666,7 @@ function MonthPlanBox({ ym, setB }: { ym: string; setB: (fn: (b: Budget) => void
             ? "Made under “Next month” and carried over on the 1st. Keep ticking as things change."
             : `Tick what you’re counting on. It saves as you go, and on 1 ${month} this becomes your plan for this month.`}</p>
         </div>
-        <span className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">Saved automatically</span>
+        <span className="rounded-full bg-secondary px-2.5 py-1 text-[12.5px] text-muted-foreground">Saved automatically</span>
       </div>
       {v.current && total > 0 && (
         <div className="grid gap-1.5" role="group" aria-label="Arrived so far">
@@ -725,7 +734,7 @@ function MonthPlanBox({ ym, setB }: { ym: string; setB: (fn: (b: Budget) => void
           </label>
         )}
       </div>
-      <p className="text-[12px] text-muted-foreground">Work costs use your average from the last three months. Nothing is certain until it’s paid: plan with what you’re confident about.</p>
+      <p className="text-[12.5px] text-muted-foreground">Work costs use your average from the last three months. Nothing is certain until it’s paid: plan with what you’re confident about.</p>
     </div>
   )
 }

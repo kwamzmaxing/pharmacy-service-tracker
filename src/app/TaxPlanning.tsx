@@ -79,7 +79,7 @@ export function PaymentDeadlines({ compact = false }: { compact?: boolean }) {
           <a href={GOV_POA} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-ink hover:underline">GOV.UK</a>
         </p>
       )}
-      <p className="mt-3 text-[12px] text-muted-foreground">
+      <p className="mt-3 text-[12.5px] text-muted-foreground">
         Worked out from what you’ve recorded{cur.projected ? `, with ${cur.label} at this year’s pace so far` : ""}. If you were self-employed before using KASA.Rx, or HMRC has set different payments on account, your online HMRC account has the real figures. A guide, not tax advice.
       </p>
     </Panel>
@@ -139,7 +139,7 @@ export function ShiftWorth() {
           <Input inputMode="decimal" value={pay} placeholder="e.g. 450" aria-label="Shift pay" className="h-9 bg-field pl-7" onChange={(e) => setPay(e.target.value.replace(/[^\d.]/g, "").slice(0, 7))} />
         </span>
       </label>
-      <p className="mt-3 text-[12px] text-muted-foreground">The extra tax one more shift adds, if the rest of this tax year goes like it has so far. It goes up if a shift takes you into a higher band. Travel and other costs aren’t taken off. A guide, not tax advice.</p>
+      <p className="mt-3 text-[12.5px] text-muted-foreground">The extra tax one more shift adds, if the rest of this tax year goes like it has so far. It goes up if a shift takes you into a higher band. Travel and other costs aren’t taken off. A guide, not tax advice.</p>
     </Panel>
   )
 }
@@ -234,7 +234,7 @@ export function TaxPot() {
           ))}
         </ul>
       )}
-      <p className="mt-3 text-[12px] text-muted-foreground">
+      <p className="mt-3 text-[12.5px] text-muted-foreground">
         “Should be there by now” is {target.lastYear > 0 ? `your ${target.lastLabel} bill (due 31 January) plus ` : ""}the tax on this year’s income so far{target.paidOnAccount > 0 ? `, less ${money(target.paidOnAccount)} of payments on account that should already have gone to HMRC` : ""}. Record payments to HMRC with “I paid HMRC”. An estimate, not tax advice.
       </p>
     </Panel>

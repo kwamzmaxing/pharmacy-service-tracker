@@ -63,7 +63,7 @@ export function NetWorthPanel({ ask, onDebts }: { ask: (o: { title: string; mess
                   <AmountBox value={a.value} label={`${a.name || name(a.kind)}: worth`} onSave={(v) => update(a.id, (q) => void (q.value = v))} />
                   <Button size="icon" variant="ghost" className="size-8 text-muted-foreground" aria-label={`Remove ${a.name || name(a.kind)}`}
                     onClick={async () => { if (!a.value || await ask({ title: "Remove this?", message: `${a.name || name(a.kind)} will be taken off your net worth.`, ok: "Remove", danger: true })) save((x) => void (x.assets = (x.assets || []).filter((q) => q.id !== a.id)), "Removed", true) }}><Trash2 /></Button>
-                  {a.updated && <span className="col-span-full px-2 text-[12px] text-muted-foreground">Updated {fmtDate(a.updated)}</span>}
+                  {a.updated && <span className="col-span-full px-2 text-[12.5px] text-muted-foreground">Updated {fmtDate(a.updated)}</span>}
                 </li>
               ))}
             </ul>

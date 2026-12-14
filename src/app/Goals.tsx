@@ -76,7 +76,7 @@ export function GoalsPanel({ goals, setB, ask, plan, usesList }: {
           )}
         </>
       )}
-      <p className="mt-4 text-[12px] text-muted-foreground">The monthly amount is what’s left to save, split evenly over the months before your date, unless you set your own. It assumes you put in the same each month and doesn’t include any interest. A guide, not financial advice.</p>
+      <p className="mt-4 text-[12.5px] text-muted-foreground">The monthly amount is what’s left to save, split evenly over the months before your date, unless you set your own. It assumes you put in the same each month and doesn’t include any interest. A guide, not financial advice.</p>
     </Panel>
   )
 }
@@ -266,7 +266,7 @@ function GoalShifts({ d, monthly }: { d: Data; monthly: number }) {
           </dl>
         </div>
       ) : <p>Even 31 extra shifts a month wouldn’t cover {money(monthly)} at that pay.</p>)}
-      <p className="text-[12px] text-muted-foreground">Illustrative: assumes every extra shift is like this one, every month, at this tax year’s rates, with all of what you keep going to this goal. Travel and other costs are taken off before tax, as allowable expenses; the tax is what these shifts would add on top of what you already earn.</p>
+      <p className="text-[12.5px] text-muted-foreground">Illustrative: assumes every extra shift is like this one, every month, at this tax year’s rates, with all of what you keep going to this goal. Travel and other costs are taken off before tax, as allowable expenses; the tax is what these shifts would add on top of what you already earn.</p>
     </div>
   )
 }

@@ -59,13 +59,13 @@ export function MonthReport() {
               {row("Other income you’ve added", money(mi.other))}
               {row(mi.diff >= 0 ? "Not in your records" : "In your records but not in these statements", money(Math.abs(mi.diff)))}
             </dl>
-            <p className="mt-2 text-[12px] text-muted-foreground">{Math.abs(mi.diff) < 1 ? "Everything that came in matches what you’ve recorded." : mi.diff > 0
+            <p className="mt-2 text-[12.5px] text-muted-foreground">{Math.abs(mi.diff) < 1 ? "Everything that came in matches what you’ve recorded." : mi.diff > 0
               ? "Money in your bank that KASA.Rx doesn’t know about: refunds, money from family or friends, an invoice paid but not marked paid, or income you haven’t added. Mark invoices paid, or add other income in Plan, to explain it."
               : "Something you’ve recorded as paid went into an account you haven’t uploaded a statement for, or a date is in a different month."}</p>
           </details>
         )}
       </>}
-      <p className="mt-3 text-[12px] text-muted-foreground">From what you’ve recorded in KASA.Rx: logged work, invoices, expenses, goal payments, your tax pot and any statements you’ve uploaded.</p>
+      <p className="mt-3 text-[12.5px] text-muted-foreground">From what you’ve recorded in KASA.Rx: logged work, invoices, expenses, goal payments, your tax pot and any statements you’ve uploaded.</p>
     </Panel>
   )
 }
