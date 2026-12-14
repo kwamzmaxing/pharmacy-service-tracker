@@ -231,6 +231,8 @@ export type Budget = {
   basisFor?: string
   /** What they said was in their accounts, and on which day: the starting point of the cash flow forecast. */
   cashStart?: { amount: number; date: string }
+  /** The least they want in their accounts at any time: the forecast warns before the balance goes under it. */
+  cashReserve?: number
   /** Bank statements: settings, and monthly totals read from the statements they uploaded (never the statements themselves). */
   bank?: BankState
   /** Older single next-month settings, moved into `plans` when loaded. */
@@ -285,6 +287,7 @@ function normBudget(raw: any): Budget {
   b.goals = Array.isArray(b.goals) ? b.goals.slice(0, 8) : []
   b.taxPot = Array.isArray(b.taxPot) ? b.taxPot : []
   b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
+  if (b.cashReserve !== undefined && !(Number.isFinite(Number(b.cashReserve)) && Number(b.cashReserve) >= 0)) delete b.cashReserve
   if (b.cashStart && !(typeof b.cashStart === "object" && Number.isFinite(Number(b.cashStart.amount)) && /^\d{4}-\d{2}-\d{2}$/.test(String(b.cashStart.date)))) delete b.cashStart
   if (b.bank) {
     const k = b.bank
