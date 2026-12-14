@@ -3,7 +3,7 @@
 // monthly totals are saved.
 import { Fragment, useMemo, useRef, useState } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileUp, Lock, Trash2 } from "lucide-react"
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, FileUp, Loader2, Lock, Search, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Switch } from "@/components/ui/switch"
@@ -13,11 +13,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { defaultBank, fmtDate, money, monthLabel, plural, today, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  addCustomCat, allCats, bankCatLabel, closingBalance, crossAccount, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
+  addCustomCat, allCats, bankCatLabel, canLookUp, ownNames, resortable, closingBalance, crossAccount, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
   readStatement, REMIND_LABEL, spendingVsBudget, subscriptions, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
 import { readPdfStatement } from "@/lib/pdfStatement"
+import { lookupPayees } from "@/lib/payeeLookup"
 import { Chips, Ledger, Panel } from "./bits"
 import { ColumnChart } from "./dashCharts"
 
@@ -240,6 +241,23 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
   const outCat = (g: Group): BankCat => cats[g.key] ?? smartCat(g)
   const inCat = (g: Group): BankCat => inCats[g.key] ?? (g.moved ? "transfer" : "other")
   const [allPayees, setAllPayees] = useState(false)
+  // Payees we couldn't sort that look like a business: they can have them looked up (shop names only)
+  const own = useMemo(() => ownNames(data), [data])
+  const toLook = groups.filter((g) => !g.moved && cats[g.key] === undefined && ["none", "type", "learned"].includes(smart.get(g.key)?.why || "") && canLookUp(g.sample, own))
+  const [looking, setLooking] = useState(false)
+  const [lookNote, setLookNote] = useState("")
+  const [triedLook, setTriedLook] = useState(false)
+  async function lookUp() {
+    setLooking(true); setLookNote("")
+    try {
+      const found = await lookupPayees(toLook.map((g) => g.sample))
+      const n = Object.keys(found).length
+      if (n) commit((d) => { const k = (d.budget.bank = { ...defaultBank(), ...(d.budget.bank || {}) }); k.looked = { ...(k.looked || {}), ...found } })
+      setLookNote(n ? `Found ${n} of ${toLook.length}. Check them below.` : "Couldn’t find these. Pick their categories yourself and they’re remembered.")
+    } catch (e) {
+      setLookNote((e as Error).message)
+    } finally { setLooking(false); setTriedLook(true) }
+  }
   const outByKey = new Map(groups.map((g) => [g.key, g])), inByKey = new Map(inGroups.map((g) => [g.key, g]))
   const catOf = (t: Txn): BankCat => t.amount < 0 ? outCat(outByKey.get(keyOf(t))!) : moved.invoice.has(t) ? "other" : inCat(inByKey.get(keyOf(t))!)
   const movedOut = fresh.filter((t) => t.amount < 0 && catOf(t) === "transfer").reduce((a, t) => a - t.amount, 0)
@@ -260,7 +278,7 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
       // Remember a payee's category when it differs from our own guess (or they undid a transfer we spotted)
       const remember = (g: Group, c: BankCat | undefined, base: BankCat) => { if (c && (c !== base || (g.moved && c !== "transfer"))) k.rules[g.key] = c; else delete k.rules[g.key] }
       for (const g of inGroups) remember(g, inCat(g), guessCat(g.sample, {}) === "transfer" ? "transfer" : "other")
-      for (const g of groups) remember(g, outCat(g), guessCat(g.sample, {}, g.bankCat))
+      for (const g of groups) remember(g, outCat(g), guessCat(g.sample, {}, g.bankCat, k.looked))
       saveStatement(d, fresh.map((t) => ({ ...t, cat: catOf(t) })), acct.trim() || undefined, moved.retag)
       k.lastUpload = today()
       if (to && (!k.lastTo || to > k.lastTo)) k.lastTo = to
@@ -333,6 +351,18 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
               <section className="grid gap-2">
                 <h3 className="text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Where your money went</h3>
                 <p className="text-[12.5px] text-muted-foreground">Each payee has a category, with why underneath{unsureCount > 0 ? `; ${unsureCount} we’re not sure about` : ""}. Change any that are wrong and we’ll remember next time.</p>
+                {((toLook.length > 0 && !triedLook) || lookNote) && (
+                  <div className="grid gap-2 rounded-xl bg-secondary/60 px-3.5 py-3 text-[13px]">
+                    {toLook.length > 0 && !triedLook && (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span><b>{plural(toLook.length, "payee")}</b> we don’t recognise yet. Look them up on the web?</span>
+                        <Button size="sm" variant="outline" onClick={lookUp} disabled={looking}>{looking ? <Loader2 className="animate-spin" /> : <Search />} {looking ? "Looking them up…" : "Look them up"}</Button>
+                      </div>
+                    )}
+                    {lookNote && <span role="status" className="font-medium">{lookNote}</span>}
+                    {toLook.length > 0 && !triedLook && <span className="text-[11.5px] text-muted-foreground">Only the shop names are sent, to Claude AI (Anthropic), which searches the web for what each business is. Not amounts, dates or anything else from your statement, and never payments to people. Its answers can be wrong, so check them.</span>}
+                  </div>
+                )}
                 <ul className="grid divide-y text-[13.5px]">
                   {(allPayees ? groups : groups.slice(0, 12)).map((g) => (
                     <li key={g.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[1fr_170px_auto]">
@@ -417,6 +447,34 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
   const loose = rows.filter((r) => r.budget === null)
   const spendRows = budgeted.filter((r) => !isSaving(r.cat))
   const vsBudget = Math.round((spendRows.reduce((a, r) => a + r.budget!, 0) - spendRows.reduce((a, r) => a + r.spent, 0)) * 100) / 100
+  // Payments sorted before the app knew better, and Other payees it could look up
+  const fix = useMemo(() => resortable(data), [data])
+  const [showFix, setShowFix] = useState(false)
+  const lookable = useMemo(() => {
+    const own = ownNames(data), seen = new Set<string>(), out: string[] = []
+    for (const t of data.bankTxns) {
+      const k = payeeKey(t.desc)
+      if (t.amount >= 0 || t.cat !== "other" || seen.has(k) || bank.rules[k] || bank.looked?.[k] || !canLookUp(t.desc, own)) continue
+      seen.add(k); out.push(t.desc)
+    }
+    return out
+  }, [data, bank])
+  const [tried, setTried] = useState(false)
+  const [looking, setLooking] = useState(false)
+  async function lookUp() {
+    setLooking(true)
+    try {
+      const found = await lookupPayees(lookable.slice(0, 40))
+      const n = Object.keys(found).length
+      if (n) commit((d) => { const k = (d.budget.bank = { ...defaultBank(), ...(d.budget.bank || {}) }); k.looked = { ...(k.looked || {}), ...found } })
+      toast(n ? `Found ${n} of ${Math.min(40, lookable.length)} payees` : "Couldn’t find those payees", { description: n ? "Check the changes below, then re-sort." : "Sort them yourself and they’re remembered." })
+      setShowFix(true)
+    } catch (e) { toast.error((e as Error).message) } finally { setLooking(false); setTried(true) }
+  }
+  function resort() {
+    commit((d) => { for (const f of resortable(d)) moveTxn(d, f.id, f.to) }, `${plural(fix.length, "payment")} re-sorted ✓`, { undo: true })
+    setShowFix(false)
+  }
   function move(id: string, desc: string, cat: BankCat, name?: string) {
     const label = (c: BankCat) => name ?? bankCatLabel(c, bank.custom)
     commit((d) => moveTxn(d, id, cat))
@@ -443,9 +501,10 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
             <span className="inline-flex min-w-0 items-center gap-1 font-medium">{r.label}{canOpen && <ChevronDown className={cn("size-3.5 flex-none text-muted-foreground transition-transform", open === r.cat && "rotate-180")} aria-hidden />}</span>
             <span className="num whitespace-nowrap"><b>{money(r.spent)}</b>{r.budget !== null && <span className="text-muted-foreground"> of {money(r.budget)}</span>}</span>
           </span>
-          <span className="relative block h-2 overflow-hidden rounded-full bg-secondary">
-            <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(Math.min(r.spent, max) / max) * 100}%`, background: colour }} />
-            {r.budget !== null && <span className="absolute inset-y-0 w-[2px] bg-foreground/70" style={{ left: `calc(${(r.budget / max) * 100}% - 1px)` }} aria-hidden />}
+          {/* The bar ends where the spending or the monthly amount ends: grey is what's left of the amount, and over it, a mark shows where the amount was */}
+          <span className="relative block h-2 rounded-full bg-secondary" style={{ width: `${Math.max(1.5, (Math.max(r.spent, r.budget || 0) / max) * 100)}%` }}>
+            <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(r.spent / Math.max(r.spent, r.budget || 0, 0.01)) * 100}%`, background: colour }} />
+            {r.budget !== null && r.spent > r.budget + 0.005 && r.budget > 0 && <span className="absolute -inset-y-0.5 w-[2px] rounded-full bg-card" style={{ left: `calc(${(r.budget / r.spent) * 100}% - 1px)` }} aria-hidden />}
           </span>
           {badge && <span className={cn("text-[12px] font-medium", tone === "good" ? "text-ok-ink" : "text-danger-ink")}>{badge}</span>}
         </button>
@@ -511,6 +570,34 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
           {notes.some((n) => n.tone === "warn") && <li className="px-1 text-[11.5px] text-muted-foreground">Worked out from your statements and goals, as if this month carried on. A guide, not financial advice.</li>}
         </ul>
       )}
+      {(fix.length > 0 || (lookable.length > 0 && !tried)) && (
+        <div className="mt-4 grid gap-2 rounded-xl bg-secondary px-4 py-3 text-[13.5px]">
+          {fix.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span><b>{plural(fix.length, "payment")}</b> in Subscriptions or Other {fix.length === 1 ? "looks" : "look"} like something else now.</span>
+              <span className="flex gap-1.5">
+                <Button size="sm" variant="ghost" onClick={() => setShowFix(!showFix)} aria-expanded={showFix}>{showFix ? "Hide" : "See them"}</Button>
+                <Button size="sm" onClick={resort}>Re-sort them</Button>
+              </span>
+            </div>
+          )}
+          {showFix && fix.length > 0 && (
+            <ul className="grid divide-y rounded-lg bg-card px-3 text-[12.5px]" aria-label="Payments to re-sort">
+              {fix.slice(0, 30).map((f) => (
+                <li key={f.id} className="flex flex-wrap justify-between gap-x-3 py-1.5"><span className="min-w-0 truncate">{f.desc}</span><span className="text-muted-foreground">{bankCatLabel(f.from, bank.custom)} → <b className="text-foreground">{bankCatLabel(f.to, bank.custom)}</b></span></li>
+              ))}
+              {fix.length > 30 && <li className="py-1.5 text-muted-foreground">and {fix.length - 30} more</li>}
+            </ul>
+          )}
+          {lookable.length > 0 && !tried && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span><b>{plural(lookable.length, "payee")}</b> in Other we don’t recognise. Look them up on the web?</span>
+              <Button size="sm" variant="outline" onClick={lookUp} disabled={looking}>{looking ? <Loader2 className="animate-spin" /> : <Search />} {looking ? "Looking them up…" : "Look them up"}</Button>
+            </div>
+          )}
+          {lookable.length > 0 && !tried && <span className="text-[11.5px] text-muted-foreground">Only the shop names are sent, to Claude AI (Anthropic), which searches the web for what each business is. Not amounts, dates or anything else, and never payments to people. Its answers can be wrong, so check them.</span>}
+        </div>
+      )}
       {other && otherShare >= 0.1 && lines.length > 0 && open !== "other" && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-[13.5px]">
           <span><b className="num">{money(other.spent)}</b> ({Math.round(otherShare * 100)}% of your spending) is in Other. Sort it once and KASA.Rx remembers each payee.</span>
@@ -544,7 +631,7 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
         </div>
       )}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
-        <span>The line on each bar is your monthly amount. Categories are a best guess from each payee’s name: tap a category to move a payment.</span>
+        <span>Each bar ends at your monthly amount, or what you spent if that’s more. Categories are a best guess from each payee’s name: tap a category to move a payment.</span>
         <button type="button" onClick={onForget} className="inline-flex items-center gap-1 font-medium hover:text-foreground"><Trash2 className="size-3.5" aria-hidden /> Forget {monthLabel(ym)}</button>
       </div>
     </Panel>

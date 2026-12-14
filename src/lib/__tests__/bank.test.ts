@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
+  resortable, addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type BankCat, type Invoice } from "../model"
@@ -56,7 +56,7 @@ describe("categories", () => {
     expect(guessCat("GPHC FEE")).toBe("work")
     expect(guessCat("SOMETHING ODD")).toBe("other")
     expect(guessCat("VISA PURCHASE CURRENT ACCOUNT")).toBe("other") // not an ISA, not rent
-    expect(guessCat("UBER EATS")).toBe("lifestyle")
+    expect(guessCat("UBER EATS")).toBe("food")
     expect(guessCat("UBER TRIP")).toBe("transport")
     expect(guessCat("TESCO STORES 3021", { "tesco stores": "shopping" })).toBe("shopping")
   })
@@ -175,16 +175,51 @@ describe("monthly totals", () => {
     // Named in the outgoing ("insurance"), so their car insurance line wins over the generic Insurance guess
     expect(r[1]).toMatchObject({ cat: "transport", why: "bill" })
     expect(r[2]).toMatchObject({ cat: "housing", why: "learned" })
-    expect(r[3]).toMatchObject({ cat: "subscriptions", why: "type" })
+    // "Card subscription" is how some banks show any card payment: not a subscription unless it comes back monthly
+    expect(r[3]).toMatchObject({ cat: "other", why: "none" })
     expect(r[4]).toMatchObject({ cat: "other", why: "none", regular: 25 })
     expect(r[5]).toMatchObject({ cat: "food", why: "known", sure: true })
+  })
+  it("knows takeaways and garages, whatever the bank calls the payment, and what a looked-up payee is", () => {
+    expect(guessCat("CARD SUBSCRIPTION DOMINOS PIZZA")).toBe("food")
+    expect(guessCat("CARD SUBSCRIPTION PEPES PIRI PIRI")).toBe("food")
+    expect(guessCat("CARD SUBSCRIPTION PHOENIX AUTOTECH")).toBe("transport")
+    expect(guessCat("DIRECT DEBIT ADMIRAL MOTOR INSURANCE")).toBe("insurance")
+    expect(guessCat("CARD PAYMENT TO JUST EAT")).toBe("food")
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), looked: { "zxq trading": { cat: "shopping", what: "Phone accessories shop" } } }
+    const [r] = smartCats(d, [{ date: "2026-12-02", desc: "CARD SUBSCRIPTION ZXQ TRADING", amount: -9 }])
+    expect(r).toMatchObject({ cat: "shopping", why: "looked", sure: true })
+    expect(r.note).toBe("Looked up: Phone accessories shop.")
+    // Their own choice still wins
+    expect(smartCats(d, [{ date: "2026-12-02", desc: "ZXQ TRADING", amount: -9 }], { "zxq trading": "health" })[0].cat).toBe("health")
+  })
+  it("re-sorts kept payments the app now knows better, leaving their own choices alone", () => {
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), rules: { "phoenix autotech": "other" }, looked: { "zxq gadgets ltd": { cat: "shopping", what: "Phone shop" } } }
+    const t = (id: string, date: string, desc: string, cat: BankCat) => ({ id, date, desc, amount: -10, cat })
+    d.bankTxns = [
+      t("1", "2026-12-01", "CARD SUBSCRIPTION DOMINOS PIZZA", "subscriptions"),
+      t("2", "2026-12-02", "CARD SUBSCRIPTION PHOENIX AUTOTECH", "other"),
+      t("3", "2026-12-03", "CARD SUBSCRIPTION ZXQ GADGETS LTD", "other"),
+      t("4", "2026-12-04", "CARD SUBSCRIPTION ODDNAME", "subscriptions"),
+      t("5", "2026-11-05", "CARD SUBSCRIPTION MONTHLYAPP", "subscriptions"), t("6", "2026-12-05", "CARD SUBSCRIPTION MONTHLYAPP", "subscriptions"),
+      t("7", "2026-12-06", "NETFLIX.COM", "subscriptions"),
+    ]
+    expect(resortable(d).map((f) => [f.id, f.to])).toEqual([["1", "food"], ["3", "shopping"], ["4", "other"]])
+  })
+  it("a card subscription that comes back every month is a subscription", () => {
+    const d = newData("T")
+    d.bankTxns = [{ id: "a", date: "2026-11-02", desc: "CARD SUBSCRIPTION SOMEAPP LTD", amount: -4.99, cat: "other" }]
+    const [r] = smartCats(d, [{ date: "2026-12-02", desc: "CARD SUBSCRIPTION SOMEAPP LTD", amount: -4.99 }], {})
+    expect(r).toMatchObject({ cat: "subscriptions", why: "type", regular: 4.99 })
   })
   it("payee keys leave out how it was paid and the reference, and old saved rules still apply", () => {
     expect(pk("FASTER PAYMENT Cecilia Adomako (From W Adomako)")).toBe("cecilia adomako")
     expect(pk("CARD SUBSCRIPTION PAYPAL *PAYPAL CREDIT")).toBe("paypal credit")
     expect(guessCat("FASTER PAYMENT Cecilia Adomako", { "faster cecilia adomako": "housing" })).toBe("housing")
     // Another card subscription isn't caught by the "subscription" word of a rule
-    expect(guessCat("CARD SUBSCRIPTION SOMEAPP", { "paypal credit": "debt" })).toBe("subscriptions")
+    expect(guessCat("CARD SUBSCRIPTION SOMEAPP", { "paypal credit": "debt" })).toBe("other")
   })
   it("two accounts in the same month: both counted, and a move between them isn't spending or income", () => {
     const d = newData("T")
@@ -217,7 +252,8 @@ describe("monthly totals", () => {
     d.bankTxns = [
       t("1", "2026-09-05", "NETFLIX.COM", -10.99), t("2", "2026-10-05", "NETFLIX.COM", -10.99), t("3", "2026-11-05", "NETFLIX.COM", -10.99), t("4", "2026-12-05", "NETFLIX.COM", -12.99),
       t("5", "2025-12-10", "AMAZON PRIME", -95), t("6", "2026-12-10", "AMAZON PRIME", -95),
-      t("7", "2026-12-12", "CARD SUBSCRIPTION NEWAPP", -4.99, "other"),
+      t("7", "2026-12-12", "CARD SUBSCRIPTION NEWAPP", -4.99),
+      t("10", "2026-12-12", "CARD SUBSCRIPTION DOMINOS PIZZA", -24.99, "other"),
       t("8", "2026-09-20", "SPOTIFY", -11.99),
       t("9", "2026-12-01", "CARD SUBSCRIPTION PAYPAL CREDIT", -350, "debt"),
     ]
@@ -282,13 +318,13 @@ import { addCustomCat, forgetMonthAll, fromBankCategory, moveTxn, removeCustomCa
 import { assembleDocs, buildDocs } from "../model"
 describe("sorting payments", () => {
   it("looks past card machine and payment firm names, knows more shops, and uses the bank's own category", () => {
-    expect(guessCat("SUMUP *JOES CAFE LONDON")).toBe("lifestyle")
+    expect(guessCat("SUMUP *JOES CAFE LONDON")).toBe("food")
     expect(guessCat("PAYPAL *VINTED")).toBe("shopping")
-    expect(guessCat("CARD PAYMENT TO WAGAMAMA ON 03 DEC")).toBe("lifestyle")
+    expect(guessCat("CARD PAYMENT TO WAGAMAMA ON 03 DEC")).toBe("food")
     expect(guessCat("SCREWFIX DIRECT")).toBe("shopping")
     expect(guessCat("SQ *SMITHS BUTCHER")).toBe("food")
     expect(guessCat("ABC TRADING 123", {}, "Groceries")).toBe("food")
-    expect(guessCat("ABC TRADING 123", {}, "EATING_OUT")).toBe("lifestyle")
+    expect(guessCat("ABC TRADING 123", {}, "EATING_OUT")).toBe("food")
     expect(guessCat("ABC TRADING 123", {}, "Personal care")).toBe("health")
     expect(fromBankCategory("General")).toBeNull()
   })

@@ -267,6 +267,8 @@ export type BankState = {
   seen: string[]
   /** Their own category for a payee (by a simplified payee name). */
   rules: Record<string, BankCat>
+  /** What a payee turned out to be when they looked it up (by the same simplified name): "Car repair garage". */
+  looked?: Record<string, { cat: BankCat; what: string }>
   /** Their own categories. */
   custom?: CustomCat[]
   /** Names of the accounts they upload statements for ("Monzo", "Barclays current"). */

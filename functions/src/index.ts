@@ -11,6 +11,7 @@ import { ANTHROPIC_API_KEY } from "./board.js"
 export { hmrcStart, hmrcFinish, hmrcStatus, hmrcDisconnect, hmrcCall, hmrcTestUser } from "./hmrc.js"
 export { readShift, findPharmacy, postShifts, registerInterest, updateInterest, pinPharmacy, shiftAlerts, verificationEmails } from "./board.js"
 export { companySearch, companyLookup } from "./companies.js"
+export { lookupPayees } from "./payees.js"
 export { linkEventPush, addCompanyEmail, confirmCompanyEmail, removeCompanyEmail, syncCompanyInvoices, companyReminders } from "./company.js"
 
 initializeApp()

@@ -165,15 +165,33 @@ function stripProcessor(d: string) {
   return d.replace(/^(card payment to |card purchase |contactless |pos |visa |vis |)/, "")
     .replace(/^(sumup|sq|zettle_?|izettle|iz|paypal|pp|crv|sp|tst|google|apple pay|amznmktplace|lsp|wpy|ptp)\s?\*\s?/, "")
 }
+export type LookedUp = { cat: BankCat; what: string }
+/** The name sent to look a payee up: the shop's name only, without how it was paid, references or numbers. */
+export function lookupName(desc: string) {
+  return stripProcessor(desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ").replace(/^(so|dd|ddr|bp|fpo|fpi|bgc|vis|visa|cr|dr|tfr|chq|pos|bacs|dpc|obp|cpt)\s+/, "").trim())
+    .replace(/^(to|from)\s+/, "").replace(/\b(on|ref|card)\b.*\d.*$/, " ").replace(/[^a-z&' ]/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 4).join(" ").slice(0, 50)
+}
+/**
+ * Payees worth looking up: ones we couldn't sort, that look like a business. Payments to people (a bank
+ * transfer to a name, or their own name) are never sent.
+ */
+export function canLookUp(desc: string, own: [string, string][]) {
+  const n = lookupName(desc)
+  if (n.length < 3 || namesYou(desc, own)) return false
+  const toPerson = /faster payment|standing order|bank transfer|^(fpo|so|tfr|bacs)\b|transfer to/i.test(desc)
+  return !toPerson || /\b(ltd|limited|plc|llp|services|group|uk|co|company|motors|garage|shop|store|stores|centre|center)\b/i.test(desc)
+}
 // Common UK payees, checked in order (first match wins). A guess: they can change it.
 const RULES: [RegExp, BankCat][] = [
   [/hmrc|hm revenue|self assessment/, "tax"],
   [/gphc|general pharmaceutical|\brps\b|royal pharmaceutical|\bpda\b|indemnity|cppe|nhs pension/, "work"],
   [/\brent\b|mortgage|letting|estate agent|landlord/, "housing"],
   [/council tax|octopus|british gas|\bedf\b|e\.on|\beon next\b|\bovo\b|scottish power|\bsse\b|thames water|severn trent|anglian water|united utilities|yorkshire water|water|bt group|\bbt\b|virgin media|\bsky\b|talktalk|plusnet|tv licen|vodafone|\bee\b|\bo2\b|\bthree\b|giffgaff|tesco mobile|id mobile/, "bills"],
-  [/tesco|sainsbury|asda|morrisons|aldi|lidl|waitrose|\bco-?op\b|iceland|m&s food|marks.*food|ocado|farmfoods|budgens|spar\b|londis|nisa|costcutter|one stop|premier stores|booths|whole foods|getir|gorillas|zapp|milk ?& ?more|abel ?& ?cole|hello ?fresh|gousto|mindful chef|butcher|bakery|greengrocer|supermarket|food ?store|mini ?market|convenience/, "food"],
-  [/\btfl\b|trainline|national rail|\buber\b(?! eats)|\bbolt\b|addison lee|\bshell\b|\bbp\b|\besso\b|texaco|\bjet\b|\bgulf\b|petrol|fuel|parking|ringgo|paybyphone|dvla|congestion|ulez|stagecoach|arriva|first bus|avanti|\blner\b|\bgwr\b|southern|southeastern|thameslink|northern rail|scotrail|transport for|merseyrail|metrolink|\bnct\b|national express|megabus|\bcitymapper|zipcar|enterprise rent|hertz|europcar|\bkwik ?fit|halfords|\bmot\b|car wash|\bevri\b|pod point|bp pulse|instavolt|\bionity|tesla|\bnjp\b|\bapcoa|\bncp\b|justpark|q-?park|\bmfg\b|\brontec|\bmotor fuel|\bsainsburys? petrol|\btesco pfs|\bpfs\b|service station|\bdart charge|\btoll/, "transport"],
   [/insurance|aviva|admiral|direct line|churchill|hastings|lv=|legal & general|vitality/, "insurance"],
+  [/tesco|sainsbury|asda|morrisons|aldi|lidl|waitrose|\bco-?op\b|iceland|m&s food|marks.*food|ocado|farmfoods|budgens|spar\b|londis|nisa|costcutter|one stop|premier stores|booths|whole foods|getir|gorillas|zapp|milk ?& ?more|abel ?& ?cole|hello ?fresh|gousto|mindful chef|butcher|bakery|greengrocer|supermarket|food ?store|mini ?market|convenience/, "food"],
+  // Eating out and takeaways are food too
+  [/restaurant|\bcafe\b|\bcaf[eé]\b|coffee|costa|starbucks|\bpret\b|greggs|nando|mcdonald|\bkfc\b|burger|pizza|domino|papa ?john|pizza ?hut|pepe'?s|\bpepes\b|wingstop|popeyes|taco bell|german doner|chicken cottage|morley'?s|slim chickens|tim hortons|krispy kreme|\bwendy'?s|\bfive guys|deliveroo|just ?eat|uber ?eats|wagamama|toby carvery|harvester|\bleon\b|itsu|wasabi|\bsubway\b|tortilla|chipotle|dishoom|caffe nero|\bnero\b|black sheep|gail'?s|joe ?& ?the ?juice|\bkitchen|\bgrill|\bdiner\b|takeaway|take away|kebab|chicken|\bperi\b|curry|tandoori|balti|noodle|sushi|\bthai\b|chinese|indian|turkish|lebanese|tapas|\bwok\b|fish ?(and|&|n) ?chips|chippy|\bbistro|\bbrasserie|\btrattoria|\bpizzeria|\bdessert|gelato|ice cream|\bwaffle|\bdonut|doughnut|\bbagel|\bbakehouse|\bpatisserie|bubble tea|boba|\bjuice bar|\bsandwich|\bfood\b|\beats?\b|\bcatering/, "food"],
+  [/\btfl\b|trainline|national rail|\buber\b(?! eats)|\bbolt\b|addison lee|\bshell\b|\bbp\b|\besso\b|texaco|\bjet\b|\bgulf\b|petrol|fuel|parking|ringgo|paybyphone|dvla|congestion|ulez|stagecoach|arriva|first bus|avanti|\blner\b|\bgwr\b|southern|southeastern|thameslink|northern rail|scotrail|transport for|merseyrail|metrolink|\bnct\b|national express|megabus|\bcitymapper|zipcar|enterprise rent|hertz|europcar|\bkwik ?fit|halfords|\bmot\b|car wash|\bevri\b|pod point|bp pulse|instavolt|\bionity|tesla|\bnjp\b|\bapcoa|\bncp\b|justpark|q-?park|\bmfg\b|\brontec|\bmotor fuel|\bsainsburys? petrol|\btesco pfs|\bpfs\b|service station|\bdart charge|\btoll|autotech|auto ?centre|\bautos?\b|\bmotors?\b|garage|tyres?|\bexhausts?\b|\bbodyshop|body ?repairs|car ?parts|euro ?car ?parts|gsf car|\bmechanic|\bservicing|\bvalet|\bcar ?care|\bcar ?hire|\btaxi|\bcabs?\b|\bfree ?now|\bgett\b|\blime\b|\bvoi\b|\bbus\b|\brail\b|\btrains?\b|\bcoach(es)?\b/, "transport"],
   [/netflix|spotify|disney|amazon prime|prime video|apple\.com|icloud|google storage|youtube premium|now tv|audible|patreon|microsoft 365|adobe|chatgpt|openai|\bclaude\.ai|anthropic|dropbox|canva|linkedin premium|duolingo|headspace|calm\.com|strava|peloton|\bdazn|britbox|paramount|apple music|amazon music|deezer|tidal|kindle unlimited|xbox|playstation|nintendo|\bsteam\b|twitch|onlyfans|substack|medium\.com|the times|guardian|telegraph|economist|ft\.com|nyt/, "subscriptions"],
   [/pharmacy|boots|superdrug|dentist|dental|optician|specsavers|gym|puregym|the gym|david lloyd|nuffield|virgin active|bannatyne|everyone active|better leisure|anytime fitness|f45|barry'?s|hairdress|barber|salon|\bnails?\b|beauty|lloyds pharmacy|well pharmacy|holland ?& ?barrett|\bvision express|physio|chiropract|\bbupa\b|\bspire\b|\bnhs\b(?!.*pension)|prescription|\bdoctor|\bgp\b|clinic/, "health"],
   [/nursery|childcare|school/, "childcare"],
@@ -181,16 +199,16 @@ const RULES: [RegExp, BankCat][] = [
   [/pension|\bnest\b|aviva pension/, "pension"],
   [/\bisa\b|vanguard|trading 212|freetrade|hargreaves|aj bell|moneybox|\bchip\b|\bplum\b|nutmeg/, "isa"],
   [/savings|saver|\bpots?\b|\bvault\b|round ?up|transfer (to|from)|tfr (to|from)|(to|from) a\/c|own account|between accounts|internal transfer|moved (to|from)|money moved|to savings|from savings|\bstash\b/, "transfer"],
-  [/restaurant|cafe|coffee|costa|starbucks|\bpret\b|greggs|nando|mcdonald|\bkfc\b|burger|pizza|deliveroo|just eat|uber eats|\bpub\b|\bbar\b|cinema|odeon|\bvue\b|ticketmaster|airbnb|booking\.com|hotel|wagamama|wetherspoon|jd wetherspoon|toby carvery|harvester|five guys|\bleon\b|itsu|wasabi|subway|tortilla|chipotle|dishoom|caffe nero|\bnero\b|black sheep|gail'?s|joe ?& ?the ?juice|\bwhsmith|cineworld|picturehouse|everyman|bowling|hollywood bowl|\bseetickets|eventbrite|\bdice\.fm|skiddle|expedia|easyjet|ryanair|british airways|\bjet2|\btui\b|premier inn|travelodge|\bhilton|marriott|\bihg\b|holiday inn|restaurant|kitchen|grill|\bdiner\b|takeaway|kebab|chicken|curry|noodle|sushi|\bthai\b|tapas|brewery|\btavern|\binn\b|\barms\b|lounge|\bclub\b|bet365|paddy power|sky bet|william hill|ladbrokes|coral|betfair|national lottery|camelot/, "lifestyle"],
+  [/\bpub\b|\bbar\b|cinema|odeon|\bvue\b|ticketmaster|airbnb|booking\.com|hotel|wetherspoon|\bwhsmith|cineworld|picturehouse|everyman|bowling|hollywood bowl|\bseetickets|eventbrite|\bdice\.fm|skiddle|expedia|easyjet|ryanair|british airways|\bjet2|\btui\b|premier inn|travelodge|\bhilton|marriott|\bihg\b|holiday inn|brewery|\btavern|\binn\b|\barms\b|lounge|\bclub\b|bet365|paddy power|sky bet|william hill|ladbrokes|coral|betfair|national lottery|camelot/, "lifestyle"],
   [/amazon|amzn|ebay|argos|ikea|john lewis|primark|\bnext\b|asos|zara|h&m|currys|b&q|wickes|tk maxx|\btemu\b|shein|etsy|vinted|depop|\bboohoo|very\.co|\bjd sports|sports direct|decathlon|uniqlo|\bgap\b|river island|new look|matalan|\bdunelm|the range|\bhomebase|screwfix|toolstation|\bwilko|poundland|b&m|home bargains|\bhobbycraft|\bwaterstones|apple store|\bargos|\bselfridges|harrods|\bhm\b|\bmango\b|\bnike\b|adidas|\bschuh|clarks|\bpandora|\bsmyths|the entertainer|\bikea|\bwayfair|\bmade\.com|\bao\.com|\bvery\b|\bjohn lewis|\bm ?& ?s\b|marks (and|&) spencer|\bnext retail|\bebay|\baliexpress/, "shopping"],
   [/cash|\batm\b|withdrawal/, "cash"],
 ]
-export function guessCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string): BankCat {
-  return explainCat(desc, rules, bankCat).cat
+export function guessCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string, looked?: BankState["looked"]): BankCat {
+  return explainCat(desc, rules, bankCat, looked).cat
 }
 /** Why a payment got its category: a payee they sorted, a brand they sorted, a payee we know, or the bank's own category. */
-export type CatWhy = "rule" | "brand" | "known" | "bank" | "type" | "bill" | "learned" | "none"
-export function explainCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string): { cat: BankCat; why: CatWhy } {
+export type CatWhy = "rule" | "brand" | "known" | "bank" | "looked" | "type" | "bill" | "learned" | "none"
+export function explainCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string, looked?: BankState["looked"]): { cat: BankCat; why: CatWhy } {
   const k = payeeKey(desc), old = legacyKey(desc)
   if (k && rules[k]) return { cat: rules[k], why: "rule" }
   if (old && rules[old]) return { cat: rules[old], why: "rule" }
@@ -207,8 +225,9 @@ export function explainCat(desc: string, rules: BankState["rules"] = {}, bankCat
   for (const [re, c] of RULES) if (re.test(d) || re.test(plain) || re.test(named)) return { cat: c, why: "known" }
   const fromBank = bankCat && fromBankCategory(bankCat)
   if (fromBank) return { cat: fromBank, why: "bank" }
-  // How it was paid, when that says what it is
-  if (/\bcard subscription\b|\bsubscription\b/.test(d)) return { cat: "subscriptions", why: "type" }
+  // What it turned out to be when they looked it up
+  const lk = looked?.[k]
+  if (lk) return { cat: lk.cat, why: "looked" }
   return { cat: "other", why: "none" }
 }
 const GENERIC = new Set(["card", "payment", "transfer", "direct", "debit", "standing", "order", "faster", "bank", "online", "mobile", "cash", "refund", "interest", "charge", "the", "from", "subscription", "bill", "contactless", "purchase", "giro", "credit", "ltd", "limited", "plc", "and", "for", "ref", "uk", "gb", "london", "www", "com"])
@@ -216,7 +235,7 @@ const GENERIC = new Set(["card", "payment", "transfer", "direct", "debit", "stan
 export function fromBankCategory(raw: string): BankCat | null {
   const c = raw.toLowerCase().replace(/[_-]+/g, " ")
   const map: [RegExp, BankCat][] = [
-    [/grocer|supermarket/, "food"], [/eating out|restaurant|takeaway|entertainment|holiday|travel|leisure|lifestyle|going out|drinks|gambling/, "lifestyle"],
+    [/grocer|supermarket|eating out|restaurant|takeaway/, "food"], [/entertainment|holiday|travel|leisure|lifestyle|going out|drinks|gambling/, "lifestyle"],
     [/transport|fuel|petrol|\bcars?\b|parking|taxi/, "transport"], [/bills|utilities|services|phone|broadband|energy/, "bills"],
     [/shopping|clothes|home|household|gifts?/, "shopping"], [/personal care|health|medical|fitness|wellbeing/, "health"],
     [/subscription/, "subscriptions"], [/rent|mortgage|housing/, "housing"], [/insurance/, "insurance"], [/charity|donation/, "other"],
@@ -411,6 +430,28 @@ export function moveTxn(d: Data, id: string, cat: BankCat) {
   t.cat = cat
   if (m) applyLine(m, t, 1)
 }
+/**
+ * Kept payments in Subscriptions or Other that now look like something else (sorted before the app knew the
+ * payee, or looked up since). Payees they've sorted themselves are left alone. A card subscription that isn't
+ * paid in 2 or more months goes back to Other.
+ */
+export function resortable(d: Data): { id: string; desc: string; from: BankCat; to: BankCat }[] {
+  const bank = d.budget.bank
+  if (!bank) return []
+  const months = new Map<string, Set<string>>()
+  for (const t of d.bankTxns) if (t.amount < 0) { const k = payeeKey(t.desc); const s = months.get(k) || new Set(); s.add(t.date.slice(0, 7)); months.set(k, s) }
+  const out: { id: string; desc: string; from: BankCat; to: BankCat }[] = []
+  for (const t of d.bankTxns) {
+    if (t.amount >= 0 || (t.cat !== "subscriptions" && t.cat !== "other")) continue
+    const e = explainCat(t.desc, bank.rules, undefined, bank.looked)
+    if (e.why === "rule" || e.why === "brand") continue
+    let to: BankCat | null = null
+    if (e.why === "known" || e.why === "looked") to = e.cat
+    else if (t.cat === "subscriptions" && (months.get(payeeKey(t.desc))?.size || 0) < 2) to = "other"
+    if (to && to !== t.cat) out.push({ id: t.id, desc: t.desc, from: t.cat, to })
+  }
+  return out
+}
 /** Always put a payee in a category: remembered for future statements, and every kept line from them moved now. Returns how many moved. */
 export function setPayeeCat(d: Data, desc: string, cat: BankCat, direction: "out" | "in" = "out") {
   const bank = d.budget.bank
@@ -560,7 +601,7 @@ function payeeWords(desc: string, own: string[]) {
  * 3. otherwise, words shared with payments they've already sorted (at least 2, nearly all in one category);
  * 4. otherwise "other", noting when it's a regular payment (the same payee for a similar amount in 2+ months).
  */
-export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.budget.bank?.rules || {}): SmartCat[] {
+export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.budget.bank?.rules || {}, looked: BankState["looked"] = d.budget.bank?.looked || {}): SmartCat[] {
   const own = ownNames(d).flat()
   // What they've sorted before, word by word
   const seen = new Map<string, Map<BankCat, number>>()
@@ -589,7 +630,7 @@ export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.bu
   }
   const outs = d.budget.outgoings.filter((o) => Number(o.amount) > 0)
   return txns.map((t) => {
-    const base = explainCat(t.desc, rules, t.bankCat)
+    const base = explainCat(t.desc, rules, t.bankCat, looked)
     const reg = t.amount < 0 ? regular(t) : undefined
     const regNote = reg ? ` A regular payment: about ${money(reg)} a month.` : ""
     if (t.amount >= 0) return { ...base, note: "", sure: base.why !== "none" }
@@ -601,13 +642,16 @@ export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.bu
     const named = hits.filter((o) => tokens(o.name || "").some((w) => w.length >= 3 && words.includes(w)))
     const pick = named.length === 1 ? named[0] : new Set(hits.map((o) => o.cat)).size === 1 && (base.why === "none" || hits[0].cat === base.cat) ? hits[0] : null
     if (pick && (base.why === "none" || base.why === "type" || named.length === 1)) return { cat: pick.cat as BankCat, why: "bill" as CatWhy, note: `Same amount as “${pick.name || catName(pick.cat, d)}” (${money(Number(pick.amount))}) in what you pay each month.`, sure: true, regular: reg }
-    if (base.why !== "none") return { ...base, note: base.why === "known" ? `Recognised as ${catName(base.cat, d).toLowerCase()}.${regNote}` : base.why === "bank" ? `Your bank’s own category.${regNote}` : `Paid as a subscription.${regNote}`, sure: base.why !== "type", regular: reg }
+    if (base.why === "looked") return { ...base, note: `Looked up: ${looked[payeeKey(t.desc)]?.what || catName(base.cat, d).toLowerCase()}.${regNote}`, sure: true, regular: reg }
+    if (base.why !== "none" && base.why !== "type") return { ...base, note: base.why === "known" ? `Recognised as ${catName(base.cat, d).toLowerCase()}.${regNote}` : `Your bank’s own category.${regNote}`, sure: true, regular: reg }
     // 3. Words they've sorted before ("ADOMAKO" in Rent last month)
     const votes = new Map<BankCat, number>()
     let total = 0
     for (const w of words) for (const [c, n] of seen.get(w) || []) { votes.set(c, (votes.get(c) || 0) + n); total += n }
     const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]
     if (best && best[1] >= 2 && best[1] / total >= 0.8) return { cat: best[0], why: "learned" as CatWhy, note: `Like payments you put in ${catName(best[0], d)}.${regNote}`, sure: false, regular: reg }
+    // Paid by "card subscription": only a hint, and only a subscription if it comes back every month
+    if (reg && /\bsubscription\b/i.test(t.desc)) return { cat: "subscriptions" as BankCat, why: "type" as CatWhy, note: `Paid as a card subscription, about ${money(reg)} a month.`, sure: false, regular: reg }
     return { cat: "other" as BankCat, why: "none" as CatWhy, note: reg ? `Not sure. A regular payment: about ${money(reg)} a month.` : "Not sure: pick a category and it’s remembered.", sure: false, regular: reg }
   })
 }
@@ -632,7 +676,7 @@ export function subscriptions(d: Data) {
   const by = new Map<string, BankTxn[]>()
   for (const t of d.bankTxns) {
     if (t.amount >= 0) continue
-    if (!(t.cat === "subscriptions" || (t.cat === "other" && /subscription/i.test(t.desc)))) continue
+    if (t.cat !== "subscriptions") continue
     const k = payeeKey(t.desc) || t.desc.toLowerCase()
     by.set(k, [...(by.get(k) || []), t])
   }
