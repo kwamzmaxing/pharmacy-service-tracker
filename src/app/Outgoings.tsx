@@ -99,12 +99,13 @@ export function OutgoingsPanel({ list, setB, ask, plan, usesList }: { list: Outg
 
 const STATUS = {
   good: { icon: CheckCircle2, cls: "text-ok-ink", label: "Looks good" },
-  look: { icon: AlertCircle, cls: "text-warn", label: "Worth a look" },
+  look: { icon: AlertCircle, cls: "text-warn", label: "Room to improve" },
   unknown: { icon: HelpCircle, cls: "text-muted-foreground", label: "Can’t tell yet" },
 } as const
 
-export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB; onSection?: (s: "plan" | "goals") => void }) {
+export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB; onSection?: (s: "plan" | "goals" | "cashflow") => void }) {
   const { data, go } = useApp()
+  const [showGood, setShowGood] = useState(false)
   const checks = moneyCheck(data, sug, emergencyDone)
   if (!checks) return null
   const list = tips ? cutBackTips(sug) : []
@@ -113,18 +114,31 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
   return (
     <Panel title="Money check" aside="A guide, not financial advice">
       {hs && (
-        <div className="mb-3 flex items-center gap-4">
-          <div className="relative grid size-[72px] flex-none place-items-center" role="img" aria-label={`Health score ${hs.score} out of 100`}>
-            <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden>
-              <circle cx="18" cy="18" r="15.5" fill="none" stroke="hsl(var(--secondary))" strokeWidth="3.5" />
-              <circle cx="18" cy="18" r="15.5" fill="none" stroke={hs.score >= 75 ? "var(--series-paid)" : hs.score >= 50 ? "var(--pot-3)" : "hsl(var(--danger-ink))"} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${(hs.score / 100) * 97.4} 97.4`} />
-            </svg>
-            <span className="num text-[20px] font-semibold">{hs.score}</span>
+        <div className="mb-4 grid gap-4">
+          <div className="flex items-center gap-4">
+            <div className="relative grid size-[72px] flex-none place-items-center" role="img" aria-label={`Health score ${hs.score} out of 100`}>
+              <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden>
+                <circle cx="18" cy="18" r="15.5" fill="none" stroke="hsl(var(--secondary))" strokeWidth="3.5" />
+                <circle cx="18" cy="18" r="15.5" fill="none" stroke={hs.score >= 75 ? "var(--series-paid)" : hs.score >= 50 ? "var(--pot-3)" : "hsl(var(--danger-ink))"} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${(hs.score / 100) * 97.4} 97.4`} />
+              </svg>
+              <span className="num text-[20px] font-semibold">{hs.score}</span>
+            </div>
+            <div className="text-[13.5px]">
+              <b className="font-semibold">Health score {hs.score} out of 100</b>
+              <span className="block text-[12.5px] text-muted-foreground">{hs.score >= 75 ? "In good shape." : hs.score >= 50 ? "A solid base, with a few things to build on." : "A few things to sort out, one at a time."} Paying the bills and your tax count most.</span>
+            </div>
           </div>
-          <div className="text-[13.5px]">
-            <b className="font-semibold">Health score {hs.score} out of 100</b>
-            <span className="block text-[12.5px] text-muted-foreground">{hs.good} of the {hs.of} checks KASA.Rx can tell look good. It goes up as you fix the ones worth a look.</span>
-          </div>
+          {hs.next && (() => {
+            const c = hs.next.check, a = c.action!
+            const run = a.href ? undefined : () => (a.go ? go(a.go) : onSection?.(a.section!))
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 px-4 py-3 text-[13.5px]">
+                <span className="min-w-0"><span className="block text-[11.5px] font-semibold uppercase tracking-[0.06em] text-brand-ink">Most useful next step</span><b className="font-semibold">{a.text}</b><span className="text-muted-foreground"> · up to {hs.next.gain} points</span></span>
+                {a.href ? <Button asChild size="sm"><a href={a.href} target="_blank" rel="noopener noreferrer">Open <ExternalLink /></a></Button>
+                  : (a.go || onSection) && <Button size="sm" onClick={run}>Do it</Button>}
+              </div>
+            )
+          })()}
         </div>
       )}
       <p className="text-[13.5px]">
@@ -132,9 +146,8 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
           <span key={k}>{i > 0 && " · "}<b className={cn("font-medium", STATUS[k].cls)}>{count(k)}</b> {STATUS[k].label.toLowerCase()}</span>
         ))}
       </p>
-      <p className="mt-1 text-[12.5px] text-muted-foreground">Separate checks on the plan above (take-home {money(sug.plan.takeHome)} after tax and business costs). Each one is worth looking at on its own.</p>
       <ul className="mt-4 grid gap-2.5">
-        {checks.map((c) => {
+        {[...checks.filter((c) => c.status !== "good"), ...(showGood ? checks.filter((c) => c.status === "good") : [])].map((c) => {
           const S = STATUS[c.status], Icon = S.icon
           return (
             <li key={c.id} className="flex gap-3 rounded-xl bg-secondary/50 px-3.5 py-3">
@@ -152,6 +165,7 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
           )
         })}
       </ul>
+      {count("good") > 0 && <button type="button" onClick={() => setShowGood(!showGood)} aria-expanded={showGood} className="mt-2.5 text-[13px] font-medium text-brand-ink hover:underline">{showGood ? "Hide the ones that look good" : `Show the ${count("good")} that look good`}</button>}
       <label className="mt-5 flex items-center justify-between gap-4 border-t pt-4 text-[14px]">
         <span>Suggest where I could cut back<span className="block text-[12.5px] text-muted-foreground">Ideas worked out from your own figures.</span></span>
         <Switch checked={tips} onCheckedChange={(v) => setB((x) => void (x.tips = v))} />
@@ -162,7 +176,7 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
         </ul>
       )}
       <p className="mt-4 text-[12px] text-muted-foreground">
-        These are KASA.Rx’s own checks, not a validated measure of financial health, and the score isn’t a credit score: it’s simply the share of the checks above that look good, leaving out any it can’t tell. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
+        These are KASA.Rx’s own checks, not a validated measure of financial health, and the score isn’t a credit score. Each part counts for a share of it{hs && <>: {hs.areas.map((x) => `${x.label.toLowerCase()} ${x.weight}%`).join(", ")}</>}. Part marks are given for part of the way there (half your tax put aside counts for half), and parts it can’t tell yet are left out. Income that varies from month to month isn’t marked down when you have savings to cover it. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
       </p>
     </Panel>
   )

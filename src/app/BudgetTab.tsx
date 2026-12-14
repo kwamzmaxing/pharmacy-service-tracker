@@ -19,7 +19,6 @@ import { DebtsPanel } from "./Debts"
 import { MonthReport } from "./MonthReport"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
-import { SpendPanel } from "./SpendPanel"
 import { SalaryPanel } from "./SalaryPanel"
 import { CashFlowPanel } from "./CashFlow"
 import { BankPanel } from "./BankStatements"
@@ -89,6 +88,13 @@ export function BudgetTab() {
   const goalNote = gs.short > 0 ? <p className="text-[12.5px] text-warn">Your savings goals need {money(gs.short)} a month more than your split leaves for savings. {isCustom ? "Give a savings pot more in Plan, or lower a goal." : "Try a later date, or look at what you pay each month."}</p>
     : gs.shares.length ? <p className="text-[12.5px] text-muted-foreground">Your savings goals are shown as their own slices{isCustom ? `, taken from your savings and investing pots${goalFromFree > 0 ? ", then from what isn’t allocated yet" : ""}` : ", inside the savings pot"}. They update as you change them in Goals & savings.</p> : null
 
+  const view = spendView(spendPots, spendAmount, m.total)
+  const listedSpending = sug.plan.items.spending
+  const moneyProps = {
+    allowance: view.spend, committedAmt: sug.plan.committed.spending, committedNames: listedSpending.map((x) => x.name),
+    period: m.label, ym: b.basis === "next" ? nextYm : thisYm, basis: b.basis, slices, rows, total: m.total,
+    centreLabel: b.basis === "avg3" ? "Money in a month" : "Money in", hot, setHot, pots, amountOf, moved: b.moved, setB, goalNote, unallocated: view.free,
+  }
   function startOwnSplit(from: "suggestion" | "starter") {
     setB((x) => {
       x.custom = from === "suggestion" && sug.pots.length
@@ -118,9 +124,9 @@ export function BudgetTab() {
           {basisPicker}
           {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
           {m.total > 0 && pots.length > 0
-            ? <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />
+            ? <MoneyPanel {...moneyProps} onPlan={() => openOnWeb("?open=budget")} onCashflow={() => setAppSec("cashflow")} />
             : <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>}
-          {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} onSection={(x) => setAppSec(x === "plan" ? "split" : "goals")} />}
+          {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} onSection={(x) => setAppSec(x === "plan" ? "split" : x)} />}
           <YearSoFar />
           <MonthReport />
           <SalaryPanel />
@@ -182,33 +188,14 @@ export function BudgetTab() {
       )}
 
       {section === "overview" && <>
-        {m.total > 0 && pots.length > 0 && <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => setSection("plan")} />}
+        {m.total > 0 && pots.length > 0 && <MoneyPanel {...moneyProps} onPlan={() => setSection("plan")} onCashflow={() => setSection("cashflow")} />}
         <YearSoFar />
         <Ledger cells={[
           { label: "Money in", value: money(m.total), sub: b.basis === "avg3" ? `Monthly average, ${m.label}` : m.label },
           { label: "From invoices", value: money(m.invoices), sub: b.basis === "own" ? "Your figure" : b.basis === "next" ? "Expected to be paid" : b.basis === "month" && hasPlan(data, thisYm) ? "Paid, plus still expected" : "Paid in this period" },
           { label: "Other income", value: money(m.other), sub: b.basis === "next" || (b.basis === "month" && hasPlan(data, thisYm)) ? "In your plan" : b.incomes.length ? "Added below" : "None added yet" },
-          { label: "Saving & investing", value: m.total > 0 ? pctText((saving / m.total) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month` : "Once money comes in" },
+          { label: "Saving & investing", value: m.total > 0 && sug.plan.takeHome > 0 ? pctText((saving / sug.plan.takeHome) * 100) : "—", sub: m.total > 0 ? `${money(saving)} a month, of your take-home` : "Once money comes in" },
         ]} />
-        {m.total > 0 && pots.length > 0 && (
-          <Panel title={isCustom ? "Your split" : "Suggested split"} aside={<button type="button" onClick={() => setSection("plan")} className="text-[13px] font-medium text-brand-ink hover:underline">Change it →</button>}>
-            <div className="grid items-center gap-6 md:grid-cols-[220px_1fr] md:gap-10">
-              <Donut slices={slices} total={m.total} centreLabel={b.basis === "avg3" ? "Money in a month" : "Money in"} active={hot} onActive={setHot} />
-              <div className="grid gap-3">
-                <ul className="grid gap-1 text-[14px]" aria-label="Pots">
-                  {rows.map((r) => (
-                    <li key={r.id} onMouseEnter={() => setHot(r.id)} onMouseLeave={() => setHot(null)} className={cn("grid grid-cols-[12px_1fr_auto] items-baseline gap-x-3 rounded-lg px-2 py-1.5", r.sub && "ml-4", hot === r.id && "bg-secondary")}>
-                      <span className="size-3 translate-y-[1px] rounded-[3px]" style={{ background: r.color }} />
-                      <span className="min-w-0 truncate">{r.sub ? <><span className="text-muted-foreground">Goal: </span>{r.label}</> : r.label}</span>
-                      <span className="num whitespace-nowrap">{money(r.value)}</span>
-                    </li>
-                  ))}
-                </ul>
-                {goalNote}
-              </div>
-            </div>
-          </Panel>
-        )}
         {m.total <= 0 && (
           <Empty title={b.basis === "next" ? `Nothing expected yet for ${m.label.replace(", expected", "")}` : `No money in for ${b.basis === "avg3" ? "those months" : m.label}`}>
             <p className="mb-4">Mark invoices as paid, add other income in Plan, or plan with a figure of your own.</p>
@@ -220,7 +207,6 @@ export function BudgetTab() {
         )}
         {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} onSection={setSection} />}
         <MonthReport />
-        {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
       </>}
 
       {section === "plan" && <>
@@ -437,13 +423,10 @@ function PctBox({ value, label, onSave }: { value: number; label: string; onSave
 }
 
 /* ---------- tick off each pot as it's moved ---------- */
-function MoveMoney({ pots, amountOf, moved, setB, basisNote, ym }: {
-  pots: Pot[]; amountOf: (p: Pot) => number; moved: Budget["moved"]
-  setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void; basisNote: boolean; ym: string
-}) {
-  const done = new Set(moved[ym] || [])
-  const count = pots.filter((p) => done.has(p.id)).length
-  const toggle = (id: string, on: boolean) => setB((x) => {
+type SetB = (fn: (b: Budget) => void, message?: string, undo?: boolean) => void
+/** Tick a pot off as moved for the month (the tax pot also goes into the tax pot tracker on the Tax tab). */
+function moveToggle(setB: SetB, pots: Pot[], amountOf: (p: Pot) => number, ym: string) {
+  return (id: string, on: boolean) => setB((x) => {
     const list = new Set(x.moved[ym] || [])
     if (on) list.add(id)
     else list.delete(id)
@@ -457,6 +440,88 @@ function MoveMoney({ pots, amountOf, moved, setB, basisNote, ym }: {
       if (on && amount > 0) x.taxPot.push({ id: uid(), date: today(), amount, kind: "in", note: `${monthLabel(ym)} set-aside, from the Financial hub`, src })
     }
   }, pots.find((p) => p.id === id)?.kind === "tax" ? (on ? "Added to your tax pot on the Tax tab ✓" : "Taken out of your tax pot") : undefined)
+}
+
+/**
+ * The month in one block: what's free to spend (the Spending allowance, less the regular spending they've listed),
+ * against what's in their accounts today when known, and the split with a tick for each pot once it's moved.
+ */
+function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis, slices, rows, total, centreLabel, hot, setHot, pots, amountOf, moved, setB, goalNote, unallocated, onPlan, onCashflow }: {
+  allowance: number; committedNames: string[]; committedAmt: number; period: string; ym: string; basis: Budget["basis"]
+  slices: Slice[]; rows: (Slice & { sub?: boolean })[]; total: number; centreLabel: string; hot: string | null; setHot: (v: string | null) => void
+  pots: Pot[]; amountOf: (p: Pot) => number; moved: Budget["moved"]; setB: SetB; goalNote: React.ReactNode; unallocated: number
+  onPlan: () => void; onCashflow: () => void
+}) {
+  const { data } = useApp()
+  const done = new Set(moved[ym] || [])
+  const toggle = moveToggle(setB, pots, amountOf, ym)
+  const count = pots.filter((p) => done.has(p.id)).length
+  const committed = Math.min(allowance, committedAmt), free = Math.max(0, allowance - committed)
+  const startAmt = data.budget.cashStart?.amount ?? data.budget.bank?.balance?.amount
+  const startDate = data.budget.cashStart?.date ?? data.budget.bank?.balance?.date
+  const forMonth = basis === "month" || basis === "next"
+  const cell = "grid content-start gap-0.5 rounded-xl px-4 py-3"
+  return (
+    <Panel title={`Your money · ${period}`} aside={<span className="text-[13px] text-muted-foreground">{count} of {pots.length} moved · <button type="button" onClick={onPlan} className="font-medium text-brand-ink hover:underline">Change split →</button></span>}>
+      <div className="grid gap-2 sm:grid-cols-3">
+        <div className={cn(cell, "bg-secondary/60")}>
+          <span className="text-[12.5px] text-muted-foreground">Spending allowance</span>
+          <span className="num text-[20px] font-medium">{money(allowance)}</span>
+          <span className="text-[12px] text-muted-foreground">Your Spending pot</span>
+        </div>
+        <div className={cn(cell, "bg-secondary/60")}>
+          <span className="text-[12.5px] text-muted-foreground">Already committed</span>
+          <span className="num text-[20px] font-medium">{money(committed)}</span>
+          <span className="text-[12px] text-muted-foreground">{committedNames.length ? `Regular spending you’ve listed: ${committedNames.slice(0, 4).join(", ")}${committedNames.length > 4 ? "…" : ""}` : "No regular spending listed"}</span>
+        </div>
+        <div className={cn(cell, free > 0 ? "bg-ok-tint" : "bg-warn-tint")}>
+          <span className={cn("text-[12.5px] font-semibold", free > 0 ? "text-ok-ink" : "text-warn")}>Free to spend</span>
+          <span className="num font-display text-[26px] font-medium leading-tight">{money(free)}</span>
+          <span className="text-[12px] text-muted-foreground">{free > 0 ? "Left of the allowance for anything else" : "The allowance is all committed"}</span>
+        </div>
+      </div>
+      <p className="mt-3 text-[12.5px] text-muted-foreground">
+        {forMonth ? `For the whole of ${period.replace(/, expected$/, "")}` : "A month’s worth"}, as the money comes in: not what you can spend today.{" "}
+        {typeof startAmt === "number"
+          ? <>In your accounts today: <b className="num font-semibold text-foreground">{money(startAmt)}</b>{startDate ? ` (as of ${fmtDate(startDate)})` : ""}. <button type="button" onClick={onCashflow} className="font-medium text-brand-ink hover:underline">See your cash flow →</button></>
+          : <>KASA.Rx can’t see your bank balance. <button type="button" onClick={onCashflow} className="font-medium text-brand-ink hover:underline">Add today’s balance in Cash flow →</button></>}
+      </p>
+      <div className="mt-5 grid items-center gap-6 border-t pt-5 md:grid-cols-[200px_1fr] md:gap-10">
+        <Donut slices={slices} total={total} centreLabel={centreLabel} active={hot} onActive={setHot} />
+        <div className="grid gap-2">
+          <p className="text-[12.5px] text-muted-foreground">Where the money goes. Tick each one off once you’ve moved it at your bank.</p>
+          <ul className="grid gap-0.5 text-[14px]" aria-label="Your split">
+            {rows.map((r) => {
+              const pot = pots.find((p) => p.id === r.id), on = pot ? done.has(pot.id) : false
+              return (
+                <li key={r.id} onMouseEnter={() => setHot(r.id)} onMouseLeave={() => setHot(null)} className={cn("rounded-lg", r.sub && "ml-8", hot === r.id && "bg-secondary")}>
+                  <label className={cn("grid grid-cols-[auto_12px_1fr_auto] items-center gap-x-3 px-2 py-1.5", pot && "cursor-pointer")}>
+                    {pot ? <Checkbox checked={on} onCheckedChange={(v) => toggle(pot.id, v === true)} aria-label={`Moved ${r.label}`} /> : <span className="size-4" aria-hidden />}
+                    <span className="size-3 rounded-[3px]" style={{ background: r.color }} />
+                    <span className={cn("min-w-0 truncate", on && "text-muted-foreground line-through")}>{r.sub ? <><span className="text-muted-foreground">Goal: </span>{r.label}</> : r.label}</span>
+                    <span className={cn("num whitespace-nowrap", on && "text-muted-foreground")}>{money(r.value)}</span>
+                  </label>
+                </li>
+              )
+            })}
+            <li className="grid grid-cols-[auto_12px_1fr_auto] gap-x-3 border-t px-2 pt-2 font-medium"><span className="size-4" aria-hidden /><span aria-hidden /><span>{centreLabel}</span><span className="num">{money(total)}</span></li>
+          </ul>
+          {unallocated > 0 && <p className="text-[12.5px] text-muted-foreground">{money(unallocated)} isn’t in any pot yet. <button type="button" className="font-medium text-brand-ink hover:underline" onClick={onPlan}>Share it out in Plan</button>.</p>}
+          {goalNote}
+        </div>
+      </div>
+      <p className="mt-4 text-[12px] text-muted-foreground">An estimate from your recorded payments and your split, not your bank balance. Check what’s actually there before you spend.</p>
+    </Panel>
+  )
+}
+
+function MoveMoney({ pots, amountOf, moved, setB, basisNote, ym }: {
+  pots: Pot[]; amountOf: (p: Pot) => number; moved: Budget["moved"]
+  setB: (fn: (b: Budget) => void, message?: string, undo?: boolean) => void; basisNote: boolean; ym: string
+}) {
+  const done = new Set(moved[ym] || [])
+  const count = pots.filter((p) => done.has(p.id)).length
+  const toggle = moveToggle(setB, pots, amountOf, ym)
   return (
     <Panel title="Move your money" aside={`${monthLabel(ym)} · ${count} of ${pots.length} done`}>
       <p className="mb-4 text-[13.5px] text-muted-foreground">

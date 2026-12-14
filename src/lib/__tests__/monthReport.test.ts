@@ -26,11 +26,22 @@ describe("monthly report", () => {
 })
 
 describe("health score", () => {
-  const c = (status: MoneyCheckItem["status"]): MoneyCheckItem => ({ id: "tax", title: "", text: "", status })
-  it("is the share of checks it can tell that look good", () => {
-    expect(healthScore([c("good"), c("good"), c("look"), c("good"), c("unknown")])).toEqual({ score: 75, good: 3, of: 4 })
+  const c = (status: MoneyCheckItem["status"], area?: MoneyCheckItem["area"], points?: number, act = false): MoneyCheckItem =>
+    ({ id: "tax", title: area || "", text: "", status, area, points, action: act ? { text: "Fix " + area } : undefined })
+  it("weights the parts: bills and tax count most, with part marks", () => {
+    const hs = healthScore([
+      c("good", "cashflow", 1), c("look", "tax", 0.5, true), c("look", "emergency", 0, true), c("good", "debt", 1), c("look", "income", 0.5, true), c("unknown", "saving"),
+    ])!
+    // (25×1 + 20×½ + 15×0 + 15×1 + 10×½) ÷ 85 (saving isn't known, so its 10 is left out)
+    expect(hs.score).toBe(65)
+    // The emergency fund would add the most: 15 of the 85
+    expect(hs.next!.check.area).toBe("emergency")
+    expect(hs.next!.gain).toBe(18)
+  })
+  it("an area with two checks counts their average", () => {
+    expect(healthScore([c("good", "cashflow", 1), c("look", "cashflow", 0.5), c("good", "tax", 1), c("good", "debt", 1)])!.score).toBe(Math.round(((25 * 0.75 + 20 + 15) / 60) * 100))
   })
   it("needs at least three checks it can tell", () => {
-    expect(healthScore([c("good"), c("unknown"), c("look")])).toBeNull()
+    expect(healthScore([c("good", "tax", 1), c("unknown", "debt"), c("look", "saving", 0)])).toBeNull()
   })
 })
