@@ -10,7 +10,7 @@ import { catLabel, cutBackTips, KIND_COLOR, OUT_CATS, type Plan, type Suggestion
 import { cn } from "@/lib/utils"
 import { Panel } from "./bits"
 import { useApp } from "./ctx"
-import { LINKS, moneyCheck, type CheckStatus } from "@/lib/moneyCheck"
+import { LINKS, healthScore, moneyCheck, type CheckStatus } from "@/lib/moneyCheck"
 
 type SetB = (fn: (b: Budget) => void, message?: string, undo?: boolean) => void
 const QUICK: OutCat[] = ["housing", "bills", "food", "transport", "subscriptions", "health", "debt", "emergency", "savings", "isa", "pension", "childcare", "insurance"]
@@ -109,14 +109,30 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
   if (!checks) return null
   const list = tips ? cutBackTips(sug) : []
   const count = (k: CheckStatus) => checks.filter((c) => c.status === k).length
+  const hs = healthScore(checks)
   return (
     <Panel title="Money check" aside="A guide, not financial advice">
+      {hs && (
+        <div className="mb-3 flex items-center gap-4">
+          <div className="relative grid size-[72px] flex-none place-items-center" role="img" aria-label={`Health score ${hs.score} out of 100`}>
+            <svg viewBox="0 0 36 36" className="absolute inset-0 -rotate-90" aria-hidden>
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke="hsl(var(--secondary))" strokeWidth="3.5" />
+              <circle cx="18" cy="18" r="15.5" fill="none" stroke={hs.score >= 75 ? "var(--series-paid)" : hs.score >= 50 ? "var(--pot-3)" : "hsl(var(--danger-ink))"} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={`${(hs.score / 100) * 97.4} 97.4`} />
+            </svg>
+            <span className="num text-[20px] font-semibold">{hs.score}</span>
+          </div>
+          <div className="text-[13.5px]">
+            <b className="font-semibold">Health score {hs.score} out of 100</b>
+            <span className="block text-[12.5px] text-muted-foreground">{hs.good} of the {hs.of} checks KASA.Rx can tell look good. It goes up as you fix the ones worth a look.</span>
+          </div>
+        </div>
+      )}
       <p className="text-[13.5px]">
         {(["good", "look", "unknown"] as const).filter((k) => count(k)).map((k, i) => (
           <span key={k}>{i > 0 && " · "}<b className={cn("font-medium", STATUS[k].cls)}>{count(k)}</b> {STATUS[k].label.toLowerCase()}</span>
         ))}
       </p>
-      <p className="mt-1 text-[12.5px] text-muted-foreground">Separate checks on the plan above (take-home {money(sug.plan.takeHome)} after tax and business costs). There’s no overall score: each one is worth looking at on its own.</p>
+      <p className="mt-1 text-[12.5px] text-muted-foreground">Separate checks on the plan above (take-home {money(sug.plan.takeHome)} after tax and business costs). Each one is worth looking at on its own.</p>
       <ul className="mt-4 grid gap-2.5">
         {checks.map((c) => {
           const S = STATUS[c.status], Icon = S.icon
@@ -146,7 +162,7 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
         </ul>
       )}
       <p className="mt-4 text-[12px] text-muted-foreground">
-        These are KASA.Rx’s own checks, not a validated measure of financial health, so they aren’t added up into a score. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
+        These are KASA.Rx’s own checks, not a validated measure of financial health, and the score isn’t a credit score: it’s simply the share of the checks above that look good, leaving out any it can’t tell. They use your figures and common guides, such as <a href={LINKS.emergency} target="_blank" rel="noopener noreferrer" className="underline">MoneyHelper’s 3 to 6 months of essential outgoings</a> for an emergency fund. Where KASA.Rx can’t see something, like an account balance or an interest rate, it says so. For free, impartial guidance, MoneyHelper is government-backed.
       </p>
     </Panel>
   )

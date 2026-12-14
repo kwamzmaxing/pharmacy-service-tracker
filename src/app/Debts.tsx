@@ -47,7 +47,7 @@ export function DebtsPanel({ debts, setB, ask }: { debts: Debt[]; setB: SetB; as
       {debts.length < 10 && <Button size="sm" variant="outline" onClick={add}><Plus /> Add a debt</Button>}
       {plan.total > 0 && plan.monthly > 0 && (
         <div className="mt-4 grid gap-2 rounded-xl bg-secondary/60 p-4 text-[13.5px]">
-          {plan.last && Number.isFinite(plan.interest) && <p>All paid off around <b>{monthLabel(plan.last)}</b>, paying {money(plan.monthly)} a month, with about {money(plan.interest)} in interest altogether.</p>}
+          {plan.each.length > 1 && plan.last && Number.isFinite(plan.interest) && <p>All paid off around <b>{monthLabel(plan.last)}</b>, paying {money(plan.monthly)} a month, with about {money(plan.interest)} in interest altogether.</p>}
           <label className="flex flex-wrap items-center gap-2">
             What if I paid
             <select value={extra} onChange={(e) => setExtra(Number(e.target.value))} className="h-9 rounded-md border bg-field px-2 text-[14px]" aria-label="Extra each month">

@@ -1,6 +1,7 @@
 // "Money check" on the Accounting tab: separate checks on the plan, each with what it found and one thing
-// to do. Deliberately no overall score: these are KASA.Rx's own checks using common rules of thumb, not a
-// validated measure of financial health, so they're shown one by one and never added up into a number.
+// to do, and a simple score: the share of the checks KASA.Rx can tell that look good. These are KASA.Rx's
+// own checks using common rules of thumb, not a validated measure of financial health (or a credit score),
+// and the page says so.
 // Where KASA.Rx can't see something (an account balance, an interest rate), the check says so rather than
 // guessing. A guide, not financial advice.
 // Sources (checked 8 December 2026): MoneyHelper "How much to save for an emergency" (3 to 6 months of
@@ -8,7 +9,7 @@
 // usually those with the highest interest, such as store cards, credit cards and long-term overdrafts);
 // MoneyHelper "How to budget for an irregular income". The "at least 20% saved" guide is a common rule of
 // thumb (50/30/20), described as such.
-import { goalPlanned, type Suggestion } from "./budget"
+import { debtPlan, goalPlanned, type Suggestion } from "./budget"
 import { money, monthly, overdueList, today, type Data } from "./model"
 import { taxPotBalance, taxPotTarget } from "./taxPlan"
 
@@ -30,6 +31,14 @@ export const LINKS = {
 export const TIGHT_SHARE = 0.05
 /** Earnings count as steady when every recent month had some and the lowest was at least this share of the average. */
 export const STEADY_SHARE = 0.6
+
+/** The share of the checks it can tell that look good, out of 100. Checks it can't tell aren't counted. */
+export function healthScore(checks: MoneyCheckItem[]) {
+  const known = checks.filter((c) => c.status !== "unknown")
+  if (known.length < 3) return null
+  const good = known.filter((c) => c.status === "good").length
+  return { score: Math.round((good / known.length) * 100), good, of: known.length }
+}
 
 export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = today()): MoneyCheckItem[] | null {
   const p = s.plan
@@ -77,8 +86,16 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
           action: overdue.length ? { text: "Chase overdue invoices", go: "invoices" } : { text: "MoneyHelper: budgeting on an irregular income", href: LINKS.irregular } })
   }
 
-  // 5. Debt: KASA.Rx doesn't know the interest rates, so it can't judge them
-  if (p.committed.debt > 0) out.push({ id: "debt", title: "Debt", status: "unknown", text: `You repay ${money(p.committed.debt)} a month. KASA.Rx can’t see the interest rates. MoneyHelper says the most expensive debts are usually the ones with the highest interest, such as store cards, credit cards and overdrafts used long-term, so check the APR on each.`, action: { text: "MoneyHelper: how to reduce your borrowing", href: LINKS.debt } })
+  // 5. Debt: with their debts listed (rate and payment), when it'd all be paid off; otherwise it can't judge
+  const debts = (d.budget.debts || []).filter((x) => x.balance > 0)
+  if (debts.length) {
+    const dp = debtPlan(debts, 0, on.slice(0, 7))
+    const never = dp.each.filter((x) => x.never)
+    const top = [...debts].sort((a, b) => b.apr - a.apr)[0]
+    out.push(never.length
+      ? { id: "debt", title: "Debt", status: "look", text: `The payment on ${never.map((x) => x.debt.name || "a debt").join(", ")} doesn’t cover the interest, so it wouldn’t be paid off.`, action: { text: "See your debts", section: "goals" } }
+      : { id: "debt", title: "Debt", status: "good", text: `${money(dp.total)} owed, all paid off around ${dp.last ? new Date(dp.last + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "soon"} at what you pay now. Your highest rate is ${top.apr}% (${top.name || "a debt"}): paying that one first usually saves the most.`, action: { text: "See what paying more would save", section: "goals" } })
+  } else if (p.committed.debt > 0) out.push({ id: "debt", title: "Debt", status: "unknown", text: `You repay ${money(p.committed.debt)} a month. KASA.Rx can’t see the interest rates. MoneyHelper says the most expensive debts are usually the ones with the highest interest, such as store cards, credit cards and overdrafts used long-term, so check the APR on each.`, action: { text: "MoneyHelper: how to reduce your borrowing", href: LINKS.debt } })
   else out.push({ id: "debt", title: "Debt", status: "good", text: "You haven’t listed any debt repayments." })
 
   // 6. Savings goals: does what they need fit?

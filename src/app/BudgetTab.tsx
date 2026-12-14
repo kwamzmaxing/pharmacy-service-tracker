@@ -16,6 +16,7 @@ import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
 import { DebtsPanel } from "./Debts"
+import { MonthReport } from "./MonthReport"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
 import { SpendPanel } from "./SpendPanel"
@@ -119,7 +120,9 @@ export function BudgetTab() {
           {m.total > 0 && pots.length > 0
             ? <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />
             : <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>}
+          {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} onSection={(x) => setAppSec(x === "plan" ? "split" : "goals")} />}
           <YearSoFar />
+          <MonthReport />
           <SalaryPanel />
         </>}
 
@@ -216,6 +219,7 @@ export function BudgetTab() {
           </Empty>
         )}
         {m.total > 0 && <BalancePanel sug={sug} emergencyDone={b.emergencyDone} tips={b.tips} setB={setB} onSection={setSection} />}
+        <MonthReport />
         {m.total > 0 && pots.length > 0 && <MoveMoney pots={pots} amountOf={amountOf} moved={b.moved} setB={setB} basisNote={b.basis !== "month" && b.basis !== "next"} ym={b.basis === "next" ? nextYm : thisYm} />}
       </>}
 
