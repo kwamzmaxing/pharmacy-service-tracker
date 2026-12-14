@@ -159,3 +159,11 @@ describe("transfers between your own accounts", () => {
     expect(f2.has(2)).toBe(false)
   })
 })
+
+describe("bank transaction codes", () => {
+  it("ignores a leading type code when guessing", () => {
+    expect(guessCat("BP SAVINGS POT")).toBe("transfer")
+    expect(guessCat("VIS BP CONNECT BEXLEY")).toBe("transport")
+    expect(guessCat("DD OCTOPUS ENERGY")).toBe("bills")
+  })
+})

@@ -1,4 +1,4 @@
-// Bank statements in the Financial hub: upload a statement CSV, mark invoices paid from the payments in it,
+// Bank statements in the Financial hub: upload a statement (PDF or CSV), mark invoices paid from the payments in it,
 // and see spending by category against the budget (lib/bank.ts). The file is read on the device; only
 // monthly totals are saved.
 import { useMemo, useRef, useState } from "react"
@@ -15,6 +15,7 @@ import {
   readStatement, REMIND_LABEL, spendingVsBudget, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
+import { readPdfStatement } from "@/lib/pdfStatement"
 import { Chips, Ledger, Panel } from "./bits"
 import { ColumnChart } from "./dashCharts"
 
@@ -34,11 +35,20 @@ export function BankPanel({ setB }: { setB: SetB }) {
 
   async function pick(f: File | undefined) {
     if (!f) return
-    if (f.size > 5_000_000) { toast.error("That file is too big. Choose a CSV statement under 5 MB."); return }
-    if (!/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type)) { toast.error("Choose a CSV file. Most banks let you download statements as CSV (sometimes called ‘spreadsheet’ or ‘Excel’)."); return }
-    const text = await f.text()
-    const p = readStatement(text)
-    if (!p.rows.length) { toast.error("That file looks empty."); return }
+    if (f.size > 10_000_000) { toast.error("That file is too big. Choose a statement under 10 MB."); return }
+    const pdf = /\.pdf$/i.test(f.name) || f.type === "application/pdf"
+    if (!pdf && !/\.(csv|txt)$/i.test(f.name) && !/csv|text/.test(f.type)) { toast.error("Choose a PDF or CSV statement from your bank."); return }
+    let p: Parsed
+    if (pdf) {
+      try { p = await readPdfStatement(f) } catch (e) {
+        toast.error((e as Error)?.name === "PasswordException" ? "That PDF has a password. Download it again without one, or use CSV." : "That PDF couldn’t be read. Try downloading it again, or use CSV.")
+        return
+      }
+      if (p.rows.length <= 1) { toast.error("No transactions were found in that PDF. If it’s a scan or photo, download the statement from your bank’s website instead, or use CSV."); return }
+    } else {
+      p = readStatement(await f.text())
+      if (!p.rows.length) { toast.error("That file looks empty."); return }
+    }
     setParsed({ p, name: f.name })
     setCols(p.cols)
   }
@@ -49,8 +59,8 @@ export function BankPanel({ setB }: { setB: SetB }) {
       <Panel title="Bank statements" aside={bank?.lastUpload ? `Last upload ${fmtDate(bank.lastUpload)}${bank.lastTo ? `, up to ${fmtDate(bank.lastTo)}` : ""}` : undefined}>
         <p className="mb-4 max-w-2xl text-[13.5px] text-muted-foreground">Upload a statement from your bank and KASA.Rx finds the payments for your invoices and marks them paid, then shows where your money went this month against your budget.</p>
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => file.current?.click()}><FileUp /> Upload a statement (CSV)</Button>
-          <input ref={file} type="file" accept=".csv,text/csv,.txt" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = "" }} />
+          <Button onClick={() => file.current?.click()}><FileUp /> Upload a statement (PDF or CSV)</Button>
+          <input ref={file} type="file" accept=".pdf,application/pdf,.csv,text/csv,.txt" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = "" }} />
           <span className="inline-flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><Lock className="size-3.5" aria-hidden /> Read on your device. Only monthly totals are saved.</span>
         </div>
         <div className="mt-5 grid gap-2">
@@ -60,8 +70,8 @@ export function BankPanel({ setB }: { setB: SetB }) {
         </div>
         {!bank?.lastUpload && (
           <details className="mt-5 rounded-xl bg-secondary/60 px-4 py-3 text-[13px]">
-            <summary className="cursor-pointer font-medium">How do I get a CSV from my bank?</summary>
-            <p className="mt-2 text-muted-foreground">In your bank’s app or online banking, open the account, look for <b>Statements</b> or <b>Export transactions</b>, and choose <b>CSV</b> (it may say “spreadsheet” or “Excel”). Some banks only offer this on their website, not in the app. A month at a time works well. PDF statements can’t be read here.</p>
+            <summary className="cursor-pointer font-medium">How do I get a statement from my bank?</summary>
+            <p className="mt-2 text-muted-foreground">In your bank’s app or online banking, open the account and look for <b>Statements</b>. A <b>PDF</b> statement works, as long as it’s the one your bank made (not a scan or photo). If your bank offers <b>Export transactions</b> as <b>CSV</b> (it may say “spreadsheet” or “Excel”), that’s the most reliable. A month at a time works well.</p>
           </details>
         )}
       </Panel>
@@ -193,7 +203,7 @@ function Review({ parsed, cols, name, setB, onClose }: { parsed: Parsed; cols: C
           <DialogDescription>{name}: {plural(all.length, "line")}{from && to ? `, ${fmtDate(from)} to ${fmtDate(to)}` : ""}.{all.length > fresh.length ? ` ${plural(all.length - fresh.length, "line")} you’ve uploaded before won’t be counted again.` : ""}</DialogDescription>
         </DialogHeader>
         {!all.length ? (
-          <p className="text-[14px] text-muted-foreground">No lines with a date and an amount were found in this file. Check it’s a statement in CSV format.</p>
+          <p className="text-[14px] text-muted-foreground">No lines with a date and an amount were found in this file. Check it’s a statement from your bank (PDF or CSV), not a scan or photo.</p>
         ) : (
           <div className="grid gap-6">
             <section className="grid gap-2">

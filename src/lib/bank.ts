@@ -159,7 +159,8 @@ const RULES: [RegExp, BankCat][] = [
 export function guessCat(desc: string, rules: BankState["rules"] = {}): BankCat {
   const k = payeeKey(desc)
   if (k && rules[k]) return rules[k]
-  const d = desc.toLowerCase()
+  // Leave out a bank's transaction-type code at the start ("BP" is a bill payment there, not the petrol company)
+  const d = desc.toLowerCase().replace(/^(so|dd|ddr|bp|fpo|fpi|bgc|vis|visa|cr|dr|tfr|chq|pos|bacs|dpc|obp|cpt)\s+/, "")
   for (const [re, c] of RULES) if (re.test(d)) return c
   return "other"
 }
