@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
+  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, smartCats, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type Invoice } from "../model"
@@ -151,6 +151,40 @@ describe("monthly totals", () => {
     expect(namesYou("FASTER PAYMENT Cecilia Adomako (From W Adomako)", names)).toBe(false)
     expect(namesYou("FASTER PAYMENT William Adomako (From W A)", names)).toBe(true)
     expect(namesYou("TO W ADOMAKO SAVINGS", names)).toBe(true)
+  })
+  it("smarter sorting: their bills by amount, words they've sorted, subscriptions, regular payments", () => {
+    const d = newData("T")
+    d.profile.fullName = "William Adomako"
+    d.budget.outgoings = [{ id: "r", name: "Rent", cat: "housing", amount: 350 }, { id: "c", name: "Car insurance", cat: "transport", amount: 191.17 }]
+    d.bankTxns = [
+      { id: "a", date: "2026-10-03", desc: "FASTER PAYMENT KOFI MENSAH JOINERY (INV 22)", amount: -120, cat: "housing" },
+      { id: "b", date: "2026-11-03", desc: "FASTER PAYMENT MENSAH JOINERY LTD", amount: -80, cat: "housing" },
+      { id: "c", date: "2026-11-05", desc: "FASTER PAYMENT JOHN SMITH (THANKS)", amount: -25, cat: "other" },
+    ]
+    const tx = (desc: string, amount: number, date = "2026-12-02") => ({ date, desc, amount })
+    const r = smartCats(d, [
+      tx("FASTER PAYMENT Cecilia Adomako (From W Adomako)", -350),
+      tx("DIRECT DEBIT Premium Credit Insurance", -191.17),
+      tx("FASTER PAYMENT MENSAH JOINERY", -60),
+      tx("CARD SUBSCRIPTION SOMEAPP LTD", -4.99),
+      tx("FASTER PAYMENT JOHN SMITH (THANKS)", -25),
+      tx("TESCO STORES 3021", -20),
+    ], {})
+    expect(r[0]).toMatchObject({ cat: "housing", why: "bill" })
+    expect(r[0].note).toMatch(/Same amount as “Rent”/)
+    // Named in the outgoing ("insurance"), so their car insurance line wins over the generic Insurance guess
+    expect(r[1]).toMatchObject({ cat: "transport", why: "bill" })
+    expect(r[2]).toMatchObject({ cat: "housing", why: "learned" })
+    expect(r[3]).toMatchObject({ cat: "subscriptions", why: "type" })
+    expect(r[4]).toMatchObject({ cat: "other", why: "none", regular: 25 })
+    expect(r[5]).toMatchObject({ cat: "food", why: "known", sure: true })
+  })
+  it("payee keys leave out how it was paid and the reference, and old saved rules still apply", () => {
+    expect(pk("FASTER PAYMENT Cecilia Adomako (From W Adomako)")).toBe("cecilia adomako")
+    expect(pk("CARD SUBSCRIPTION PAYPAL *PAYPAL CREDIT")).toBe("paypal credit")
+    expect(guessCat("FASTER PAYMENT Cecilia Adomako", { "faster cecilia adomako": "housing" })).toBe("housing")
+    // Another card subscription isn't caught by the "subscription" word of a rule
+    expect(guessCat("CARD SUBSCRIPTION SOMEAPP", { "paypal credit": "debt" })).toBe("subscriptions")
   })
   it("reminds only once they've used it, when it's time, and something's unpaid", () => {
     const d = newData("T")

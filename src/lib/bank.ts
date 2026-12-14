@@ -149,9 +149,15 @@ export function addCustomCat(bank: BankState, name: string): BankCat | null {
   return id
 }
 
+/** Bank wording for how a payment was made, not who it went to ("FASTER PAYMENT", "DIRECT DEBIT"…). */
+const TYPE_WORDS = /\b(faster payments?|direct debit|standing order|card subscription|card payment|bill payment|bank giro credit|online banking|mobile banking|debit card|contactless|transfer)\b/g
 /** A simplified payee name, used to remember the category they chose for it. */
 export function payeeKey(desc: string) {
-  return stripProcessor(desc.toLowerCase()).replace(/\b(card|payment|purchase|pos|contactless|visa|debit|ddr?|so|bp|fpo|fpi|bgc|tfr|ref|on|to|from)\b/g, " ")
+  return legacyKey(desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " "))
+}
+/** The payee key before bank type words were left out (rules saved then still apply). */
+function legacyKey(desc: string) {
+  return stripProcessor(desc.toLowerCase().trim()).replace(/\b(card|payment|purchase|pos|contactless|visa|debit|ddr?|so|bp|fpo|fpi|bgc|tfr|ref|on|to|from)\b/g, " ")
     .replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim().split(" ").slice(0, 3).join(" ")
 }
 /** Card machines and payment firms put their own name before the shop's: "SUMUP *JOES CAFE", "SQ *MARKET", "PAYPAL *EBAY". */
@@ -180,21 +186,32 @@ const RULES: [RegExp, BankCat][] = [
   [/cash|\batm\b|withdrawal/, "cash"],
 ]
 export function guessCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string): BankCat {
-  const k = payeeKey(desc)
-  if (k && rules[k]) return rules[k]
+  return explainCat(desc, rules, bankCat).cat
+}
+/** Why a payment got its category: a payee they sorted, a brand they sorted, a payee we know, or the bank's own category. */
+export type CatWhy = "rule" | "brand" | "known" | "bank" | "type" | "bill" | "learned" | "none"
+export function explainCat(desc: string, rules: BankState["rules"] = {}, bankCat?: string): { cat: BankCat; why: CatWhy } {
+  const k = payeeKey(desc), old = legacyKey(desc)
+  if (k && rules[k]) return { cat: rules[k], why: "rule" }
+  if (old && rules[old]) return { cat: rules[old], why: "rule" }
   // A payee they've sorted before under a slightly different name ("tesco stores 3021" → "tesco express"): the brand word
   const brand = k.split(" ")[0]
   if (brand && brand.length >= 4 && !GENERIC.has(brand)) {
     const hit = Object.entries(rules).find(([key]) => key.split(" ")[0] === brand)
-    if (hit) return hit[1]
+    if (hit) return { cat: hit[1], why: "brand" }
   }
   // Leave out a bank's transaction-type code at the start ("BP" is a bill payment there, not the petrol company)
   const d = desc.toLowerCase().replace(/^(so|dd|ddr|bp|fpo|fpi|bgc|vis|visa|cr|dr|tfr|chq|pos|bacs|dpc|obp|cpt)\s+/, "")
   const plain = stripProcessor(d)
-  for (const [re, c] of RULES) if (re.test(d) || re.test(plain)) return c
-  return (bankCat && fromBankCategory(bankCat)) || "other"
+  const named = stripProcessor(d.replace(TYPE_WORDS, " ").replace(/\s+/g, " ").trim())
+  for (const [re, c] of RULES) if (re.test(d) || re.test(plain) || re.test(named)) return { cat: c, why: "known" }
+  const fromBank = bankCat && fromBankCategory(bankCat)
+  if (fromBank) return { cat: fromBank, why: "bank" }
+  // How it was paid, when that says what it is
+  if (/\bcard subscription\b|\bsubscription\b/.test(d)) return { cat: "subscriptions", why: "type" }
+  return { cat: "other", why: "none" }
 }
-const GENERIC = new Set(["card", "payment", "transfer", "direct", "debit", "standing", "order", "faster", "bank", "online", "mobile", "cash", "refund", "interest", "charge", "the", "from"])
+const GENERIC = new Set(["card", "payment", "transfer", "direct", "debit", "standing", "order", "faster", "bank", "online", "mobile", "cash", "refund", "interest", "charge", "the", "from", "subscription", "bill", "contactless", "purchase", "giro", "credit", "ltd", "limited", "plc", "and", "for", "ref", "uk", "gb", "london", "www", "com"])
 /** A bank's own category (Monzo, Starling, Revolut and others put one in their export) in ours, or null. */
 export function fromBankCategory(raw: string): BankCat | null {
   const c = raw.toLowerCase().replace(/[_-]+/g, " ")
@@ -493,5 +510,72 @@ export function spendingInsights(d: Data, ym: string): Insight[] {
   for (const r of rows.filter((x) => isSaving(x.cat) && x.budget !== null && x.spent > (x.budget as number) + 1))
     out.push({ tone: "good", title: `${money(r.spent - (r.budget as number))} more into ${r.label.toLowerCase()} than planned`, text: [`You put in ${money(r.spent)} against your ${money(r.budget as number)} a month. That’s money kept, not spent.`] })
   return out
+}
+
+/* ---------- smarter sorting: their bills, their past choices, regular payments ---------- */
+export type SmartCat = { cat: BankCat; why: CatWhy; note: string; sure: boolean; regular?: number }
+const catName = (c: BankCat, d: Data) => bankCatLabel(c, d.budget.bank?.custom)
+/** The words in a payee that say who it is (not how it was paid, not their own name, no numbers). */
+function payeeWords(desc: string, own: string[]) {
+  return tokens(stripProcessor(desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ")))
+    .filter((w) => w.length >= 3 && !GENERIC.has(w) && !own.includes(w))
+}
+/**
+ * A category for each payment, and why, using what KASA.Rx knows about them, on the device:
+ * 1. a payee they've sorted (or a known UK payee, or their bank's category);
+ * 2. otherwise, an amount matching one thing in "What you pay each month" (rent £350 → Rent or mortgage);
+ * 3. otherwise, words shared with payments they've already sorted (at least 2, nearly all in one category);
+ * 4. otherwise "other", noting when it's a regular payment (the same payee for a similar amount in 2+ months).
+ */
+export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.budget.bank?.rules || {}): SmartCat[] {
+  const own = ownNames(d).flat()
+  // What they've sorted before, word by word
+  const seen = new Map<string, Map<BankCat, number>>()
+  for (const t of d.bankTxns) {
+    if (t.amount >= 0 || t.cat === "other" || t.cat === "transfer") continue
+    for (const w of new Set(payeeWords(t.desc, own))) {
+      const m = seen.get(w) || new Map<BankCat, number>()
+      m.set(t.cat, (m.get(t.cat) || 0) + 1)
+      seen.set(w, m)
+    }
+  }
+  // Regular payments: same payee, similar amount, in 2 or more months (their history and this statement)
+  const byPayee = new Map<string, { ym: string; amount: number }[]>()
+  for (const t of [...d.bankTxns, ...txns]) {
+    if (t.amount >= 0) continue
+    const k = payeeKey(t.desc)
+    if (!k) continue
+    const l = byPayee.get(k) || []
+    l.push({ ym: t.date.slice(0, 7), amount: -t.amount })
+    byPayee.set(k, l)
+  }
+  const regular = (t: Txn) => {
+    const l = byPayee.get(payeeKey(t.desc)) || []
+    const like = l.filter((x) => Math.abs(x.amount + t.amount) <= Math.max(1, 0.1 * -t.amount))
+    return new Set(like.map((x) => x.ym)).size >= 2 ? r2(like.reduce((a, x) => a + x.amount, 0) / like.length) : undefined
+  }
+  const outs = d.budget.outgoings.filter((o) => Number(o.amount) > 0)
+  return txns.map((t) => {
+    const base = explainCat(t.desc, rules, t.bankCat)
+    const reg = t.amount < 0 ? regular(t) : undefined
+    const regNote = reg ? ` A regular payment: about ${money(reg)} a month.` : ""
+    if (t.amount >= 0) return { ...base, note: "", sure: base.why !== "none" }
+    if (base.why === "rule" || base.why === "brand") return { ...base, note: base.why === "rule" ? "You sorted this payee before." : "Like a payee you sorted before.", sure: true, regular: reg }
+    // 2. One of their monthly outgoings, by amount (and its name, when it's in the payee)
+    const amt = -t.amount
+    const hits = outs.filter((o) => Math.abs(Number(o.amount) - amt) <= Math.max(0.5, 0.01 * amt))
+    const words = payeeWords(t.desc, own)
+    const named = hits.filter((o) => tokens(o.name || "").some((w) => w.length >= 3 && words.includes(w)))
+    const pick = named.length === 1 ? named[0] : new Set(hits.map((o) => o.cat)).size === 1 && (base.why === "none" || hits[0].cat === base.cat) ? hits[0] : null
+    if (pick && (base.why === "none" || base.why === "type" || named.length === 1)) return { cat: pick.cat as BankCat, why: "bill" as CatWhy, note: `Same amount as “${pick.name || catName(pick.cat, d)}” (${money(Number(pick.amount))}) in what you pay each month.`, sure: true, regular: reg }
+    if (base.why !== "none") return { ...base, note: base.why === "known" ? `Recognised as ${catName(base.cat, d).toLowerCase()}.${regNote}` : base.why === "bank" ? `Your bank’s own category.${regNote}` : `Paid as a subscription.${regNote}`, sure: base.why !== "type", regular: reg }
+    // 3. Words they've sorted before ("ADOMAKO" in Rent last month)
+    const votes = new Map<BankCat, number>()
+    let total = 0
+    for (const w of words) for (const [c, n] of seen.get(w) || []) { votes.set(c, (votes.get(c) || 0) + n); total += n }
+    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0]
+    if (best && best[1] >= 2 && best[1] / total >= 0.8) return { cat: best[0], why: "learned" as CatWhy, note: `Like payments you put in ${catName(best[0], d)}.${regNote}`, sure: false, regular: reg }
+    return { cat: "other" as BankCat, why: "none" as CatWhy, note: reg ? `Not sure. A regular payment: about ${money(reg)} a month.` : "Not sure: pick a category and it’s remembered.", sure: false, regular: reg }
+  })
 }
 

@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { defaultBank, fmtDate, money, monthLabel, plural, today, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  addCustomCat, allCats, bankCatLabel, closingBalance, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
+  addCustomCat, allCats, bankCatLabel, closingBalance, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
   readStatement, REMIND_LABEL, spendingVsBudget, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
@@ -194,10 +194,20 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
   const groups = useMemo(() => group(fresh.filter((x) => x.amount < 0)), [fresh, moved])
   // Money in that isn't an invoice payment: income, or from one of their own accounts
   const inGroups = useMemo(() => group(fresh.filter((x) => x.amount > 0 && !moved.invoice.has(x))), [fresh, moved])
-  const [cats, setCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(groups.map((x) => [x.key, x.moved ? "transfer" : guessCat(x.sample, bank.rules, x.bankCat)])))
+  // A category for each payee, and why: their bills, payees they've sorted, words they've sorted, regular payments
+  const smart = useMemo(() => {
+    const outs = fresh.filter((x) => x.amount < 0)
+    const res = smartCats(data, outs, bank.rules)
+    const m = new Map<string, SmartCat>()
+    outs.forEach((t, i) => { if (!m.has(keyOf(t))) m.set(keyOf(t), res[i]) })
+    return m
+  }, [fresh, data, bank.rules]) // eslint-disable-line react-hooks/exhaustive-deps
+  const smartCat = (g: Group): BankCat => g.moved ? "transfer" : smart.get(g.key)?.cat ?? guessCat(g.sample, bank.rules, g.bankCat)
+  const [cats, setCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(groups.map((x) => [x.key, smartCat(x)])))
+  const unsureCount = groups.filter((g) => !cats[g.key] || cats[g.key] === "other").filter((g) => !g.moved && !smart.get(g.key)?.sure).length
   const [inCats, setInCats] = useState<Record<string, BankCat>>(() => Object.fromEntries(inGroups.map((x) => [x.key, x.moved ? "transfer" : "other"])))
   const [allPayees, setAllPayees] = useState(false)
-  const catOf = (t: Txn): BankCat => t.amount < 0 ? (cats[keyOf(t)] ?? guessCat(t.desc, bank.rules, t.bankCat)) : moved.invoice.has(t) ? "other" : (inCats[keyOf(t)] ?? "other")
+  const catOf = (t: Txn): BankCat => t.amount < 0 ? (cats[keyOf(t)] ?? smart.get(keyOf(t))?.cat ?? guessCat(t.desc, bank.rules, t.bankCat)) : moved.invoice.has(t) ? "other" : (inCats[keyOf(t)] ?? "other")
   const movedOut = fresh.filter((t) => t.amount < 0 && catOf(t) === "transfer").reduce((a, t) => a - t.amount, 0)
   const movedIn = fresh.filter((t) => t.amount > 0 && catOf(t) === "transfer").reduce((a, t) => a + t.amount, 0)
   const totals = new Map<BankCat, number>()
@@ -274,13 +284,21 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
             {groups.length > 0 && (
               <section className="grid gap-2">
                 <h3 className="text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Where your money went</h3>
-                <p className="text-[12.5px] text-muted-foreground">We’ve guessed a category for each payee. Change any that are wrong and we’ll remember next time.</p>
+                <p className="text-[12.5px] text-muted-foreground">Each payee has a category, with why underneath{unsureCount > 0 ? `; ${unsureCount} we’re not sure about` : ""}. Change any that are wrong and we’ll remember next time.</p>
                 <ul className="grid divide-y text-[13.5px]">
                   {(allPayees ? groups : groups.slice(0, 12)).map((g) => (
                     <li key={g.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[1fr_170px_auto]">
-                      <span className="min-w-0 truncate" title={g.sample}>{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
+                      <span className="min-w-0" title={g.sample}>
+                        <span className="block truncate">{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
+                        {(() => {
+                          const sc = smart.get(g.key), changed = cats[g.key] !== undefined && cats[g.key] !== smartCat(g)
+                          if (g.moved) return <span className="block text-[11.5px] text-muted-foreground">Looks like money moved to your own account.</span>
+                          if (changed) return <span className="block text-[11.5px] text-ok-ink">Your choice: remembered next time.</span>
+                          return sc?.note ? <span className={cn("block text-[11.5px]", sc.sure ? "text-muted-foreground" : "text-warn")}>{sc.note}</span> : null
+                        })()}
+                      </span>
                       <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
-                      <CatSelect value={cats[g.key] ?? guessCat(g.sample, bank.rules, g.bankCat)} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
+                      <CatSelect value={cats[g.key] ?? smartCat(g)} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
                       {flip.has(g.key) && <span className="col-span-2 text-[12px] text-muted-foreground sm:col-span-3">Moved here from money in. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => toggleFlip(g.key)}>Undo</button></span>}
                     </li>
                   ))}
