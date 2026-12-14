@@ -11,7 +11,7 @@ import { RATES_CHECKED, STUDENT_PLANS, categoryName, studentLoanOnProfit, type S
 import { saveFile } from "@/lib/store"
 import { useApp } from "./ctx"
 import { PaymentDeadlines, ShiftWorth, TaxPot } from "./TaxPlanning"
-import { taxPotBalance, taxPotTarget } from "@/lib/taxPlan"
+import { taxPotBalance, taxPotTarget, upcomingPayments } from "@/lib/taxPlan"
 import { Chips, MoneyField, Panel } from "./bits"
 import { MtdPanel } from "./MtdPanel"
 import { TaxCodeField, TaxCodeNotes } from "./TaxCodePanel"
@@ -131,6 +131,7 @@ export function TaxTab() {
       )}
 
       {(simple || sec === "overview") && <>
+      {current && <TaxGlance soFar={t.reserve} fullYear={canProject ? projTotal : null} perMonth={setAside} inPot={tracking ? taxPotBalance(data) : null} target={tracking ? pot.total : null} />}
       <TaxReserve t={t} current={current} projected={canProject ? projTotal : current ? null : t.reserve} perMonth={setAside} perMonthNote={perMonthNote} monthsLeft={monthsLeft}
         situation={{ salary: other, plans, scotland: !!p.scotland, basis: p.taxBasis || "cash" }} onEdit={editSettings} />
 
@@ -360,5 +361,29 @@ export function TaxTab() {
         An estimate to help you plan, not financial or tax advice (<a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">disclaimer</a>). It uses 2026 to 2027 rates{startYear !== 2026 ? ` (applied to ${t.year.label} too, so treat it as a rough guide)` : ""}: personal allowance £12,570 (reduced above £100,000), Class 4 NI 6% on profits from £12,570 to £50,270 and 2% above, a {money(t.allowance)} trading allowance, and HMRC mileage of {pence(mileageRates("car", startYear).first)} a mile for the first 10,000 business miles by car ({pence(mileageRates("car", startYear).after)} after). Other self-employed work and rent added in the Financial hub are included; rent uses the {money(PROPERTY_ALLOWANCE)} property allowance and no National Insurance (it’s voluntary on rent). Student loans use the 2026 to 2027 thresholds (Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000: 9% above; Postgraduate Loan £21,000: 6% above), on your salary plus profit, less what payroll already takes. <a href="https://www.gov.uk/repaying-your-student-loan/what-you-pay" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a>. Take-home is your income less expenses you’ve paid and the tax to put aside (mileage is a tax deduction, not money spent, so it isn’t taken off). Personal pension payments you enter are grossed up by 20% and reduce the tax at 40% and 45% (and the Scottish rates above 20%). It leaves out savings interest, dividends and rental expenses; payments on account are under Payment deadlines. Self Assessment for {t.year.label} is due online by 31 January {Number(t.year.to.slice(0, 4)) + 1}.
       </p>
     </div>
+  )
+}
+
+/** The five tax figures side by side: owed so far, the full year, a month, actually put aside, and the next HMRC payment. */
+function TaxGlance({ soFar, fullYear, perMonth, inPot, target }: { soFar: number; fullYear: number | null; perMonth: number; inPot: number | null; target: number | null }) {
+  const { data } = useApp()
+  const next = upcomingPayments(data).payments[0]
+  const cells: [string, React.ReactNode, React.ReactNode][] = [
+    ["Tax so far this year", money(soFar), "On income received to date"],
+    ["Full year, projected", fullYear === null ? "—" : money(fullYear), fullYear === null ? "Too early in the year to project" : "If the rest of the year goes like this"],
+    ["Put aside a month", money(perMonth), "Recommended, to stay on track"],
+    ["In your tax pot", inPot === null ? "Not tracked" : money(inPot), inPot === null ? "Track it below" : target !== null && inPot + 1 < target ? <span className="text-warn">About {money(target)} should be there</span> : "On track"],
+    ["Next HMRC payment", next ? money(next.amount) : "None due", next ? <>{fmtDate(next.date)}{next.estimate ? " (estimate)" : ""}</> : "Nothing in the next year"],
+  ]
+  return (
+    <section aria-label="Your tax at a glance" className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border lg:grid-cols-5">
+      {cells.map(([k, v, sub], i) => (
+        <div key={k} className={cn("grid content-start gap-0.5 bg-card px-4 py-3", i === 4 && "col-span-2 lg:col-span-1")}>
+          <span className="text-[13px] text-muted-foreground">{k}</span>
+          <b className="num text-[19px] font-semibold">{v}</b>
+          <span className="text-[12.5px] text-muted-foreground">{sub}</span>
+        </div>
+      ))}
+    </section>
   )
 }
