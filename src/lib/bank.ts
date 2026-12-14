@@ -1,7 +1,7 @@
 // Bank statements: read a statement CSV on the device, match money in to unpaid invoices, and sort money
 // out into the budget's categories. Only monthly totals (and short fingerprints so a line isn't counted
 // twice) are saved: the statement itself never leaves the device.
-import { addDays, money, monthLabel, type BankCat, type BankMonth, type BankState, type BankTxn, type CustomCat, type Data, type Invoice, type OutCat } from "./model"
+import { addDays, money, monthLabel, type SubEvery, type BankCat, type BankMonth, type BankState, type BankTxn, type CustomCat, type Data, type Invoice, type OutCat } from "./model"
 import { OUT_CATS, goalLeft, goalPlanned, goalReachedBy } from "./budget"
 
 export type Txn = { date: string; desc: string; amount: number; balance?: number; /** The bank's own category, when its export has one (Monzo, Starling…). */ bankCat?: string }
@@ -658,47 +658,89 @@ export function smartCats(d: Data, txns: Txn[], rules: BankState["rules"] = d.bu
 
 
 /* ---------- subscriptions ---------- */
+/**
+ * How sure it is: "confirmed" (they said so, it's a known subscription service, or it's been paid on a regular
+ * schedule for a similar amount), "possible" (in Subscriptions, but not enough to go on yet: needs them to say),
+ * or "regular" (bought often, but on no schedule or for different amounts, like taxis or a takeaway).
+ */
+export type SubKind = "confirmed" | "possible" | "regular"
 export type Subscription = {
-  key: string; name: string; amount: number; monthly: number; yearly: boolean
-  last: string; first: string; count: number; prev?: number
+  key: string; name: string; amount: number; monthly: number; yearly: boolean; every: SubEvery; everyGuessed: boolean
+  last: string; first: string; count: number; prev?: number; kind: SubKind; why: string
   status: "active" | "new" | "up" | "down" | "stopped"; acct?: string
 }
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase())
+const PER_MONTH: Record<SubEvery, number> = { week: 52 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 }
+export const EVERY_LABEL: Record<SubEvery, string> = { week: "a week", month: "a month", quarter: "every 3 months", year: "a year" }
+/** How often, from the usual gap between payments (null when they're on no clear schedule). */
+function scheduleOf(gaps: number[]): SubEvery | null {
+  if (!gaps.length) return null
+  const near = (_: number, lo: number, hi: number) => gaps.every((x) => x >= lo && x <= hi)
+  if (near(1, 5, 9)) return "week"
+  if (near(1, 25, 35)) return "month"
+  if (near(1, 80, 100)) return "quarter"
+  if (near(1, 340, 390)) return "year"
+  return null
+}
 /**
- * Subscriptions from their kept statement lines: payments in Subscriptions (or paid as a card subscription and
- * not sorted elsewhere), by payee. Yearly when payments are about a year apart. New when first seen in the latest
- * statement month; price changes against the payment before; "stopped" when a monthly one hasn't been paid for
- * the last 2 months of statements. Recalculated whenever a statement is added or a payment moved.
+ * Subscriptions from their kept statement lines: payments in Subscriptions, and payees they've said are one, by
+ * payee. Only confirmed ones count in the totals; possible ones are shown separately until they say. "Stopped"
+ * when a monthly one hasn't been paid for the last 2 months of statements. Recalculated whenever a statement is
+ * added, a payment moved, or they answer.
  */
 export function subscriptions(d: Data) {
-  const months = Object.keys(d.budget.bank?.months || {}).sort()
+  const bank = d.budget.bank
+  const answers = bank?.subs || {}
+  const months = Object.keys(bank?.months || {}).sort()
   const latest = months[months.length - 1]
   const by = new Map<string, BankTxn[]>()
   for (const t of d.bankTxns) {
     if (t.amount >= 0) continue
-    if (t.cat !== "subscriptions") continue
     const k = payeeKey(t.desc) || t.desc.toLowerCase()
+    if (t.cat !== "subscriptions" && answers[k]?.is !== true) continue
     by.set(k, [...(by.get(k) || []), t])
   }
-  const list: Subscription[] = []
+  const list: Subscription[] = [], notSubs: { key: string; name: string }[] = []
   for (const [key, ts] of by) {
     ts.sort((a, b) => a.date.localeCompare(b.date))
     const last = ts[ts.length - 1], prev = ts.length > 1 ? ts[ts.length - 2] : undefined
-    const gaps = ts.slice(1).map((t, i) => daysApart(t.date, ts[i].date)).sort((a, b) => a - b)
-    const yearly = gaps.length > 0 && gaps[Math.floor(gaps.length / 2)] >= 300
+    const name = titleCase(stripProcessor(last.desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ")).replace(/\s+/g, " ").trim()).slice(0, 40) || "Subscription"
+    const ans = answers[key]
+    if (ans?.is === false) { notSubs.push({ key, name }); continue }
+    const gaps = ts.slice(1).map((t, i) => daysApart(t.date, ts[i].date))
+    const amounts = ts.map((t) => -t.amount), avgAmt = amounts.reduce((a, b) => a + b, 0) / amounts.length
+    const sameAmount = amounts.every((a) => Math.abs(a - avgAmt) <= Math.max(1, 0.15 * avgAmt))
+    const sched = sameAmount ? scheduleOf(gaps) : null
+    const known = explainCat(last.desc).why === "known" && explainCat(last.desc).cat === "subscriptions"
+    let kind: SubKind, why: string
+    if (ans?.is === true) { kind = "confirmed"; why = "You confirmed it" }
+    else if (sched) { kind = "confirmed"; why = `Paid ${sched === "quarter" ? "every 3 months" : "every " + sched} for a similar amount` }
+    else if (known) { kind = "confirmed"; why = "A known subscription service" }
+    else if (ts.length >= 3) { kind = "regular"; why = sameAmount ? "Paid often, but not on a regular schedule" : "Paid often, for different amounts each time" }
+    else { kind = "possible"; why = ts.length === 1 ? "Only paid once so far" : "Not paid on a regular schedule yet" }
+    const every: SubEvery = ans?.every || sched || "month"
     const amount = r2(-last.amount)
     const lastYm = last.date.slice(0, 7)
     const missed = latest ? months.filter((m) => m > lastYm).length : 0
     let status: Subscription["status"] = "active"
-    if (!yearly && missed >= 2) status = "stopped"
-    else if (prev && amount > -prev.amount + 0.005) status = "up"
-    else if (prev && amount < -prev.amount - 0.005) status = "down"
+    if ((every === "month" || every === "week") && missed >= 2) status = "stopped"
+    else if (prev && amount > -prev.amount + 0.005 && kind !== "regular") status = "up"
+    else if (prev && amount < -prev.amount - 0.005 && kind !== "regular") status = "down"
     else if (ts.length === 1 && lastYm === latest && months.length > 1) status = "new"
-    const name = titleCase(stripProcessor(last.desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ")).replace(/\s+/g, " ").trim()).slice(0, 40) || "Subscription"
-    list.push({ key, name, amount, monthly: yearly ? r2(amount / 12) : amount, yearly, last: last.date, first: ts[0].date, count: ts.length, ...(prev ? { prev: r2(-prev.amount) } : {}), status, ...(last.acct ? { acct: last.acct } : {}) })
+    list.push({ key, name, amount, monthly: r2(amount * PER_MONTH[every]), yearly: every === "year", every, everyGuessed: !ans?.every && !sched,
+      last: last.date, first: ts[0].date, count: ts.length, ...(prev ? { prev: r2(-prev.amount) } : {}), kind, why, status, ...(last.acct ? { acct: last.acct } : {}) })
   }
   list.sort((a, b) => (a.status === "stopped" ? 1 : 0) - (b.status === "stopped" ? 1 : 0) || b.monthly - a.monthly)
-  const live = list.filter((s) => s.status !== "stopped")
-  const monthly = r2(live.reduce((a, s) => a + s.monthly, 0))
-  return { list, monthly, yearly: r2(monthly * 12), latest }
+  const live = (k: SubKind) => list.filter((s) => s.kind === k && s.status !== "stopped")
+  const monthly = r2(live("confirmed").reduce((a, s) => a + s.monthly, 0))
+  const possible = r2(live("possible").reduce((a, s) => a + s.monthly, 0))
+  return { list, monthly, yearly: r2(monthly * 12), possible, notSubs, latest }
+}
+/** Their answer for a payee on the subscriptions list (undefined clears it). */
+export function setSubAnswer(d: Data, key: string, ans: { is?: boolean; every?: SubEvery } | undefined) {
+  const bank = d.budget.bank
+  if (!bank) return
+  const subs = (bank.subs ||= {})
+  if (!ans) delete subs[key]
+  else subs[key] = { ...subs[key], ...ans }
 }

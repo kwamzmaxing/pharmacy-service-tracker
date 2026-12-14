@@ -158,7 +158,7 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
                 {c.action && (c.action.href
                   ? <a href={c.action.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text}<ExternalLink className="size-3" aria-hidden /></a>
                   : c.action.go || (c.action.section && onSection)
-                    ? <button type="button" onClick={() => (c.action!.go ? go(c.action!.go) : onSection!(c.action!.section!))} className="justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
+                    ? <button type="button" onClick={() => (c.action!.go ? go(c.action!.go) : onSection!(c.action!.section!))} className="justify-self-start text-left text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
                     : <p className="text-[13px] font-medium">{c.action.text}</p>)}
               </div>
             </li>

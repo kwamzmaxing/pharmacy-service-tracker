@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  resortable, addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
+  resortable, setSubAnswer, addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type BankCat, type Invoice } from "../model"
@@ -11,6 +11,8 @@ const inv = (id: string, number: string, total: number, issued: string, name: st
   from: { name: "", trading: "", address: "", phone: "", email: "", gphc: "" }, to: { name, address: "", email: "" },
   pay: { accountName: "", bankName: "", sortCode: "", accountNumber: "" }, lines: [], clientId,
 })
+
+const r2 = (n: number) => Math.round(n * 100) / 100
 
 describe("reading statements", () => {
   it("dates and amounts in UK formats", () => {
@@ -264,8 +266,40 @@ describe("monthly totals", () => {
     expect(by["Newapp"]).toMatchObject({ status: "new" })
     expect(by["Spotify"]).toMatchObject({ status: "stopped" })
     expect(s.list.some((x) => /paypal/i.test(x.name))).toBe(false)
-    expect(s.monthly).toBe(25.9)
-    expect(s.yearly).toBe(310.8)
+    // Paid once so far: possible, not in the totals until they confirm it
+    expect(by["Newapp"]).toMatchObject({ kind: "possible" })
+    expect(s.monthly).toBe(20.91)
+    expect(s.yearly).toBe(250.92)
+    expect(s.possible).toBe(4.99)
+  })
+  it("subscriptions: confirmed, possible and regular spending, and their own answers", () => {
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), months: { "2026-10": { in: 0, out: 0, cats: {} }, "2026-11": { in: 0, out: 0, cats: {} }, "2026-12": { in: 0, out: 0, cats: {} } } }
+    let n = 0
+    const t = (date: string, desc: string, amount: number, cat: BankCat = "subscriptions") => ({ id: String(++n), date, desc, amount, cat })
+    d.bankTxns = [
+      t("2026-12-03", "GETYOURGUIDE", -60),
+      t("2026-10-04", "UBER", -12.4), t("2026-10-19", "UBER", -22.95), t("2026-11-02", "UBER", -8.1), t("2026-12-09", "UBER", -22.95),
+      t("2026-10-10", "GODADDY", -14.38), t("2026-11-10", "GODADDY", -14.38), t("2026-12-10", "GODADDY", -14.38),
+      t("2026-12-11", "NETFLIX.COM", -13.99),
+      t("2026-12-12", "SUMUP *HALAL STREET", -40),
+      t("2026-11-15", "MY GYM", -31, "health"), t("2026-12-15", "MY GYM", -31, "health"),
+    ]
+    let s = subscriptions(d)
+    const kind = () => Object.fromEntries(subscriptions(d).list.map((x) => [x.name, x.kind]))
+    expect(kind()).toEqual({ Getyourguide: "possible", Uber: "regular", Godaddy: "confirmed", "Netflix.com": "confirmed", "Halal Street": "possible" })
+    // Only the confirmed ones count: GoDaddy and Netflix
+    expect(s.monthly).toBe(28.37)
+    expect(s.possible).toBe(100)
+    // Their answers: GetYourGuide isn't one; the gym (in Health) is; Netflix is paid yearly
+    setSubAnswer(d, "getyourguide", { is: false })
+    setSubAnswer(d, "my gym", { is: true })
+    setSubAnswer(d, "netflix com", { every: "year" })
+    s = subscriptions(d)
+    expect(s.notSubs.map((x) => x.name)).toEqual(["Getyourguide"])
+    expect(s.list.find((x) => x.name === "My Gym")).toMatchObject({ kind: "confirmed", why: "You confirmed it" })
+    expect(s.list.find((x) => x.name === "Netflix.com")).toMatchObject({ every: "year", monthly: 1.17 })
+    expect(s.monthly).toBe(r2(14.38 + 31 + 1.17))
   })
   it("reminds only once they've used it, when it's time, and something's unpaid", () => {
     const d = newData("T")

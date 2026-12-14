@@ -11,9 +11,9 @@ import { Input } from "@/components/ui/input"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { defaultBank, fmtDate, money, monthLabel, plural, today, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
+import { defaultBank, fmtDate, money, monthLabel, plural, today, type SubEvery, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  addCustomCat, allCats, bankCatLabel, canLookUp, ownNames, resortable, closingBalance, crossAccount, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
+  addCustomCat, allCats, bankCatLabel, canLookUp, ownNames, resortable, setSubAnswer, EVERY_LABEL, type SubKind, type Subscription, closingBalance, crossAccount, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
   readStatement, REMIND_LABEL, spendingVsBudget, subscriptions, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
@@ -643,35 +643,68 @@ const SUB_TAG: Record<string, [string, string]> = {
   new: ["New", "bg-brand-ink/10 text-brand-ink"], up: ["Price up", "bg-danger-tint text-danger-ink"], down: ["Price down", "bg-ok-tint text-ok-ink"], stopped: ["Not paid lately", "bg-secondary text-muted-foreground"],
 }
 function Subscriptions({ keep }: { keep: boolean }) {
-  const { data } = useApp()
+  const { data, commit } = useApp()
   const bank = data.budget.bank
   const subs = subscriptions(data)
   const [all, setAll] = useState(false)
-  const shown = all ? subs.list : subs.list.slice(0, 8)
-  const ups = subs.list.filter((x) => x.status === "up")
+  const answer = (key: string, ans: Parameters<typeof setSubAnswer>[2], msg: string) =>
+    commit((d) => setSubAnswer(d, key, ans), msg, { undo: true })
+  const ups = subs.list.filter((x) => x.status === "up" && x.kind === "confirmed")
+  const groups: [SubKind, string, string, string][] = [
+    ["confirmed", "Confirmed", "A known service, paid on a regular schedule, or confirmed by you. These make up the totals.", "bg-ok-ink"],
+    ["possible", "Possible: are these subscriptions?", "In Subscriptions, but there isn’t enough to go on yet. Not counted until you confirm.", "bg-warn"],
+    ["regular", "Regular spending", "Paid often, but not on a schedule or for the same amount, so probably not a subscription. Not counted.", "bg-muted-foreground/50"],
+  ]
+  const row = (x: Subscription) => (
+    <li key={x.key} className={cn("grid gap-2 py-2.5 sm:grid-cols-[1fr_auto] sm:items-center", x.status === "stopped" && "opacity-60")}>
+      <span className="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-3">
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-1.5"><span className="truncate font-medium">{x.name}</span>{SUB_TAG[x.status] && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", SUB_TAG[x.status][1])}>{SUB_TAG[x.status][0]}</span>}</span>
+          <span className="block text-[12px] text-muted-foreground">{x.why} · last paid {fmtDate(x.last)}{x.count > 1 ? `, ${x.count} times` : ""}{x.acct ? ` from ${x.acct}` : ""}{x.status === "stopped" ? ". Cancelled? It’s left out of the totals" : ""}</span>
+        </span>
+        <span className="num whitespace-nowrap text-right font-medium">{money(x.amount)}<span className="block text-[11.5px] font-normal text-muted-foreground">{x.kind === "regular" ? "last payment" : x.every !== "month" ? `${EVERY_LABEL[x.every]} (${money(x.monthly)} a month)` : EVERY_LABEL[x.every]}</span></span>
+      </span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        {x.kind !== "confirmed" && <Button size="sm" variant="outline" className="h-8" onClick={() => answer(x.key, { is: true }, `${x.name} confirmed as a subscription ✓`)}><CheckCircle2 /> Confirm</Button>}
+        <Button size="sm" variant="ghost" className="h-8" onClick={() => answer(x.key, { is: false }, `${x.name} isn’t counted as a subscription ✓`)}>Not a subscription</Button>
+        {x.kind !== "regular" && (
+          <Select value={x.every} onValueChange={(v) => answer(x.key, { every: v as SubEvery }, `${x.name}: paid ${EVERY_LABEL[v as SubEvery]} ✓`)}>
+            <SelectTrigger aria-label={`How often ${x.name} is paid`} className="h-8 w-auto gap-1.5 text-[12.5px]"><SelectValue /></SelectTrigger>
+            <SelectContent>{(Object.keys(EVERY_LABEL) as SubEvery[]).map((k) => <SelectItem key={k} value={k}>{k === "quarter" ? "Every 3 months" : `Every ${k}`}</SelectItem>)}</SelectContent>
+          </Select>
+        )}
+      </span>
+    </li>
+  )
+  const confirmedCount = subs.list.filter((x) => x.kind === "confirmed" && x.status !== "stopped").length
   return (
     <Panel title="Your subscriptions" aside={bank?.lastTo ? `Up to ${fmtDate(bank.lastTo)}` : undefined}>
-      {!subs.list.length ? (
+      {!subs.list.length && !subs.notSubs.length ? (
         <p className="text-[13.5px] text-muted-foreground">{keep ? "No subscriptions found in your statements yet. Payments in Subscriptions appear here, and the list updates each time you upload a statement." : "Turn on “Keep each transaction” above and upload a statement to track your subscriptions."}</p>
       ) : <>
         <Ledger cells={[
-          { label: "A month", value: money(subs.monthly), sub: `${plural(subs.list.filter((x) => x.status !== "stopped").length, "subscription")}` },
-          { label: "A year", value: money(subs.yearly), sub: "At today’s prices" },
+          { label: "Confirmed, a month", value: money(subs.monthly), sub: plural(confirmedCount, "subscription") },
+          { label: "Confirmed, a year", value: money(subs.yearly), sub: "At today’s prices" },
+          ...(subs.possible > 0 ? [{ label: "Still to confirm", value: `${money(subs.possible)}`, sub: "A month, if they all are. Not counted yet" }] : []),
         ]} />
         {ups.length > 0 && <p className="mt-3 rounded-xl bg-danger-tint px-4 py-2.5 text-[13.5px] text-danger-ink">{ups.map((x) => `${x.name} went up from ${money(x.prev!)} to ${money(x.amount)}`).join(". ")}. Worth checking you still want {ups.length === 1 ? "it" : "them"}.</p>}
-        <ul className="mt-4 grid divide-y text-[14px]" aria-label="Subscriptions">
-          {shown.map((x) => (
-            <li key={x.key} className={cn("grid grid-cols-[1fr_auto] items-baseline gap-x-3 py-2.5", x.status === "stopped" && "opacity-60")}>
-              <span className="min-w-0">
-                <span className="flex flex-wrap items-center gap-1.5"><span className="truncate font-medium">{x.name}</span>{SUB_TAG[x.status] && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", SUB_TAG[x.status][1])}>{SUB_TAG[x.status][0]}</span>}</span>
-                <span className="block text-[12px] text-muted-foreground">Last paid {fmtDate(x.last)}{x.acct ? ` from ${x.acct}` : ""}{x.status === "stopped" ? ". Cancelled? It’s left out of the totals" : ""}</span>
-              </span>
-              <span className="num whitespace-nowrap text-right font-medium">{money(x.amount)}<span className="block text-[11.5px] font-normal text-muted-foreground">{x.yearly ? `a year (${money(x.monthly)} a month)` : "a month"}</span></span>
-            </li>
-          ))}
-        </ul>
-        {subs.list.length > 8 && <button type="button" className="mt-2 text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${subs.list.length}`}</button>}
-        <p className="mt-3 text-[12px] text-muted-foreground">From payments in Subscriptions in your statements, updated each time you upload one. Missing one? Move its payment into Subscriptions in Your spending habits above.</p>
+        {groups.map(([k, title, hint, dot]) => {
+          const list = subs.list.filter((x) => x.kind === k)
+          if (!list.length) return null
+          const shown = all || k === "possible" ? list : list.slice(0, 8)
+          return (
+            <section key={k} className="mt-5 grid gap-1">
+              <h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground"><span className={cn("size-2.5 rounded-full", dot)} aria-hidden />{title} <span className="font-normal normal-case tracking-normal">({list.length})</span></h3>
+              <p className="text-[12.5px] text-muted-foreground">{hint}</p>
+              <ul className="grid divide-y text-[14px]" aria-label={title}>{shown.map(row)}</ul>
+              {list.length > shown.length && <button type="button" className="justify-self-start text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(true)}>Show all {list.length}</button>}
+            </section>
+          )
+        })}
+        {subs.notSubs.length > 0 && (
+          <p className="mt-4 text-[12.5px] text-muted-foreground">Not subscriptions, as you said: {subs.notSubs.map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.name} <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => answer(x.key, undefined, `${x.name} is back on the list`)}>Undo</button></span>)}</p>
+        )}
+        <p className="mt-3 text-[12px] text-muted-foreground">From payments in Subscriptions in your statements, updated each time you upload one. Your answers are remembered. Missing one? Move its payment into Subscriptions in Your spending habits above, or confirm it here.</p>
       </>}
     </Panel>
   )

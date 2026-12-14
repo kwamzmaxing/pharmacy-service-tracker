@@ -269,6 +269,8 @@ export type BankState = {
   rules: Record<string, BankCat>
   /** What a payee turned out to be when they looked it up (by the same simplified name): "Car repair garage". */
   looked?: Record<string, { cat: BankCat; what: string }>
+  /** Their answers on the subscriptions list, by payee: a subscription or not, and how often it's paid. */
+  subs?: Record<string, { is?: boolean; every?: SubEvery }>
   /** Their own categories. */
   custom?: CustomCat[]
   /** Names of the accounts they upload statements for ("Monzo", "Barclays current"). */
@@ -276,6 +278,7 @@ export type BankState = {
   /** Keep each statement line (date, description, amount, category) in their account. On unless turned off. */
   keepLines?: boolean
 }
+export type SubEvery = "week" | "month" | "quarter" | "year"
 export const defaultBank = (): BankState => ({ remind: "monthly", months: {}, seen: [], rules: {} })
 /** What's expected in a month: invoices and income ticked in or out, booked shifts, anything else. */
 export type MonthPlan = { picks: Record<string, boolean>; shifts: boolean; extra: number; extraTaxed: boolean }
@@ -305,6 +308,8 @@ function normBudget(raw: any): Budget {
     b.bank.months = b.bank.months && typeof b.bank.months === "object" ? b.bank.months : {}
     b.bank.seen = Array.isArray(b.bank.seen) ? b.bank.seen.slice(-4000) : []
     b.bank.rules = b.bank.rules && typeof b.bank.rules === "object" ? b.bank.rules : {}
+    if (b.bank.subs !== undefined && (!b.bank.subs || typeof b.bank.subs !== "object")) delete b.bank.subs
+    if (b.bank.looked !== undefined && (!b.bank.looked || typeof b.bank.looked !== "object")) delete b.bank.looked
     b.bank.custom = Array.isArray(b.bank.custom) ? b.bank.custom.filter((c) => c && typeof c.id === "string" && c.id.startsWith("c-") && typeof c.name === "string").slice(0, 40) : []
   }
   // The first version kept one set of next-month settings: they become the plan for next month
