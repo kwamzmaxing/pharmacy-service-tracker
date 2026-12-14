@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Briefcase, Check, PiggyBank, Plus, T
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { money, monthLabel, today, uid, type Budget, type Data, type SavingsGoal } from "@/lib/model"
-import { goalBehind, goalLeft, goalMonthly, goalMonths, goalPlanned, goalReachedBy, shiftCosts, shiftsForGoal, typicalShift, type Plan } from "@/lib/budget"
+import { goalBehind, goalLeft, goalPace, goalMonthly, goalMonths, goalPlanned, goalReachedBy, shiftCosts, shiftsForGoal, typicalShift, type Plan } from "@/lib/budget"
 import { shiftTakeHome } from "@/lib/taxPlan"
 import { cn } from "@/lib/utils"
 import { Panel } from "./bits"
@@ -105,6 +105,7 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
   const label = g.name || "this goal"
   const ownReach = own ? goalReachedBy(g, need, from) : null
   const behind = goalBehind(g, ym)
+  const pace = goalPace(g, ym)
   const history = [...(g.history || [])].sort((a, b) => b.ym.localeCompare(a.ym))
   const addPayment = (amount: number) => {
     const a = r2(Math.min(amount, left))
@@ -163,6 +164,12 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
             <p className="text-[13.5px]">
               {from !== ym ? "From next month, put" : "Put"} away <b className="num">{money(need)}</b> a month{passed ? ", now: the date has come" : <> for {n} {n === 1 ? "month" : "months"} to reach it by {monthLabel(g.by)}</>}.
               <span className="text-muted-foreground"> {money(left)} to go.</span>
+            </p>
+          )}
+          {pace && left > 0 && (
+            <p className={cn("text-[12.5px]", pace.late === null || pace.late > 0 ? "text-warn" : "text-ok-ink")}>
+              At the pace you’ve actually saved ({money(pace.perMonth)} a month over the last {pace.months} months){" "}
+              {pace.reach === null ? "it wouldn’t be reached." : pace.late! > 0 ? <>you’d reach it around {monthLabel(pace.reach)}: {pace.late} {pace.late === 1 ? "month" : "months"} after {monthLabel(g.by)}.</> : pace.late! < 0 ? <>you’d reach it around {monthLabel(pace.reach)}: {-pace.late!} {pace.late === -1 ? "month" : "months"} early.</> : <>you’d reach it on time, in {monthLabel(pace.reach)}.</>}
             </p>
           )}
           {behind && (

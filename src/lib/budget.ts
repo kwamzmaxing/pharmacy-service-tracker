@@ -3,7 +3,7 @@
 import { expectedPayment } from "./finance"
 import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
 import { hasSalary, salaryIncome } from "./salary"
-import { isoOf, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
+import { isoOf, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, type Debt, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -309,6 +309,61 @@ export function goalReachedBy(g: SavingsGoal, perMonth: number, ym: string) {
   if (perMonth <= 0.005) return null
   const i = ymIndex(ym) + Math.ceil(goalLeft(g) / perMonth)
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`
+}
+
+/**
+ * The pace they've actually saved at: what they've recorded putting in over the last few months (up to 6,
+ * from their first payment), as a monthly average, and when that pace would reach the goal. This month
+ * only counts once something's been put in. Needs at least 2 months of history.
+ */
+export function goalPace(g: SavingsGoal, ym: string) {
+  const h = (g.history || []).filter((x) => x.ym <= ym)
+  if (!h.length || goalLeft(g) <= 0) return null
+  const first = h.map((x) => x.ym).sort()[0]
+  const end = h.some((x) => x.ym === ym) ? ym : ymShift(ym, -1)
+  const start = ymIndex(first) > ymIndex(end) - 5 ? first : ymShift(end, -5)
+  const months = ymIndex(end) - ymIndex(start) + 1
+  if (months < 2) return null
+  const total = h.filter((x) => x.ym >= start && x.ym <= end).reduce((a, x) => a + num(x.amount), 0)
+  const perMonth = Math.round((total / months) * 100) / 100
+  const reach = goalReachedBy(g, perMonth, ym)
+  return { perMonth, months, reach, late: reach ? ymIndex(reach) - ymIndex(g.by) : null }
+}
+
+/* ---------- debts ---------- */
+/**
+ * Paying a debt off month by month: interest each month is the balance × APR ÷ 12 (a simple estimate:
+ * lenders work it out in different ways), then the payment comes off. `never` when the payment doesn't
+ * cover the interest. Stops at 50 years.
+ */
+export function debtPayoff(x: Pick<Debt, "balance" | "apr" | "payment">, extra = 0, ym = today().slice(0, 7)) {
+  let bal = num(x.balance), interest = 0, months = 0
+  const pay = num(x.payment) + extra, rate = num(x.apr) / 100 / 12
+  if (bal <= 0) return { months: 0, interest: 0, done: ym, never: false }
+  if (pay <= bal * rate + 0.005) return { months: Infinity, interest: Infinity, done: null, never: true }
+  while (bal > 0.005 && months < 600) {
+    const i = bal * rate
+    interest += i
+    bal = bal + i - pay
+    months++
+  }
+  return { months, interest: Math.round(interest * 100) / 100, done: ymShift(ym, months), never: months >= 600 }
+}
+/** All their debts together, and what paying `extra` more a month on the highest-rate one first would save. */
+export function debtPlan(debts: Debt[], extra: number, ym = today().slice(0, 7)) {
+  const live = debts.filter((x) => num(x.balance) > 0)
+  const each = live.map((x) => ({ debt: x, ...debtPayoff(x, 0, ym) }))
+  const total = Math.round(live.reduce((a, x) => a + num(x.balance), 0) * 100) / 100
+  const monthly = Math.round(live.reduce((a, x) => a + num(x.payment), 0) * 100) / 100
+  const interest = each.some((x) => x.never) ? Infinity : Math.round(each.reduce((a, x) => a + x.interest, 0) * 100) / 100
+  const last = each.some((x) => x.never) ? null : each.map((x) => x.done!).sort().pop() || null
+  const top = [...live].sort((a, b) => num(b.apr) - num(a.apr))[0]
+  let saving = null as null | { debt: Debt; interest: number; sooner: number }
+  if (top && extra > 0) {
+    const was = debtPayoff(top, 0, ym), now = debtPayoff(top, extra, ym)
+    if (!now.never) saving = { debt: top, interest: was.never ? Infinity : Math.round((was.interest - now.interest) * 100) / 100, sooner: was.never ? Infinity : was.months - now.months }
+  }
+  return { each, total, monthly, interest, last, saving }
 }
 
 export function suggest(d: Data, m: MoneyIn): Suggestion {

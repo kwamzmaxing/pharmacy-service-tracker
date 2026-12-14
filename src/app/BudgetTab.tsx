@@ -15,6 +15,7 @@ import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
+import { DebtsPanel } from "./Debts"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
 import { SpendPanel } from "./SpendPanel"
@@ -148,7 +149,7 @@ export function BudgetTab() {
 
         {appSec === "cashflow" && <CashFlowPanel setB={setB} />}
         {appSec === "bank" && <BankPanel setB={setB} />}
-        {appSec === "goals" && <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />}
+        {appSec === "goals" && <><GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} /><DebtsPanel debts={b.debts || []} setB={setB} ask={ask} /></>}
 
         {appSec !== "cashflow" && appSec !== "bank" && <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>}
         {appSec !== "cashflow" && appSec !== "bank" && <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>}
@@ -318,6 +319,7 @@ export function BudgetTab() {
 
       {section === "goals" && <>
         <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
+        <DebtsPanel debts={b.debts || []} setB={setB} ask={ask} />
         <SavingsGuide />
       </>}
 

@@ -195,6 +195,8 @@ export type OtherIncome = { id: string; date: string; amount: number; kind: Inco
  */
 export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; history?: GoalPayment[] }
 export type GoalPayment = { id: string; ym: string; amount: number }
+/** Something they owe: what's left, the yearly interest rate (APR, %) and what they pay each month. */
+export type Debt = { id: string; name: string; balance: number; apr: number; payment: number }
 /**
  * Money in or out of their tax pot: `in` put aside, `paid` paid to HMRC, `out` taken out for something
  * else, `fix` a correction to match the real balance. Amounts are signed (money out is negative).
@@ -223,6 +225,8 @@ export type Budget = {
   tips: boolean
   /** Savings goals: each adds what it needs a month to the suggested split. */
   goals: SavingsGoal[]
+  /** Debts they're paying off, for the payoff forecast. */
+  debts?: Debt[]
   /** What's actually been put aside for tax, and paid to HMRC (the tax pot tracker). */
   taxPot: TaxMove[]
   /** Saved plans by month (YYYY-MM): made under "Next month", they become "This month" on the 1st. */
@@ -285,6 +289,7 @@ function normBudget(raw: any): Budget {
   b.moved = b.moved && typeof b.moved === "object" ? b.moved : {}
   b.outgoings = Array.isArray(b.outgoings) ? b.outgoings : []
   b.goals = Array.isArray(b.goals) ? b.goals.slice(0, 8) : []
+  if (b.debts !== undefined) b.debts = Array.isArray(b.debts) ? b.debts.filter((x) => x && typeof x.id === "string").slice(0, 10).map((x) => ({ id: x.id, name: String(x.name || "").slice(0, 40), balance: Math.max(0, Number(x.balance) || 0), apr: Math.min(100, Math.max(0, Number(x.apr) || 0)), payment: Math.max(0, Number(x.payment) || 0) })) : []
   b.taxPot = Array.isArray(b.taxPot) ? b.taxPot : []
   b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
   if (b.cashReserve !== undefined && !(Number.isFinite(Number(b.cashReserve)) && Number(b.cashReserve) >= 0)) delete b.cashReserve
