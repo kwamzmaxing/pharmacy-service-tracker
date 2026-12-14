@@ -73,9 +73,9 @@ const has = (h: string, re: RegExp) => re.test(h.toLowerCase())
 export function guessColumns(header: string[]): Columns | null {
   const find = (...res: RegExp[]) => { for (const re of res) { const i = header.findIndex((h) => has(h, re)); if (i >= 0) return i } return -1 }
   const date = find(/^(transaction )?date$/, /date/)
-  const desc = find(/description|counter ?party|payee|^name$|merchant|narrative|details|memo/, /reference|^type$/)
-  const out = find(/paid out|debit|money out|withdrawal|spent/)
-  const inn = find(/paid in|credit|money in|deposit|received/)
+  const desc = find(/description|counter ?party|payee|^name$|merchant|narrative|details|memo/, /^transactions?$/, /reference|^type$/)
+  const out = find(/paid out|debit|money out|withdrawal|spent/, /^out$/)
+  const inn = find(/paid in|credit|money in|deposit|received/, /^in$/)
   const amount = find(/^amount$|^amount \(|^value$|^amount/)
   const balance = find(/balance/)
   const cat = find(/^(spending )?category$/)
@@ -224,9 +224,14 @@ export function ownNames(d: Data): [string, string][] {
   return out
 }
 /** Does a statement line name them (surname plus first name or initial)? */
+/**
+ * Whether a payment names them as the other party: their first name (or initial) next to their surname, in
+ * the payee part (not the reference in brackets, where "From W Smith" is just who sent it). A relative with
+ * the same surname isn't them.
+ */
 export function namesYou(desc: string, names: [string, string][]) {
-  const t = tokens(desc)
-  return names.some(([first, last]) => t.includes(last) && (t.includes(first) || t.includes(first[0])))
+  const t = tokens(desc.split("(")[0])
+  return names.some(([first, last]) => t.some((w, i) => w === last && [t[i - 1], t[i + 1]].some((n) => n === first || n === first[0])))
 }
 /**
  * Lines that look like money moved between their own accounts, by index into `txns`: the words (pot,

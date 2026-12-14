@@ -49,7 +49,7 @@ type Cols = { out?: number; in?: number; amount?: number; balance?: number }
 /** A header line: its money columns' centres. */
 function headerCols(l: PdfLine): Cols | null {
   const t = lineText(l).toLowerCase()
-  if (!/\bdate\b/.test(t) || !/balance|paid out|money out|debit|withdraw|amount/.test(t)) return null
+  if (!/\bdate\b/.test(t) || !/balance|paid out|money out|debit|withdraw|amount|\bout\b/.test(t)) return null
   const cols: Cols = {}
   // Join words that sit next to each other ("Paid" "out") into one heading
   const heads: { x: number; w: number; s: string }[] = []
@@ -69,8 +69,50 @@ function headerCols(l: PdfLine): Cols | null {
   return cols.out !== undefined || cols.in !== undefined || cols.balance !== undefined || cols.amount !== undefined ? cols : null
 }
 
+/** A heading line with no money ("Date Type Description…", or "Balance" on a header's second line). */
+const HEADING = /^(date|type|transaction|description|details|in|out|paid in|paid out|money in|money out|account|balance|amount|£|\s)+$/i
 const SKIP = /brought forward|carried forward|opening balance|closing balance|start balance|end balance|balance at|previous balance|balance b\/?f|balance c\/?f/i
-const IN_WORDS = /\b(credit|received|refund|interest|salary|wages|bgc|from)\b/i
+// Last resort, when neither the balance nor the columns say which way money went. Payment words win: "PayPal
+// Credit" and "Premium Credit" are payments out, and "From J Smith" in a reference is often who sent a payment.
+const OUT_WORDS = /\b(direct debit|dd|card|subscription|standing order|s\/o|so|bill payment|payment to|insurance|loan|purchase|pos|atm|cash withdrawal)\b/i
+const IN_WORDS = /\b(bank giro credit|bgc|giro|refund|interest paid|credit interest|salary|wages|payroll|received|payment received)\b/i
+const guessSign = (desc: string) => (OUT_WORDS.test(desc) ? -1 : IN_WORDS.test(desc) ? 1 : -1)
+
+type Row = { date: string; desc: string; abs: number; sign: number | null; bal: number | null }
+/**
+ * Work out each line's direction from the balances: between two known balances, the amounts must add up
+ * to the change. Lines whose sign is already known (a minus sign, CR/DR, or its column) are kept unless a
+ * single line's balance says otherwise; the rest are tried both ways until the sum matches.
+ */
+function resolveSigns(seq: ({ bal: number } | Row)[]) {
+  let anchor: number | null = null, pending: Row[] = []
+  const settle = (to: number | null) => {
+    if (anchor !== null && to !== null && pending.length) {
+      const target = Math.round((to - anchor) * 100) / 100
+      if (pending.length === 1 && Math.abs(Math.abs(target) - pending[0].abs) < 0.015) pending[0].sign = Math.sign(target || 1)
+      else {
+        const open = pending.filter((r) => r.sign === null)
+        const fixed = pending.filter((r) => r.sign !== null).reduce((a, r) => a + r.sign! * r.abs, 0)
+        if (open.length && open.length <= 14) {
+          const fits: number[] = []
+          for (let m = 0; m < 1 << open.length && fits.length < 2; m++) {
+            const sum = open.reduce((a, r, k) => a + (m & (1 << k) ? r.abs : -r.abs), fixed)
+            if (Math.abs(sum - target) < 0.015) fits.push(m)
+          }
+          if (fits.length === 1) open.forEach((r, k) => (r.sign = fits[0] & (1 << k) ? 1 : -1))
+        }
+      }
+    }
+    for (const r of pending) if (r.sign === null) r.sign = guessSign(r.desc)
+    pending = []
+  }
+  for (const x of seq) {
+    if (!("abs" in x)) { settle(x.bal); anchor = x.bal; continue }
+    pending.push(x)
+    if (x.bal !== null) { settle(x.bal); anchor = x.bal }
+  }
+  settle(null)
+}
 
 /** Rebuild statement rows from a PDF's lines of text. */
 export function statementFromLines(lines: PdfLine[]): Parsed {
@@ -78,19 +120,26 @@ export function statementFromLines(lines: PdfLine[]): Parsed {
   const rows: string[][] = []
   let cols: Cols | null = null
   let curDate: string | null = null
-  let prevBal: number | null = null
+  const seq: ({ bal: number } | Row)[] = []
   let buf: string[] = []
   let started = false
+  let afterHeader = false
   for (const l of lines) {
     const h = headerCols(l)
-    if (h) { cols = h; started = true; buf = []; continue }
+    if (h) { cols = h; started = true; buf = []; afterHeader = true; continue }
     const items = l.items.filter((i) => i.str.trim())
     if (!items.length) continue
     const money = items.filter((i) => isMoney(i.str))
     const text = lineText(l)
+    // A header's second line ("Balance" under "Account"): note the column, never part of a description
+    if (!money.length && HEADING.test(text)) {
+      if (afterHeader && cols) for (const i of items) if (/balance/i.test(i.str) && cols.balance === undefined) cols.balance = i.x + i.w / 2
+      continue
+    }
+    afterHeader = false
     if (SKIP.test(text)) {
       const v = money.length ? parseMoney(money[money.length - 1].str.replace(/-$/, "")) : null
-      if (v !== null) prevBal = /\bDR\b|-$/i.test(money[money.length - 1].str) ? -Math.abs(v) : v
+      if (v !== null) seq.push({ bal: /\bDR\b|-$/i.test(money[money.length - 1].str) ? -Math.abs(v) : v })
       buf = []
       continue
     }
@@ -116,24 +165,21 @@ export function statementFromLines(lines: PdfLine[]): Parsed {
     if (cols?.balance !== undefined) { balItem = money.find((i) => near(i) === "balance"); amtItem = money.find((i) => i !== balItem) }
     else if (money.length >= 2) { balItem = money[money.length - 1]; amtItem = money[0] }
     else amtItem = money[0]
-    if (!amtItem) { if (balItem) prevBal = signedBal(balItem.str); buf = []; continue }
+    if (!amtItem) { if (balItem) seq.push({ bal: signedBal(balItem.str) }); buf = []; continue }
     const raw = parseMoney(amtItem.str.replace(/-$/, "").replace(/\s*CR$/i, ""))
     if (raw === null) continue
     const bal = balItem ? signedBal(balItem.str) : null
-    let amount: number
-    const explicitNeg = /^\(|^-|£?-|\bDR$|-$/i.test(amtItem.str.trim())
-    if (explicitNeg) amount = -Math.abs(raw)
-    else if (/CR$/i.test(amtItem.str.trim())) amount = Math.abs(raw)
-    else if (prevBal !== null && bal !== null && Math.abs(Math.abs(bal - prevBal) - Math.abs(raw)) < 0.015) amount = Math.sign(bal - prevBal || 1) * Math.abs(raw)
-    else if (cols && (near(amtItem) === "out" || near(amtItem) === "in")) amount = near(amtItem) === "out" ? -Math.abs(raw) : Math.abs(raw)
-    else amount = IN_WORDS.test(desc) ? Math.abs(raw) : -Math.abs(raw)
-    if (bal !== null) prevBal = bal
-    else if (prevBal !== null) prevBal = Math.round((prevBal + amount) * 100) / 100
+    let sign: number | null = null
+    if (/^\(|^-|£?-|\bDR$|-$/i.test(amtItem.str.trim())) sign = -1
+    else if (/CR$/i.test(amtItem.str.trim())) sign = 1
+    else if (cols && (near(amtItem) === "out" || near(amtItem) === "in")) sign = near(amtItem) === "out" ? -1 : 1
     const full = [...buf, desc].filter(Boolean).join(" ").trim()
     buf = []
-    if (!full && !amount) continue
-    rows.push([curDate, full || "Payment", amount.toFixed(2), bal !== null ? bal.toFixed(2) : ""])
+    if (!full && !raw) continue
+    seq.push({ date: curDate, desc: full || "Payment", abs: Math.abs(raw), sign, bal })
   }
+  resolveSigns(seq)
+  for (const r of seq) if ("abs" in r) rows.push([r.date, r.desc, (r.sign! * r.abs).toFixed(2), r.bal !== null ? r.bal.toFixed(2) : ""])
   return { rows: [["Date", "Description", "Amount", "Balance"], ...rows], header: ["Date", "Description", "Amount", "Balance"], start: 1, cols: { date: 0, desc: 1, amount: 2, balance: 3 } }
 }
 function signedBal(s: string) {

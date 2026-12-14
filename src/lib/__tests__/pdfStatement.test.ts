@@ -66,4 +66,32 @@ describe("PDF statements", () => {
     ])
     expect(t).toEqual([["2026-12-28", "Octopus Energy", -120], ["2027-01-02", "Salary ACME NHS TRUST", 2400], ["2027-01-03", "Amazon", -15.99]])
   })
+  it("a header over two lines, one amount column, and the balance only at the end of each day", async () => {
+    // Words like "Credit" in a payee's name, and "From W A" in a reference, must not make a payment look like money in
+    const t = await read([
+      [[40, "Statement 1 Nov 2026 to 30 Nov 2026"]],
+      [[40, "DATE"], [90, "TYPE"], [160, "TRANSACTION"], [380, "IN"], [430, "OUT"], [490, "ACCOUNT"]],
+      [[490, "BALANCE"]],
+      [[40, "01 Nov 26"], [90, "START BALANCE"], [540, "1,000.00", "right"]],
+      [[40, "02 Nov 26"], [90, "FASTER PAYMENT"], [160, "Cecilia Adomako (From W Adomako)"], [450, "350.00", "right"]],
+      [[90, "CARD SUBSCRIPTION"], [160, "PAYPAL *PAYPAL CREDIT"], [450, "350.00", "right"]],
+      [[90, "FASTER PAYMENT"], [160, "PHARMAX UK (Wages)"], [400, "2,500.00", "right"], [540, "2,800.00", "right"]],
+      [[40, "03 Nov 26"], [90, "DIRECT DEBIT"], [160, "Premium Credit Insurance"], [450, "191.17", "right"]],
+      [[90, "FASTER PAYMENT"], [160, "Sekyi Armah-Tetteh (UNCLE)"], [400, "210.00", "right"], [540, "2,818.83", "right"]],
+    ])
+    expect(t).toEqual([
+      ["2026-11-02", "FASTER PAYMENT Cecilia Adomako (From W Adomako)", -350],
+      ["2026-11-02", "CARD SUBSCRIPTION PAYPAL *PAYPAL CREDIT", -350],
+      ["2026-11-02", "FASTER PAYMENT PHARMAX UK (Wages)", 2500],
+      ["2026-11-03", "DIRECT DEBIT Premium Credit Insurance", -191.17],
+      ["2026-11-03", "FASTER PAYMENT Sekyi Armah-Tetteh (UNCLE)", 210],
+    ])
+  })
+  it("with no balances or columns to go on, payment words win over 'credit' and 'from'", async () => {
+    const p = statementFromLines([
+      { page: 1, y: 100, items: [{ x: 40, w: 30, str: "02/11/2026" }, { x: 100, w: 200, str: "DIRECT DEBIT Premium Credit" }, { x: 400, w: 30, str: "191.17" }] },
+      { page: 1, y: 90, items: [{ x: 40, w: 30, str: "02/11/2026" }, { x: 100, w: 200, str: "BANK GIRO CREDIT ACME LTD" }, { x: 400, w: 30, str: "500.00" }] },
+    ])
+    expect(p.rows.slice(1).map((r) => r[2])).toEqual(["-191.17", "500.00"])
+  })
 })

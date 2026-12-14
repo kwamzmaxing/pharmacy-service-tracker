@@ -163,7 +163,12 @@ function ColumnPicker({ parsed, onPick, onClose }: { parsed: Parsed; onPick: (c:
 function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns; name: string; onClose: () => void }) {
   const { data, commit } = useApp()
   const bank = data.budget.bank || defaultBank()
-  const all = useMemo(() => toTxns(parsed, cols), [parsed, cols])
+  const keyOf = (t: Txn) => payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)
+  const raw = useMemo(() => toTxns(parsed, cols), [parsed, cols])
+  // Payees they've said went the other way (money out read as money in, or the reverse)
+  const [flip, setFlip] = useState<Set<string>>(() => new Set())
+  const all = useMemo(() => raw.map((t) => (flip.has(keyOf(t)) ? { ...t, amount: -t.amount } : t)), [raw, flip])
+  const toggleFlip = (key: string) => setFlip((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n })
   const fresh = useMemo(() => freshTxns(bank, all), [bank, all])
   const { matches, unsure } = useMemo(() => matchInvoices(data, all), [data, all])
   const [tick, setTick] = useState<Record<string, boolean>>(() => Object.fromEntries(matches.map((m) => [m.inv.id + "|" + m.txn.date, !m.clash])))
@@ -174,7 +179,6 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
     const found = findTransfers(data, all, bank.rules, inv)
     return { txns: new Set([...found.keys()].map((i) => all[i])), invoice: new Set([...inv].map((i) => all[i])) }
   }, [data, all, bank.rules, matches, unsure])
-  const keyOf = (t: Txn) => payeeKey(t.desc) || t.desc.toLowerCase().slice(0, 30)
   type Group = { key: string; sample: string; total: number; count: number; moved: boolean; bankCat?: string }
   const group = (list: Txn[]) => {
     const g = new Map<string, Group>()
@@ -276,7 +280,8 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
                     <li key={g.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[1fr_170px_auto]">
                       <span className="min-w-0 truncate" title={g.sample}>{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
                       <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
-                      <CatSelect value={cats[g.key] || "other"} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
+                      <CatSelect value={cats[g.key] ?? guessCat(g.sample, bank.rules, g.bankCat)} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
+                      {flip.has(g.key) && <span className="col-span-2 text-[12px] text-muted-foreground sm:col-span-3">Moved here from money in. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => toggleFlip(g.key)}>Undo</button></span>}
                     </li>
                   ))}
                 </ul>
@@ -290,15 +295,15 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
             {inGroups.length > 0 && (
               <section className="grid gap-2">
                 <h3 className="text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground">Other money in</h3>
-                <p className="text-[12.5px] text-muted-foreground">Money moved in from your own accounts isn’t counted as income.</p>
+                <p className="text-[12.5px] text-muted-foreground">Money moved in from your own accounts isn’t counted as income. If something here is a payment you made, choose “Money I paid out” and it moves to your spending.</p>
                 <ul className="grid divide-y text-[13.5px]">
                   {inGroups.map((g) => (
                     <li key={g.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-2 sm:grid-cols-[1fr_190px_auto]">
                       <span className="min-w-0 truncate" title={g.sample}>{g.sample}{g.count > 1 && <span className="text-muted-foreground"> ×{g.count}</span>}</span>
                       <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
-                      <Select value={inCats[g.key] || "other"} onValueChange={(v) => setInCats({ ...inCats, [g.key]: v as BankCat })}>
+                      <Select value={inCats[g.key] || "other"} onValueChange={(v) => v === "flip" ? toggleFlip(g.key) : setInCats({ ...inCats, [g.key]: v as BankCat })}>
                         <SelectTrigger aria-label={`What ${g.sample} is`} className="col-span-2 h-8 text-[12.5px] sm:col-span-1"><SelectValue /></SelectTrigger>
-                        <SelectContent><SelectItem value="other">Income or refund</SelectItem><SelectItem value="transfer">From your own account</SelectItem></SelectContent>
+                        <SelectContent><SelectItem value="other">Income or refund</SelectItem><SelectItem value="transfer">From your own account</SelectItem><SelectItem value="flip">Money I paid out</SelectItem></SelectContent>
                       </Select>
                     </li>
                   ))}

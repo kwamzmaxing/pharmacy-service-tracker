@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, highlights, spendingInsights, matchInvoices, parseDate, parseMoney,
+  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type Invoice } from "../model"
@@ -145,6 +145,12 @@ describe("monthly totals", () => {
     expect(out).toHaveLength(1)
     expect(out[0]).toMatchObject({ tone: "good" })
     expect(highlights(spendingVsBudget(d, "2026-12", "2026-11"))).toEqual([])
+  })
+  it("your own name means your own account only in the payee, and not a relative with your surname", () => {
+    const names: [string, string][] = [["william", "adomako"]]
+    expect(namesYou("FASTER PAYMENT Cecilia Adomako (From W Adomako)", names)).toBe(false)
+    expect(namesYou("FASTER PAYMENT William Adomako (From W A)", names)).toBe(true)
+    expect(namesYou("TO W ADOMAKO SAVINGS", names)).toBe(true)
   })
   it("reminds only once they've used it, when it's time, and something's unpaid", () => {
     const d = newData("T")
