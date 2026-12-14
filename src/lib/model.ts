@@ -197,8 +197,18 @@ export type OtherIncome = { id: string; date: string; amount: number; kind: Inco
  */
 export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; history?: GoalPayment[] }
 export type GoalPayment = { id: string; ym: string; amount: number }
-/** Something they owe: what's left, the yearly interest rate (APR, %) and what they pay each month. */
-export type Debt = { id: string; name: string; balance: number; apr: number; payment: number }
+/**
+ * Something they owe: what's left, the yearly interest rate (APR, %) and what they pay each month.
+ * Optional: `minimum` the lender's minimum payment; `promoEnds` (YYYY-MM) when a deal rate ends and
+ * `afterApr` the rate after it; `day` the day of the month it's due; `paid` the months (YYYY-MM) they've
+ * ticked a payment as made.
+ */
+export type Debt = { id: string; name: string; balance: number; apr: number; payment: number; minimum?: number; promoEnds?: string; afterApr?: number; day?: number; paid?: string[] }
+export type AssetKind = "current" | "savings" | "investments" | "pension" | "property" | "other"
+/** Something they own, with what it's worth and when they last updated it. */
+export type Asset = { id: string; name: string; kind: AssetKind; value: number; updated?: string }
+/** Their net worth at the end of a month, recorded whenever they change their assets or debts. */
+export type WorthSnap = { ym: string; assets: number; debts: number }
 /**
  * Money in or out of their tax pot: `in` put aside, `paid` paid to HMRC, `out` taken out for something
  * else, `fix` a correction to match the real balance. Amounts are signed (money out is negative).
@@ -229,6 +239,14 @@ export type Budget = {
   goals: SavingsGoal[]
   /** Debts they're paying off, for the payoff forecast. */
   debts?: Debt[]
+  /** What they own, for net worth. */
+  assets?: Asset[]
+  /** Net worth by month, recorded as they update it (never filled in for months they didn't). */
+  worth?: WorthSnap[]
+  /** Count the tax owed so far this year as something they owe, in net worth. */
+  worthTax?: boolean
+  /** The debt plan they've chosen and the extra they'd pay each month. */
+  debtStrategy?: { order: "avalanche" | "snowball"; extra: number; lump?: number }
   /** What's actually been put aside for tax, and paid to HMRC (the tax pot tracker). */
   taxPot: TaxMove[]
   /** Saved plans by month (YYYY-MM): made under "Next month", they become "This month" on the 1st. */
@@ -298,7 +316,27 @@ function normBudget(raw: any): Budget {
   b.moved = b.moved && typeof b.moved === "object" ? b.moved : {}
   b.outgoings = Array.isArray(b.outgoings) ? b.outgoings : []
   b.goals = Array.isArray(b.goals) ? b.goals.slice(0, 8) : []
-  if (b.debts !== undefined) b.debts = Array.isArray(b.debts) ? b.debts.filter((x) => x && typeof x.id === "string").slice(0, 10).map((x) => ({ id: x.id, name: String(x.name || "").slice(0, 40), balance: Math.max(0, Number(x.balance) || 0), apr: Math.min(100, Math.max(0, Number(x.apr) || 0)), payment: Math.max(0, Number(x.payment) || 0) })) : []
+  const ymOk = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}$/.test(v)
+  const pos = (v: unknown) => Math.max(0, Number(v) || 0)
+  if (b.debts !== undefined) b.debts = Array.isArray(b.debts) ? b.debts.filter((x) => x && typeof x.id === "string").slice(0, 10).map((x) => {
+    const q: Debt = { id: x.id, name: String(x.name || "").slice(0, 40), balance: pos(x.balance), apr: Math.min(100, pos(x.apr)), payment: pos(x.payment) }
+    if (x.minimum !== undefined) q.minimum = pos(x.minimum)
+    if (ymOk(x.promoEnds)) { q.promoEnds = x.promoEnds; q.afterApr = Math.min(100, pos(x.afterApr)) }
+    if (Number(x.day) >= 1 && Number(x.day) <= 31) q.day = Math.round(Number(x.day))
+    if (Array.isArray(x.paid)) q.paid = x.paid.filter(ymOk).slice(-24)
+    return q
+  }) : []
+  const KINDS: AssetKind[] = ["current", "savings", "investments", "pension", "property", "other"]
+  if (b.assets !== undefined) b.assets = Array.isArray(b.assets) ? b.assets.filter((x) => x && typeof x.id === "string").slice(0, 20).map((x) => ({
+    id: x.id, name: String(x.name || "").slice(0, 40), kind: KINDS.includes(x.kind) ? x.kind : "other", value: pos(x.value),
+    ...(typeof x.updated === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.updated) ? { updated: x.updated } : {}),
+  })) : []
+  if (b.worth !== undefined) b.worth = Array.isArray(b.worth) ? b.worth.filter((x) => x && ymOk(x.ym)).map((x) => ({ ym: x.ym, assets: pos(x.assets), debts: pos(x.debts) })).sort((a, c) => a.ym.localeCompare(c.ym)).slice(-120) : []
+  if (b.debtStrategy !== undefined) {
+    const k = b.debtStrategy
+    b.debtStrategy = k && typeof k === "object" ? { order: k.order === "snowball" ? "snowball" : "avalanche", extra: pos(k.extra), ...(pos(k.lump) ? { lump: pos(k.lump) } : {}) } : undefined
+    if (!b.debtStrategy) delete b.debtStrategy
+  }
   b.taxPot = Array.isArray(b.taxPot) ? b.taxPot : []
   b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
   if (b.cashReserve !== undefined && !(Number.isFinite(Number(b.cashReserve)) && Number(b.cashReserve) >= 0)) delete b.cashReserve

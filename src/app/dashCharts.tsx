@@ -86,10 +86,14 @@ export function LineChart({ points, series, format, axis, ariaLabel, empty }: {
     return () => ro.disconnect()
   }, [table])
   const h = 210, padL = 46, padR = 10, padT = 12, padB = 26
-  const max = niceMax(Math.max(0, ...points.flatMap((p) => series.map((s) => p.values[s.key] || 0))))
+  const all = points.flatMap((p) => series.map((s) => p.values[s.key] || 0))
+  // Below zero too when a value is negative (net worth can be)
+  const lo = Math.min(0, ...all)
+  const max = lo < 0 && Math.max(0, ...all) <= 0 ? 0 : niceMax(Math.max(0, ...all))
+  const min = lo < 0 ? -niceMax(-lo) : 0
   const plotW = Math.max(120, w - padL - padR)
   const x = (i: number) => padL + (points.length <= 1 ? plotW / 2 : (i * plotW) / (points.length - 1))
-  const y = (v: number) => padT + (h - padT - padB) * (1 - v / max)
+  const y = (v: number) => padT + (h - padT - padB) * ((max - v) / (max - min || 1))
   const path = (k: string) => points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.values[k] || 0).toFixed(1)}`).join(" ")
   const isEmpty = points.every((p) => series.every((s) => !p.values[s.key]))
   const step = Math.ceil(points.length / Math.max(2, Math.floor(plotW / 56)))
@@ -114,7 +118,7 @@ export function LineChart({ points, series, format, axis, ariaLabel, empty }: {
       ) : (
         <div ref={wrap} className="relative" onMouseLeave={() => setHover(null)}>
           <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={ariaLabel} className="block overflow-visible">
-            {[0, max / 2, max].map((t) => (
+            {(min < 0 ? (max > 0 ? [min, 0, max] : [min, min / 2, 0]) : [0, max / 2, max]).map((t) => (
               <g key={t}>
                 <line x1={padL} x2={w - padR} y1={y(t)} y2={y(t)} stroke="hsl(var(--border))" strokeWidth={1} strokeDasharray={t === 0 ? undefined : "2 4"} />
                 <text x={padL - 8} y={y(t)} dy="0.32em" textAnchor="end" className="num fill-muted-foreground text-[11px]">{axis(t)}</text>

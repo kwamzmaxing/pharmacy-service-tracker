@@ -206,3 +206,7 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .sella .sella-eyes, .sella .sella-wave, .sella-live .sella-float, .sella-live .sella-shadow, .sella-live .sella-hoo { animation: none !important; }
 }
+
+/* Section tabs scroll sideways on narrow screens without showing a scrollbar (or a vertical one beside them) */
+.tab-strip { overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.tab-strip::-webkit-scrollbar { display: none; }

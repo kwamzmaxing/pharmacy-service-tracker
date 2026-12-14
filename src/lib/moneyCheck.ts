@@ -22,7 +22,7 @@ export type MoneyCheckItem = {
   /** Which part of the score it counts towards, and how well it's doing, from 0 to 1 (not for "unknown"). */
   area?: CheckArea; points?: number
   /** One thing to do about it, and the tab or page that helps. */
-  action?: { text: string; go?: "tax" | "invoices"; section?: "plan" | "goals" | "cashflow"; href?: string }
+  action?: { text: string; go?: "tax" | "invoices"; section?: "plan" | "goals" | "cashflow" | "worth"; href?: string }
 }
 /**
  * How much each part counts towards the score (KASA.Rx's own weighting, for self-employed locums: being able to
@@ -149,9 +149,9 @@ export function moneyCheck(d: Data, s: Suggestion, emergencyDone: boolean, on = 
     const never = dp.each.filter((x) => x.never)
     const top = [...debts].sort((a, b) => b.apr - a.apr)[0]
     out.push(never.length
-      ? { id: "debt", area: "debt", points: 0, title: "Debt", status: "look", text: `The payment on ${never.map((x) => x.debt.name || "a debt").join(", ")} doesn’t cover the interest, so it wouldn’t be paid off.`, action: { text: "See your debts", section: "goals" } }
-      : { id: "debt", area: "debt", points: 1, title: "Debt", status: "good", text: `${money(dp.total)} owed, all paid off around ${dp.last ? new Date(dp.last + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "soon"} at what you pay now. Your highest rate is ${top.apr}% (${top.name || "a debt"}): paying that one first usually saves the most.`, action: { text: "See what paying more would save", section: "goals" } })
-  } else if (p.committed.debt > 0) out.push({ id: "debt", area: "debt", title: "Debt", status: "unknown", text: `You repay ${money(p.committed.debt)} a month. KASA.Rx can’t see the interest rates. MoneyHelper says the most expensive debts are usually the ones with the highest interest, such as store cards, credit cards and overdrafts used long-term, so check the APR on each.`, action: { text: "Add your debts in Goals & savings", section: "goals" } })
+      ? { id: "debt", area: "debt", points: 0, title: "Debt", status: "look", text: `The payment on ${never.map((x) => x.debt.name || "a debt").join(", ")} doesn’t cover the interest, so it wouldn’t be paid off.`, action: { text: "See your debts", section: "worth" } }
+      : { id: "debt", area: "debt", points: 1, title: "Debt", status: "good", text: `${money(dp.total)} owed, all paid off around ${dp.last ? new Date(dp.last + "-15").toLocaleDateString("en-GB", { month: "long", year: "numeric" }) : "soon"} at what you pay now. Your highest rate is ${top.apr}% (${top.name || "a debt"}): paying that one first usually saves the most.`, action: { text: "See what paying more would save", section: "worth" } })
+  } else if (p.committed.debt > 0) out.push({ id: "debt", area: "debt", title: "Debt", status: "unknown", text: `You repay ${money(p.committed.debt)} a month. KASA.Rx can’t see the interest rates. MoneyHelper says the most expensive debts are usually the ones with the highest interest, such as store cards, credit cards and overdrafts used long-term, so check the APR on each.`, action: { text: "Add your debts in Net worth & debts", section: "worth" } })
   else out.push({ id: "debt", area: "debt", points: 1, title: "Debt", status: "good", text: "You haven’t listed any debt repayments." })
 
   // 7. Savings goals: does what they need fit? (Part marks for the share of goals that fit.)

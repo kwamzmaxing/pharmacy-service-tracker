@@ -103,7 +103,7 @@ const STATUS = {
   unknown: { icon: HelpCircle, cls: "text-muted-foreground", label: "Can’t tell yet" },
 } as const
 
-export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB; onSection?: (s: "plan" | "goals" | "cashflow") => void }) {
+export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { sug: Suggestion; emergencyDone: boolean; tips: boolean; setB: SetB; onSection?: (s: "plan" | "goals" | "cashflow" | "worth") => void }) {
   const { data, go } = useApp()
   const [showGood, setShowGood] = useState(false)
   const checks = moneyCheck(data, sug, emergencyDone)

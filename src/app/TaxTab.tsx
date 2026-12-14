@@ -121,7 +121,7 @@ export function TaxTab() {
       </div>}
 
       {!simple && (
-        <div role="tablist" aria-label="Tax sections" className="flex gap-1 overflow-x-auto border-b">
+        <div role="tablist" aria-label="Tax sections" className="tab-strip flex gap-1 border-b">
           {TAX_SECTIONS.map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={sec === k} onClick={() => setSec(k)}
               className={cn("-mb-px whitespace-nowrap border-b-2 px-3.5 py-2.5 text-[14px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
