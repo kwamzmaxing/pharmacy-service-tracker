@@ -2,6 +2,7 @@
 // Everything here is plain arithmetic on the person's own figures, so it runs offline and costs nothing.
 import { expectedPayment } from "./finance"
 import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
+import { hasSalary, salaryIncome } from "./salary"
 import { isoOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -90,11 +91,13 @@ export function monthPlan(d: Data, ym: string, now = today()): MonthPlanView {
   // Other income: anything dated this month counts; the month before's is offered again (salary and
   // benefits ticked), unless the same kind of income has already been added for this month
   const prev = monthShift(ym, -1)
-  const dated = b.incomes.filter((x) => ymOf(x.date) === ym)
+  // Their salary, from Your salary, unless they've recorded this month's themselves
+  const sal = salaryIncome(d, ym)
+  const dated = [...b.incomes.filter((x) => ymOf(x.date) === ym), ...(sal ? [sal] : [])]
   const sameAs = (x: OtherIncome) => dated.some((y) => y.kind === x.kind && (y.desc || "").trim().toLowerCase() === (x.desc || "").trim().toLowerCase())
   const incomes: ExpectedIncome[] = [
     ...dated.map((inc) => ({ inc, again: false, arrived: inc.date <= now, on: pk("inc:" + inc.id, true) })),
-    ...b.incomes.filter((x) => ymOf(x.date) === prev && !sameAs(x)).map((inc) => ({ inc, again: true, arrived: false, on: pk("again:" + inc.id, inc.kind === "employment" || inc.kind === "benefits") })),
+    ...b.incomes.filter((x) => ymOf(x.date) === prev && !sameAs(x) && !(x.kind === "employment" && hasSalary(d))).map((inc) => ({ inc, again: true, arrived: false, on: pk("again:" + inc.id, inc.kind === "employment" || inc.kind === "benefits") })),
   ]
   const arrived = sum(paid.map((i) => num(i.total))) + sum(incomes.filter((x) => x.on && x.arrived).map((x) => num(x.inc.amount)))
   const expected = sum(invoices.filter((x) => x.on).map((x) => num(x.inv.total))) + sum(incomes.filter((x) => x.on && !x.arrived).map((x) => num(x.inc.amount)))
@@ -135,7 +138,9 @@ export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
   const months = basis === "month" ? [thisYm] : basis === "last" ? [monthShift(thisYm, -1)] : [-3, -2, -1].map((n) => monthShift(thisYm, n))
   const inMonths = (date?: string | null) => !!date && months.includes(ymOf(date))
   const invoices = sum(d.invoices.filter((i) => i.status === "paid" && inMonths(i.paidDate)).map((i) => num(i.total)))
-  const others = b.incomes.filter((x) => inMonths(x.date))
+  // Their salary counts in each month too (this month's once payday has passed), unless recorded already
+  const salaries = months.map((ym) => salaryIncome(d, ym)).filter((x): x is OtherIncome => !!x && x.date <= now)
+  const others = [...b.incomes.filter((x) => inMonths(x.date)), ...salaries]
   const of = (pred: (x: (typeof others)[number]) => boolean) => sum(others.filter(pred).map((x) => num(x.amount)))
   const other = of(() => true)
   const otherSE = of((x) => x.kind === "selfemployed")

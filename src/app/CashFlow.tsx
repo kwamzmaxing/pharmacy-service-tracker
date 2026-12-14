@@ -11,6 +11,7 @@ import { forecast, weekLabel, type FlowItem, type FlowWeek } from "@/lib/cashflo
 import { typicalShift } from "@/lib/budget"
 import { useApp } from "./ctx"
 import { Ledger, Panel } from "./bits"
+import { SalaryLine } from "./SalaryPanel"
 
 const IN = "var(--series-paid)"
 const OUT = "var(--pot-3)"
@@ -171,6 +172,7 @@ export function CashFlowPanel({ setB }: { setB: (fn: (b: Budget) => void, messag
             )}
           </div>
         </div>
+        <div className="mb-5"><SalaryLine /></div>
 
         {nothing ? (
           <p className="rounded-xl bg-secondary/70 px-4 py-6 text-center text-[14px] text-muted-foreground">Nothing expected yet. Book shifts, send invoices or add what you pay each month under Plan, and your forecast fills in here.</p>

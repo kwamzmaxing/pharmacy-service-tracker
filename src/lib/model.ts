@@ -95,6 +95,8 @@ export type Profile = {
   scotland?: boolean
   /** Yearly income from employment (PAYE), to place self-employed profit in the right tax bands. */
   otherIncome?: number
+  /** Their PAYE salary as it reaches the bank: take-home pay each month and payday (1-31, or 0 for the last working day). Counted as income in budgets and the cash flow forecast (lib/salary.ts). */
+  salaryPay?: { takeHome: number; payday: number }
   /** Tax code on their PAYE job (e.g. "1257L"), to explain it and flag things worth checking (lib/taxCode.ts). */
   taxCode?: string
   /** Income tax actually taken through PAYE, by tax year label ("2026/27"), from payslips or a P60. Used for the 80% payments on account test. */

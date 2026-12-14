@@ -338,6 +338,7 @@ export function TaxTab() {
             <MoneyField key={"oi" + (p.otherIncome ?? 0)} id="t-other" label="Yearly salary from an employed job (if any)" defaultValue={p.otherIncome || ""} placeholder="0"
               onBlur={(e) => { const v = Math.max(0, parseFloat(e.target.value) || 0); if (v !== (p.otherIncome || 0)) set("otherIncome", v) }} />
             <a href="#tip-paye-and-locum" onClick={(e) => { e.preventDefault(); setSec("guides"); setTimeout(() => { const d = document.getElementById("tip-paye-and-locum") as HTMLDetailsElement | null; if (d) { d.open = true; d.scrollIntoView({ behavior: "smooth", block: "start" }) } }, 50) }} className="text-[12.5px] font-medium text-brand-ink hover:underline">How a PAYE job and locum work are taxed together</a>
+            {other > 0 && !p.salaryPay && <a href="#" onClick={(e) => { e.preventDefault(); try { sessionStorage.setItem("kasa_hub", "overview"); sessionStorage.setItem("kasa_hub_app", "overview") } catch { /* private mode */ } go("budget") }} className="text-[12.5px] font-medium text-brand-ink hover:underline">Add your take-home pay and payday to count your salary in budgets and cash flow</a>}
             {(other > 0 || p.taxCode) && <div className="mt-2"><TaxCodeField /></div>}
             {salaryLogged && <p className="text-[12.5px] text-warn">You’ve added salary in the Financial hub. Put your yearly salary before tax here so your tax bands are right.</p>}
             </div>

@@ -7,8 +7,9 @@ import { addDays, daysBetween, dueDate, entryAmt, fmtDate, parseISO, today, type
 import { expectedPayment, payerRecords } from "./finance"
 import { shiftPay } from "./shifts"
 import { upcomingPayments } from "./taxPlan"
+import { salaryIncome } from "./salary"
 
-export type FlowKind = "invoice" | "logged" | "shift" | "income" | "outgoings" | "costs" | "hmrc"
+export type FlowKind = "invoice" | "logged" | "shift" | "salary" | "income" | "outgoings" | "costs" | "hmrc"
 export type FlowItem = { date: string; amount: number; kind: FlowKind; label: string; note?: string }
 export type FlowWeek = { from: string; to: string; in: number; out: number; items: FlowItem[]; balance: number }
 export type Forecast = {
@@ -25,6 +26,7 @@ export type Forecast = {
   hmrc: FlowItem[]
 }
 
+const nextYm = (ym: string) => { const [y, m] = ym.split("-").map(Number); return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}` }
 const r2 = (n: number) => Math.round(n * 100) / 100
 const n = (x: unknown) => Number(x) || 0
 const sumOf = (xs: number[]) => xs.reduce((a, x) => a + x, 0)
@@ -72,6 +74,11 @@ export function flowItems(d: Data, from = today(), to = addDays(from, 7 * 13 - 1
     if (inRange(date)) items.push({ date, amount: r2(pay), kind: "shift", label: `Shift on ${fmtDate(s.date)}, ${clientName(d, s.clientId, s.place)}`, note: "If you invoice it on the day" })
   }
   // Other income dated ahead
+  // Salary on each payday in the window, from Your salary (unless they've recorded that month's already)
+  for (let ym = from.slice(0, 7); ym <= to.slice(0, 7); ym = nextYm(ym)) {
+    const sal = salaryIncome(d, ym)
+    if (sal && sal.date > from && inRange(sal.date)) items.push({ date: sal.date, amount: sal.amount, kind: "salary", label: "Your salary", note: "Take-home pay" })
+  }
   for (const x of d.budget.incomes) if (x.date > from && inRange(x.date) && n(x.amount) > 0) items.push({ date: x.date, amount: r2(n(x.amount)), kind: "income", label: x.desc || "Other income" })
   // Monthly outgoings and recent work costs, spread evenly over the days
   const monthly = sumOf(d.budget.outgoings.map((o) => n(o.amount)))

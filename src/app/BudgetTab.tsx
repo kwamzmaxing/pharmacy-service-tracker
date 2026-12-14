@@ -18,6 +18,7 @@ import { GoalsPanel } from "./Goals"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
 import { SpendPanel } from "./SpendPanel"
+import { SalaryPanel } from "./SalaryPanel"
 import { CashFlowPanel } from "./CashFlow"
 import { BankPanel } from "./BankStatements"
 import { spendView } from "@/lib/spend"
@@ -118,6 +119,7 @@ export function BudgetTab() {
             ? <SpendPanel view={spendView(spendPots, spendAmount, m.total)} basis={b.basis} period={m.label} onPlan={() => openOnWeb("?open=budget")} />
             : <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>}
           <YearSoFar />
+          <SalaryPanel />
         </>}
 
         {appSec === "split" && <>
@@ -307,6 +309,7 @@ export function BudgetTab() {
               }, `Tax pot set to ${pct}% ✓`, true)} />
           )}
         </Panel>
+        <SalaryPanel />
         <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
       </>}
 
