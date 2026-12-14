@@ -1,7 +1,8 @@
 // A month in review: what was earned, invoiced and paid, what went out, what was saved and put aside for
 // tax, compared with the month before. Everything comes from the user's own records; nothing is estimated
 // except where it says so.
-import { addDays, entryAmt, type Data } from "./model"
+import { addDays, entryAmt, today, type Data } from "./model"
+import { salaryIncome } from "./salary"
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 const sumOf = (xs: number[]) => r2(xs.reduce((a, b) => a + (Number(b) || 0), 0))
@@ -16,6 +17,18 @@ export type MonthFigures = {
   expenses: number
   bank: { in: number; out: number } | null
   saved: number; taxAside: number; taxPaid: number
+  /** Money in from their records: salary (recorded, or their take-home on payday) and other income they've added. */
+  salary: number; otherIncome: number
+}
+/**
+ * Money into their bank account against what KASA.Rx knows came in: invoices paid, salary and other income.
+ * The difference is money in their bank that isn't in their records (refunds, money from family, income not added
+ * yet), or money recorded that went into an account they haven't uploaded. Null without a statement for the month.
+ */
+export function moneyInCheck(f: MonthFigures) {
+  if (!f.bank) return null
+  const recorded = r2(f.paidIn + f.salary + f.otherIncome)
+  return { bank: f.bank.in, invoices: f.paidIn, salary: f.salary, other: f.otherIncome, recorded, diff: r2(f.bank.in - recorded) }
 }
 export function monthFigures(d: Data, ym: string): MonthFigures {
   const inM = (date?: string | null) => !!date && date.startsWith(ym)
@@ -38,6 +51,8 @@ export function monthFigures(d: Data, ym: string): MonthFigures {
     saved: sumOf(d.budget.goals.flatMap((g) => (g.history || []).filter((h) => h.ym === ym).map((h) => h.amount))),
     taxAside: sumOf(d.budget.taxPot.filter((m) => inM(m.date) && m.kind === "in").map((m) => m.amount)),
     taxPaid: sumOf(d.budget.taxPot.filter((m) => inM(m.date) && m.kind === "paid").map((m) => -m.amount)),
+    salary: r2(sumOf(d.budget.incomes.filter((x) => x.kind === "employment" && inM(x.date)).map((x) => x.amount)) + (() => { const s = salaryIncome(d, ym); return s && s.date <= end && s.date <= today() ? s.amount : 0 })()),
+    otherIncome: sumOf(d.budget.incomes.filter((x) => x.kind !== "employment" && inM(x.date)).map((x) => x.amount)),
   }
 }
 /** Plain-English changes on the month before, for the figures that moved by at least 10% (and £50). */
@@ -50,7 +65,7 @@ export function monthChanges(cur: MonthFigures, prev: MonthFigures): { text: str
     out.push({ text: `${label} ${p > 0 ? "up" : "down"} ${Math.abs(p)}% on the month before`, good: (p > 0) === upIsGood })
   }
   cmp("Earned", cur.earned, prev.earned, true)
-  cmp("Paid to you", cur.paidIn, prev.paidIn, true)
+  cmp("Invoices paid to you", cur.paidIn, prev.paidIn, true)
   if (cur.bank && prev.bank) cmp("Money out of your account", cur.bank.out, prev.bank.out, false)
   cmp("Saved towards goals", cur.saved, prev.saved, true)
   return out

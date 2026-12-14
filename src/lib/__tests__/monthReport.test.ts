@@ -1,6 +1,6 @@
 // The monthly report and the health score.
 import { describe, expect, it } from "vitest"
-import { monthChanges, monthFigures } from "../monthReport"
+import { moneyInCheck, monthChanges, monthFigures } from "../monthReport"
 import { healthScore, type MoneyCheckItem } from "../moneyCheck"
 import { newData, type Invoice } from "../model"
 
@@ -11,6 +11,16 @@ const inv = (id: string, total: number, issued: string, due: string, paidDate: s
 })
 
 describe("monthly report", () => {
+  it("explains money into the bank with invoices, salary and other income", () => {
+    const d = newData("T")
+    d.invoices.push(inv("a", 840, "2026-10-20", "2026-11-03", "2026-11-04"))
+    d.profile.salaryPay = { takeHome: 2770, payday: 28 }
+    d.budget.incomes.push({ id: "o", date: "2026-11-12", amount: 600, kind: "selfemployed", desc: "Vaccine clinic", setAsideTax: true })
+    d.budget.bank = { remind: "monthly", seen: [], rules: {}, months: { "2026-11": { in: 5718.53, out: 3892.28, cats: {} } } }
+    const m = moneyInCheck(monthFigures(d, "2026-11"))!
+    expect(m).toMatchObject({ bank: 5718.53, invoices: 840, salary: 2770, other: 600, recorded: 4210, diff: 1508.53 })
+    expect(moneyInCheck(monthFigures(d, "2026-10"))).toBeNull()
+  })
   it("adds up a month from their records", () => {
     const d = newData("T")
     d.entries.push({ id: "e1", serviceId: "x", date: "2026-11-03", qty: 1, fee: 300, desc: "", invoiced: true }, { id: "e2", serviceId: "x", date: "2026-10-03", qty: 1, fee: 200, desc: "", invoiced: true })
