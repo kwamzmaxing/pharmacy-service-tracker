@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { defaultBank, fmtDate, money, monthLabel, plural, today, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  addCustomCat, allCats, bankCatLabel, closingBalance, findTransfers, forgetMonthAll, freshTxns, guessCat, highlights, matchInvoices, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
+  addCustomCat, allCats, bankCatLabel, closingBalance, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
   readStatement, REMIND_LABEL, spendingVsBudget, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
@@ -330,7 +330,7 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
   const [open, setOpen] = useState<BankCat | null>(null)
   const m = bank.months[ym]
   const rows = spendingVsBudget(data, ym, prevYm(ym))
-  const notes = highlights(rows)
+  const notes = spendingInsights(data, ym)
   const left = (m?.in || 0) - (m?.out || 0)
   const trend = months.slice(0, 6).reverse().map((k) => ({ label: shortMonth(k), long: monthLabel(k), value: bank.months[k].out }))
   const max = Math.max(1, ...rows.map((r) => Math.max(r.spent, r.budget || 0)))
@@ -355,7 +355,17 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
         { label: left >= 0 ? "Left over" : "Spent more than came in", value: money(Math.abs(left)), alert: left < 0 },
         { label: "Biggest category", value: rows[0] ? money(rows[0].spent) : "—", sub: rows[0]?.label },
       ]} />
-      {notes.length > 0 && <ul className="mt-4 grid gap-1.5">{notes.map((n) => <li key={n} className="rounded-xl bg-warn-tint px-4 py-2.5 text-[13.5px] text-warn">{n}</li>)}</ul>}
+      {notes.length > 0 && (
+        <ul className="mt-4 grid gap-2" aria-label="What this month means">
+          {notes.map((n) => (
+            <li key={n.title} className={cn("grid gap-1 rounded-xl px-4 py-3 text-[13.5px]", n.tone === "good" ? "bg-ok-tint text-ok-ink" : "bg-warn-tint text-warn")}>
+              <b className="font-semibold">{n.title}</b>
+              {n.text.map((t) => <span key={t}>{t}</span>)}
+            </li>
+          ))}
+          {notes.some((n) => n.tone === "warn") && <li className="px-1 text-[11.5px] text-muted-foreground">Worked out from your statements and goals, as if this month carried on. A guide, not financial advice.</li>}
+        </ul>
+      )}
       {other && otherShare >= 0.1 && lines.length > 0 && open !== "other" && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-[13.5px]">
           <span><b className="num">{money(other.spent)}</b> ({Math.round(otherShare * 100)}% of your spending) is in Other. Sort it once and KASA.Rx remembers each payee.</span>
@@ -372,10 +382,10 @@ function Spending({ bank, ym, months, setYm, onForget }: { bank: BankState; ym: 
                 className="grid gap-1 rounded-lg text-left enabled:hover:bg-secondary/50 disabled:cursor-default">
                 <span className="flex items-baseline justify-between gap-3 text-[13.5px]">
                   <span className="inline-flex items-center gap-1">{r.label}{canOpen && <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", open === r.cat && "rotate-180")} aria-hidden />}</span>
-                  <span className="num whitespace-nowrap"><b className={cn(r.budget !== null && r.spent > r.budget + 1 && "text-danger-ink")}>{money(r.spent)}</b>{r.budget !== null ? <span className="text-muted-foreground"> of {money(r.budget)}</span> : <span className="text-[12px] text-muted-foreground"> · no budget set</span>}</span>
+                  <span className="num whitespace-nowrap"><b className={cn(r.budget !== null && r.spent > r.budget + 1 && (isSaving(r.cat) ? "text-ok-ink" : "text-danger-ink"))}>{money(r.spent)}</b>{r.budget !== null ? <span className="text-muted-foreground"> of {money(r.budget)}</span> : <span className="text-[12px] text-muted-foreground"> · no budget set</span>}</span>
                 </span>
                 <span className="relative block h-2 overflow-hidden rounded-full bg-secondary">
-                  <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(Math.min(r.spent, max) / max) * 100}%`, background: r.budget !== null && r.spent > r.budget + 1 ? "hsl(var(--danger-ink))" : "var(--series-logged)" }} />
+                  <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${(Math.min(r.spent, max) / max) * 100}%`, background: r.budget !== null && r.spent > r.budget + 1 ? (isSaving(r.cat) ? "var(--series-paid)" : "hsl(var(--danger-ink))") : "var(--series-logged)" }} />
                   {r.budget !== null && <span className="absolute inset-y-0 w-[2px] bg-foreground/70" style={{ left: `calc(${(r.budget / max) * 100}% - 1px)` }} aria-hidden />}
                 </span>
               </button>

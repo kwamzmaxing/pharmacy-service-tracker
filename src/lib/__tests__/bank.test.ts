@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, highlights, matchInvoices, parseDate, parseMoney,
+  addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, highlights, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type Invoice } from "../model"
@@ -120,6 +120,31 @@ describe("monthly totals", () => {
     const rows = spendingVsBudget(d, "2026-12", "2026-11")
     expect(rows[0]).toMatchObject({ cat: "food", spent: 380, budget: 300, prev: 200 })
     expect(highlights(rows).join(" ")).toMatch(/over your £300/)
+  })
+  it("says what a rise means for their goal, and the cut that fixes it", () => {
+    const d = newData("T")
+    d.budget.goals = [{ id: "g", name: "House deposit", target: 10000, saved: 4000, by: "2027-12", monthly: 500 }]
+    d.budget.bank = { ...defaultBank(), months: {
+      "2026-10": { in: 0, out: 600, cats: { food: 200, transport: 100, lifestyle: 300 } },
+      "2026-11": { in: 0, out: 600, cats: { food: 200, transport: 100, lifestyle: 300 } },
+      "2026-12": { in: 0, out: 788, cats: { food: 290, transport: 198, lifestyle: 300 } },
+    } }
+    const [w] = spendingInsights(d, "2026-12")
+    expect(w.tone).toBe("warn")
+    expect(w.title).toMatch(/£188.00 more than usual on transport and car, plus food and groceries/)
+    expect(w.text.join(" ")).toMatch(/45% above your usual £200/)
+    // 6,000 left at 500 = 12 months (Dec 2027); at 312 = 20 months (Aug 2028)
+    expect(w.text.join(" ")).toMatch(/House deposit would be reached in August 2028 instead of December 2027: 8 months later/)
+    expect(w.text.join(" ")).toMatch(/Spending £190.00 a month less on other regular spending would keep House deposit on track/)
+  })
+  it("paying more into an ISA than planned is good news, not a warning", () => {
+    const d = newData("T")
+    d.budget.outgoings = [{ id: "i", name: "ISA", cat: "isa", amount: 200 }]
+    d.budget.bank = { ...defaultBank(), months: { "2026-12": { in: 0, out: 500, cats: { isa: 500 } } } }
+    const out = spendingInsights(d, "2026-12")
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ tone: "good" })
+    expect(highlights(spendingVsBudget(d, "2026-12", "2026-11"))).toEqual([])
   })
   it("reminds only once they've used it, when it's time, and something's unpaid", () => {
     const d = newData("T")

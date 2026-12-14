@@ -1,8 +1,8 @@
 // Bank statements: read a statement CSV on the device, match money in to unpaid invoices, and sort money
 // out into the budget's categories. Only monthly totals (and short fingerprints so a line isn't counted
 // twice) are saved: the statement itself never leaves the device.
-import { addDays, money, type BankCat, type BankMonth, type BankState, type BankTxn, type CustomCat, type Data, type Invoice, type OutCat } from "./model"
-import { OUT_CATS } from "./budget"
+import { addDays, money, monthLabel, type BankCat, type BankMonth, type BankState, type BankTxn, type CustomCat, type Data, type Invoice, type OutCat } from "./model"
+import { OUT_CATS, goalLeft, goalPlanned, goalReachedBy } from "./budget"
 
 export type Txn = { date: string; desc: string; amount: number; balance?: number; /** The bank's own category, when its export has one (Monzo, Starling…). */ bankCat?: string }
 export type Columns = { date: number; desc: number; amount?: number; out?: number; in?: number; balance?: number; cat?: number }
@@ -415,12 +415,78 @@ export function spendingVsBudget(d: Data, ym: string, prevYm: string): CatRow[] 
     .filter((x) => x.spent > 0 || (x.budget ?? 0) > 0)
     .sort((a, c) => c.spent - a.spent)
 }
-/** Plain-English highlights for a month: over budget, big rises on last month. */
+/** Money put away rather than spent: going over the plan for these is good news, not a warning. */
+export const SAVE_CATS: BankCat[] = ["emergency", "savings", "isa", "pension"]
+export const isSaving = (c: BankCat) => SAVE_CATS.includes(c)
+/** Spending they could choose to cut back on (not rent, bills, food, transport…). */
+const CHOICE_CATS: BankCat[] = ["lifestyle", "subscriptions", "shopping", "health", "other"]
+const isChoice = (c: BankCat) => CHOICE_CATS.includes(c) || c.startsWith("c-")
+/** Plain-English highlights for a month: over budget, big rises on last month. Saving more than planned isn't counted. */
 export function highlights(rows: CatRow[]): string[] {
   const out: string[] = []
+  rows = rows.filter((x) => !isSaving(x.cat))
   for (const r of rows.filter((x) => x.budget !== null && x.spent > (x.budget as number) + 1).slice(0, 3)) out.push(`${r.label}: ${money(r.spent)}, which is ${money(r.spent - (r.budget as number))} over your ${money(r.budget as number)} a month.`)
   for (const r of rows.filter((x) => x.prev > 20 && x.spent > x.prev * 1.25 && x.spent - x.prev > 25).slice(0, 2)) out.push(`${r.label} is up ${Math.round((r.spent / r.prev - 1) * 100)}% on last month (${money(r.prev)} → ${money(r.spent)}).`)
   return out
 }
 /** Categories the budget uses (for the "set a budget for this" hint). */
 export const isOutCat = (c: BankCat): c is OutCat => OUT_CATS.some((x) => x[0] === c)
+
+/* ---------- what it means: spending rises against their goals ---------- */
+const ymI = (ym: string) => { const [y, m] = ym.split("-").map(Number); return y * 12 + (m - 1) }
+const ymOfI = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`
+export type Insight = { tone: "good" | "warn" | "info"; title: string; text: string[] }
+/**
+ * What a month's spending means, not just what it was: categories well above their usual (their monthly
+ * amount, or else the average of up to 3 months before), what that would do to their first savings goal if
+ * it carried on and came out of what they save, and the monthly cut that would put it back on track.
+ * Paying more into savings, an ISA or a pension than planned is shown as good news.
+ */
+export function spendingInsights(d: Data, ym: string): Insight[] {
+  const b = d.budget.bank
+  const months = b?.months || {}
+  const prevs = [1, 2, 3].map((k) => months[ymOfI(ymI(ym) - k)]).filter(Boolean) as BankMonth[]
+  const rows = spendingVsBudget(d, ym, ymOfI(ymI(ym) - 1))
+  const out: Insight[] = []
+  const usual = (r: CatRow) => r.budget !== null ? r.budget : prevs.length ? r2(prevs.reduce((a, m) => a + (m.cats[r.cat] || 0), 0) / prevs.length) : null
+  const ups = rows
+    .filter((r) => !isSaving(r.cat) && !["work", "tax", "transfer"].includes(r.cat))
+    .map((r) => ({ r, base: usual(r) }))
+    .filter((x): x is { r: CatRow; base: number } => x.base !== null && x.r.spent - x.base > 25 && x.r.spent > x.base * 1.15)
+    .map((x) => ({ ...x, extra: r2(x.r.spent - x.base) }))
+    .sort((a, c) => c.extra - a.extra)
+  if (ups.length) {
+    const extra = r2(ups.reduce((a, x) => a + x.extra, 0))
+    const names = ups.slice(0, 3).map((x) => x.r.label.toLowerCase())
+    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")}, plus ${names[names.length - 1]}` : names[0]
+    const text = ups.slice(0, 3).map((x) => `${x.r.label}: ${money(x.r.spent)}, ${x.base > 0 ? `${Math.round((x.r.spent / x.base - 1) * 100)}% ` : ""}above your usual ${money(x.base)}${x.r.budget !== null ? " (your monthly amount)" : ""}.`)
+    const g = d.budget.goals.find((x) => goalLeft(x) > 0 && goalPlanned(x, ym) > 0)
+    if (g) {
+      const name = g.name.trim() || "your savings goal"
+      const per = goalPlanned(g, ym)
+      const on = goalReachedBy(g, per, ym)!
+      const slower = per - extra
+      if (slower <= 0.005) text.push(`If ${money(extra)} a month more carried on and came out of what you save, there’d be nothing left for ${name} (${money(per)} a month).`)
+      else {
+        const late = goalReachedBy(g, slower, ym)!
+        const gap = ymI(late) - ymI(on)
+        if (gap > 0) text.push(`If that carried on and came out of what you save, ${name} would be reached in ${monthLabel(late)} instead of ${monthLabel(on)}: ${gap} ${gap === 1 ? "month" : "months"} later.`)
+        else text.push(`If that carried on and came out of what you save, ${name} would still be reached in ${monthLabel(on)}, but with ${money(extra)} a month less to spare.`)
+      }
+      const choice = rows.filter((r) => isChoice(r.cat) && r.spent > 0).sort((a, c) => c.spent - a.spent)
+      const room = r2(choice.reduce((a, r) => a + r.spent, 0))
+      const cut = Math.ceil(extra / 10) * 10
+      if (room >= cut && choice.length) text.push(`Spending ${money(cut)} a month less on ${choice.slice(0, 2).map((r) => r.label.toLowerCase()).join(" and ")} would keep ${name} on track for ${monthLabel(on)}.`)
+      else if (room > 25) {
+        const part = Math.floor(room / 10) * 10
+        const nearer = goalReachedBy(g, Math.max(0.01, per - extra + part), ym)!
+        text.push(`Spending ${money(part)} a month less on things you choose (${choice.slice(0, 2).map((r) => r.label.toLowerCase()).join(" and ")}) would bring it back to ${monthLabel(nearer)}.`)
+      }
+    } else text.push(`If that carried on, it’s about ${money(r2(extra * 12))} over a year. Add a savings goal under Goals to see what it would delay.`)
+    out.push({ tone: "warn", title: `${money(extra)} more than usual on ${list}`, text })
+  }
+  for (const r of rows.filter((x) => isSaving(x.cat) && x.budget !== null && x.spent > (x.budget as number) + 1))
+    out.push({ tone: "good", title: `${money(r.spent - (r.budget as number))} more into ${r.label.toLowerCase()} than planned`, text: [`You put in ${money(r.spent)} against your ${money(r.budget as number)} a month. That’s money kept, not spent.`] })
+  return out
+}
+
