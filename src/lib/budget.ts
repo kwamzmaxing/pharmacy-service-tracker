@@ -3,7 +3,7 @@
 import { expectedPayment } from "./finance"
 import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
 import { hasSalary, salaryIncome } from "./salary"
-import { isoOf, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, type Debt, blankPlan } from "./model"
+import { isoOf, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, taxSummary, pensionGross, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, type Debt, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -153,27 +153,33 @@ export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
 }
 
 /**
- * Tax to put aside each month: the same sums as the Tax tab (income tax, Class 4 NI on self-employment,
- * no NI on rent, £1,000 property allowance), worked out on a full year at this month's rate.
- */
-/**
- * The tax to set aside from one month's money, step by step so it can be shown: the month's profit is
- * scaled to a full year, taxed at this year's rates (on top of any salary), and the yearly total split back
- * into twelve. Student loan repayments on the profit are included, as on the Tax tab.
+ * The tax to set aside from one month's money, step by step so it can be shown. The full year it is worked
+ * out on depends on how much of the tax year has passed:
+ * - early in the year (under 2 months) or with nothing recorded yet: this month's profit × 12;
+ * - after that: the tax year so far, at the same pace for a full year (as the Tax tab projects it), so one
+ *   big or quiet month doesn't swing the estimate. The year's average rate is then applied to this month.
+ * Taxed at this year's rates on top of any salary, less pension relief; student loan on the profit included.
  */
 export function monthlyTax(d: Data, m: MoneyIn) {
   const p = d.profile
   const salary = num(p.otherIncome), plans = p.studentLoans || []
   const profit = Math.max(0, m.trading - m.business)
-  const year = { trading: profit * 12, property: m.property * 12, extra: m.extra * 12 }
-  const y = yearTax({ ...year, salary, scotland: !!p.scotland })
+  const base = profit + m.property + m.extra
+  const ts = taxSummary(d)
+  const byYear = ts.elapsed >= 2 / 12 && ts.elapsed < 1 && ts.profit + ts.property.income > 0
+  const year = byYear
+    ? { trading: ts.profit / ts.elapsed, property: ts.property.income / ts.elapsed, extra: m.extra * 12 }
+    : { trading: profit * 12, property: m.property * 12, extra: m.extra * 12 }
+  const y = yearTax({ ...year, salary, scotland: !!p.scotland, pension: pensionGross(p) })
   const studentLoan = studentLoanOnProfit(salary, year.trading, plans)
   const total = y.total + studentLoan
-  const base = profit + m.property + m.extra
+  const yearBase = year.trading + year.property + year.extra
+  const rate = byYear ? (yearBase > 0 ? total / yearBase : 0) : base > 0 ? total / 12 / base : 0
   return {
-    amount: total / 12, rate: base > 0 ? total / 12 / base : 0,
+    amount: byYear ? rate * base : total / 12, rate,
     working: { income: m.trading, business: m.business, profit, property: m.property, extra: m.extra, base, year, salary, plans,
-      incomeTax: y.incomeTaxDue, ni: y.ni.tax, studentLoan, yearTotal: total },
+      incomeTax: y.incomeTaxDue, ni: y.ni.tax, studentLoan, yearTotal: total, pensionRelief: y.pensionRelief,
+      basis: byYear ? "year" as const : "month" as const, elapsed: ts.elapsed },
   }
 }
 
@@ -393,7 +399,7 @@ export function suggest(d: Data, m: MoneyIn): Suggestion {
   const tax = Math.min(left, t.amount)
   if (tax > 0) {
     amounts.tax = tax
-    why.tax = `About ${Math.round(t.rate * 100)}% of your profit${m.property ? " and rent" : ""}, for income tax, National Insurance${t.working.studentLoan > 0 ? " and student loan" : ""} if you earned at this rate all year. The same sums as the Tax tab. Self Assessment is due by 31 January.`
+    why.tax = `About ${Math.round(t.rate * 100)}% of your profit${m.property ? " and rent" : ""}, for income tax, National Insurance${t.working.studentLoan > 0 ? " and student loan" : ""} on the pace of your tax year so far. The same sums as the Tax tab. Self Assessment is due by 31 January.`
   }
   left -= tax
   const business = Math.min(left, m.business)

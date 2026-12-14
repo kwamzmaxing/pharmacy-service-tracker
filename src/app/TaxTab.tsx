@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { RATES_CHECKED, STUDENT_PLANS, categoryName, studentLoanOnProfit, type StudentPlan, fmtDate, mileageRates, money, PROPERTY_ALLOWANCE, taxSummary, taxYearsWithData, tradingAllowance, yearTax, VEHICLES, type DeductionMethod, type Vehicle } from "@/lib/model"
+import { RATES_CHECKED, STUDENT_PLANS, categoryName, studentLoanOnProfit, type StudentPlan, fmtDate, mileageRates, money, PROPERTY_ALLOWANCE, taxSummary, pensionGross, taxYearsWithData, tradingAllowance, yearTax, VEHICLES, type DeductionMethod, type Vehicle } from "@/lib/model"
 import { saveFile } from "@/lib/store"
 import { useApp } from "./ctx"
 import { PaymentDeadlines, ShiftWorth, TaxPot } from "./TaxPlanning"
@@ -53,7 +53,7 @@ export function TaxTab() {
     const k = canProject ? t.elapsed : 1
     const deduct = m === "allowance" ? allowance : realCosts / k
     const trading = Math.max(0, t.income / k - deduct)
-    return yearTax({ trading, property: t.property.income / k, salary: other, scotland: !!p.scotland }).total + studentLoanOnProfit(other, trading, plans)
+    return yearTax({ trading, property: t.property.income / k, salary: other, scotland: !!p.scotland, pension: pensionGross(p) }).total + studentLoanOnProfit(other, trading, plans)
   }
   const projTotal = canProject ? fullYear(t.method) : t.reserve
   const startYear = Number(t.year.from.slice(0, 4))
@@ -343,6 +343,11 @@ export function TaxTab() {
             {salaryLogged && <p className="text-[12.5px] text-warn">You’ve added salary in the Financial hub. Put your yearly salary before tax here so your tax bands are right.</p>}
             </div>
           </div>
+          <div className="grid gap-1.5 sm:max-w-sm">
+            <MoneyField key={"pp" + (p.pensionPaid ?? 0)} id="t-pension" label="Paid into a personal pension this tax year (what left your account)" defaultValue={p.pensionPaid || ""} placeholder="0"
+              onBlur={(e) => { const v = Math.max(0, parseFloat(e.target.value) || 0); if (v !== (p.pensionPaid || 0)) set("pensionPaid", v) }} />
+            <p className="text-[12.5px] text-muted-foreground">For pensions that claim 20% back for you (relief at source, e.g. a SIPP). Your provider adds the 20%; if you pay higher-rate tax you claim the rest through Self Assessment, and it can bring back a tapered allowance. Leave out workplace pensions taken from pay before tax. <a href="https://www.gov.uk/tax-on-your-private-pension/pension-tax-relief" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a></p>
+          </div>
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="t-scot" className="text-[13.5px]">I live in Scotland <span className="block text-[12px] text-muted-foreground">Uses Scottish income tax bands; NI is the same everywhere.</span></label>
             <Switch id="t-scot" checked={!!p.scotland} onCheckedChange={(v) => set("scotland", v)} />
@@ -352,7 +357,7 @@ export function TaxTab() {
       </>}
 
       <p className={cn("px-1 text-[12px] leading-relaxed text-muted-foreground", (simple || sec !== "workings") && "hidden")}>
-        An estimate to help you plan, not financial or tax advice (<a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">disclaimer</a>). It uses 2026 to 2027 rates{startYear !== 2026 ? ` (applied to ${t.year.label} too, so treat it as a rough guide)` : ""}: personal allowance £12,570 (reduced above £100,000), Class 4 NI 6% on profits from £12,570 to £50,270 and 2% above, a {money(t.allowance)} trading allowance, and HMRC mileage of {pence(mileageRates("car", startYear).first)} a mile for the first 10,000 business miles by car ({pence(mileageRates("car", startYear).after)} after). Other self-employed work and rent added in the Financial hub are included; rent uses the {money(PROPERTY_ALLOWANCE)} property allowance and no National Insurance (it’s voluntary on rent). Student loans use the 2026 to 2027 thresholds (Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000: 9% above; Postgraduate Loan £21,000: 6% above), on your salary plus profit, less what payroll already takes. <a href="https://www.gov.uk/repaying-your-student-loan/what-you-pay" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a>. Take-home is your income less expenses you’ve paid and the tax to put aside (mileage is a tax deduction, not money spent, so it isn’t taken off). It leaves out pensions, savings interest, dividends, rental expenses and payments on account. Self Assessment for {t.year.label} is due online by 31 January {Number(t.year.to.slice(0, 4)) + 1}.
+        An estimate to help you plan, not financial or tax advice (<a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">disclaimer</a>). It uses 2026 to 2027 rates{startYear !== 2026 ? ` (applied to ${t.year.label} too, so treat it as a rough guide)` : ""}: personal allowance £12,570 (reduced above £100,000), Class 4 NI 6% on profits from £12,570 to £50,270 and 2% above, a {money(t.allowance)} trading allowance, and HMRC mileage of {pence(mileageRates("car", startYear).first)} a mile for the first 10,000 business miles by car ({pence(mileageRates("car", startYear).after)} after). Other self-employed work and rent added in the Financial hub are included; rent uses the {money(PROPERTY_ALLOWANCE)} property allowance and no National Insurance (it’s voluntary on rent). Student loans use the 2026 to 2027 thresholds (Plan 1 £26,900, Plan 2 £29,385, Plan 4 £33,795, Plan 5 £25,000: 9% above; Postgraduate Loan £21,000: 6% above), on your salary plus profit, less what payroll already takes. <a href="https://www.gov.uk/repaying-your-student-loan/what-you-pay" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">GOV.UK</a>. Take-home is your income less expenses you’ve paid and the tax to put aside (mileage is a tax deduction, not money spent, so it isn’t taken off). Personal pension payments you enter are grossed up by 20% and reduce the tax at 40% and 45% (and the Scottish rates above 20%). It leaves out savings interest, dividends and rental expenses; payments on account are under Payment deadlines. Self Assessment for {t.year.label} is due online by 31 January {Number(t.year.to.slice(0, 4)) + 1}.
       </p>
     </div>
   )

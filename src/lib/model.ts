@@ -103,6 +103,8 @@ export type Profile = {
   payeTax?: Record<string, number>
   /** Student loan plans they repay (none if empty). */
   studentLoans?: StudentPlan[]
+  /** What they pay into personal pensions a year themselves (relief at source: the provider adds 20%). Not workplace pensions taken from pay before tax. */
+  pensionPaid?: number
   /** Count income when it's paid (cash basis, HMRC's default) or when the work was done. */
   taxBasis?: "cash" | "earned"
   /** Deduct real expenses and mileage, or the flat trading allowance instead ("auto" picks whichever means less tax). */
@@ -964,9 +966,19 @@ const SCOT_BANDS: [number, number, string][] = [
   [16537 - PA, 0.19, "Starter rate 19%"], [29526 - PA, 0.2, "Basic rate 20%"], [43662 - PA, 0.21, "Intermediate rate 21%"],
   [75000 - PA, 0.42, "Higher rate 42%"], [125140, 0.45, "Advanced rate 45%"], [Infinity, 0.48, "Top rate 48%"],
 ]
+/** Their personal pension payments grossed up (relief at source adds 20%: £80 paid is £100 in the pension). */
+export const pensionGross = (p: { pensionPaid?: number }) => Math.max(0, Number(p.pensionPaid) || 0) / 0.8
 export type TaxLine = { label: string; amount: number; tax: number }
-export function incomeTax(totalIncome: number, scotland = false) {
-  const allowance = Math.max(0, PA - Math.max(0, totalIncome - 100000) / 2)
+/**
+ * Income tax on a year's income. `pensionGross`: personal pension contributions under relief at source, grossed
+ * up (what they paid ÷ 0.8). GOV.UK ("Tax on your private pension", "Adjusted net income", checked 14 Dec 2026):
+ * the grossed-up amount comes off adjusted net income for the personal allowance taper, and on top of the 20%
+ * the provider claims, relief at the higher rates is claimed through Self Assessment: the rate above 20% (e.g. 20%
+ * at 40%, 22% at 42%, 1% at 21%) up to the amount of income taxed at that rate.
+ */
+export function incomeTax(totalIncome: number, scotland = false, pensionGross = 0) {
+  const pension = Math.max(0, pensionGross)
+  const allowance = Math.max(0, PA - Math.max(0, totalIncome - pension - 100000) / 2)
   let taxable = Math.max(0, totalIncome - allowance)
   const lines: TaxLine[] = []
   let floor = 0
@@ -977,7 +989,16 @@ export function incomeTax(totalIncome: number, scotland = false) {
     floor = top
     if (taxable <= 0) break
   }
-  return { allowance, lines, tax: lines.reduce((a, l) => a + l.tax, 0) }
+  // Extra relief at the rates above 20%, from the top band down, up to the contribution
+  let left = pension, relief = 0
+  for (const l of [...lines].reverse()) {
+    const rate = l.tax / l.amount
+    if (rate <= 0.2 + 1e-9 || left <= 0) continue
+    const on = Math.min(left, l.amount)
+    relief += on * (rate - 0.2); left -= on
+  }
+  if (relief > 0.005) lines.push({ label: "Extra pension tax relief", amount: pension, tax: -relief })
+  return { allowance, lines, tax: lines.reduce((a, l) => a + l.tax, 0), pensionRelief: relief }
 }
 export function class4(profit: number) {
   const main = Math.max(0, Math.min(profit, 50270) - 12570)
@@ -1019,14 +1040,14 @@ export const PROPERTY_ALLOWANCE = 1000
  * A year's income tax and Class 4 NI caused by self-employment and rent, on top of any salary.
  * Rent is income tax only (no National Insurance); `extra` is other taxable income, also income tax only.
  */
-export function yearTax(o: { trading: number; property: number; extra?: number; salary: number; scotland: boolean }) {
+export function yearTax(o: { trading: number; property: number; extra?: number; salary: number; scotland: boolean; pension?: number }) {
   const trading = Math.max(0, o.trading), salary = Math.max(0, o.salary)
   const propertyAllowance = Math.min(Math.max(0, o.property), PROPERTY_ALLOWANCE)
   const propertyTaxable = Math.max(0, o.property - PROPERTY_ALLOWANCE)
-  const tax = incomeTax(salary + trading + propertyTaxable + Math.max(0, o.extra || 0), o.scotland)
+  const tax = incomeTax(salary + trading + propertyTaxable + Math.max(0, o.extra || 0), o.scotland, o.pension)
   const incomeTaxDue = Math.max(0, tax.tax - incomeTax(salary, o.scotland).tax)
   const ni = class4(trading)
-  return { tax, incomeTaxDue, ni, propertyAllowance, propertyTaxable, total: incomeTaxDue + ni.tax }
+  return { tax, incomeTaxDue, ni, propertyAllowance, propertyTaxable, total: incomeTaxDue + ni.tax, pensionRelief: tax.pensionRelief }
 }
 
 export type TaxSummary = {
@@ -1095,7 +1116,7 @@ export function taxSummary(d: Data, yearOf = today()): TaxSummary {
   const salary = Number(p.otherIncome) || 0
   const way = (deduct: number) => {
     const profit = Math.max(0, income - deduct)
-    const y = yearTax({ trading: profit, property: rentIncome, salary, scotland: !!p.scotland })
+    const y = yearTax({ trading: profit, property: rentIncome, salary, scotland: !!p.scotland, pension: pensionGross(p) })
     return { deduct: Math.min(deduct, income), profit, total: y.total, y }
   }
   const viaExpenses = way(expenses + mileage.amount)
@@ -1117,7 +1138,7 @@ export function taxSummary(d: Data, yearOf = today()): TaxSummary {
   const studentLoan = studentLoanOnProfit(salary, profit, plans)
   const reserve = y.total + studentLoan
   // What the next £100 of self-employed income would add (expenses/allowance unchanged)
-  const plus = yearTax({ trading: profit + 100, property: rentIncome, salary, scotland: !!p.scotland }).total + studentLoanOnProfit(salary, profit + 100, plans)
+  const plus = yearTax({ trading: profit + 100, property: rentIncome, salary, scotland: !!p.scotland, pension: pensionGross(p) }).total + studentLoanOnProfit(salary, profit + 100, plans)
   const nextRate = Math.max(0, (plus - reserve) / 100)
   // Includes rent when there is any, since the reserve includes the tax on it
   const takeHome = income + rentIncome - expenses - reserve

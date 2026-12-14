@@ -37,13 +37,14 @@ export function TaxWorking({ d, m, shown, isCustom, onFix, go }: {
     ["Profit this period", w.profit, "strong"],
     ...(w.property > 0 ? [["Rent this period", w.property] as [string, number]] : []),
     ...(w.extra > 0 ? [["Other income you’re putting tax aside for", w.extra] as [string, number]] : []),
-    ["At this pace for a full year (× 12)", w.year.trading + w.year.property + w.year.extra],
+    [w.basis === "year" ? `Your tax year so far (${Math.round(w.elapsed * 100)}% gone), at that pace for a full year` : "At this pace for a full year (× 12)", w.year.trading + w.year.property + w.year.extra],
     ...(w.salary > 0 ? [["Your PAYE salary (taxed first, already taxed at work)", w.salary] as [string, number]] : []),
     ["Income tax on it for the year", w.incomeTax],
     ["Class 4 National Insurance for the year", w.ni],
     ...(w.plans.length ? [[`Student loan (${plans}) for the year`, w.studentLoan] as [string, number]] : []),
+    ...(w.pensionRelief > 0.005 ? [["(Income tax above is after extra pension relief of)", w.pensionRelief] as [string, number]] : []),
     ["Total for the year", w.yearTotal, "strong"],
-    ["Set aside this period (÷ 12)", need, "strong"],
+    [w.basis === "year" ? `Set aside this period (${pc(t.rate)} of it, the year’s average rate)` : "Set aside this period (÷ 12)", need, "strong"],
   ]
 
   return (
@@ -78,7 +79,7 @@ export function TaxWorking({ d, m, shown, isCustom, onFix, go }: {
           ))}
         </ul>
         <p className="mt-3 text-[12.5px] text-muted-foreground">
-          That’s <b className="font-medium text-foreground">{pc(t.rate)}</b> of this period’s profit{w.property > 0 || w.extra > 0 ? " and other taxable income" : ""}: an average across the year’s income. The Tax tab’s “Put aside {Math.ceil(marginal * 100)}% of every payment” is different: it’s the rate on the next pound you earn (a marginal rate), which is higher because your tax-free allowance is already used up by earlier income. Both use 2026 to 2027 rates{d.profile.scotland ? " (Scottish income tax)" : ""}.
+          That’s <b className="font-medium text-foreground">{pc(t.rate)}</b> of this period’s profit{w.property > 0 || w.extra > 0 ? " and other taxable income" : ""}: an average across the year’s income.{w.basis === "year" ? " It uses your whole tax year so far, so one busy or quiet month doesn’t swing it." : " Once two months of the tax year have passed, it uses the whole year so far instead of one month."} The Tax tab’s “Put aside {Math.ceil(marginal * 100)}% of every payment” is different: it’s the rate on the next pound you earn (a marginal rate), which is higher because your tax-free allowance is already used up by earlier income. Both use 2026 to 2027 rates{d.profile.scotland ? " (Scottish income tax)" : ""}.
           {!w.plans.length && " No student loan plan is set; add one in Tax settings if you have one."}
         </p>
       </details>

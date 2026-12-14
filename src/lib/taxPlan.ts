@@ -5,7 +5,7 @@
 // on account are each half of the previous year's bill (Income Tax and Class 4 NI, not student loan),
 // due 31 January and 31 July; they aren't needed if that bill was under £1,000 or more than 80% of the
 // tax was already deducted at source (for example through a tax code).
-import { incomeTax, studentLoanOnProfit, taxSummary, taxYear, today, yearTax, type Data } from "./model"
+import { incomeTax, pensionGross, studentLoanOnProfit, taxSummary, taxYear, today, yearTax, type Data } from "./model"
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
 
@@ -39,7 +39,7 @@ export function yearBill(d: Data, onDate: string): YearBill {
   const k = current && t.elapsed >= 0.08 ? t.elapsed : 1
   const deduct = t.method === "allowance" ? t.allowance : (t.expenses + t.mileage.amount) / k
   const profit = Math.max(0, t.income / k - deduct)
-  const y = yearTax({ trading: profit, property: t.property.income / k, salary, scotland: !!p.scotland })
+  const y = yearTax({ trading: profit, property: t.property.income / k, salary, scotland: !!p.scotland, pension: pensionGross(p) })
   const studentLoan = studentLoanOnProfit(salary, profit, plans)
   // 80% rule: tax taken at source (PAYE), against all the Income Tax and Class 4 NI for the year. Uses the
   // PAYE tax they've entered from payslips or a P60 when there is one, otherwise an estimate from the salary.
@@ -57,7 +57,7 @@ export function shiftTakeHome(d: Data, pay: number) {
   const plans = p.studentLoans || []
   const t = taxSummary(d)
   const k = now.projected ? t.elapsed : 1
-  const reserve = (profit: number) => yearTax({ trading: profit, property: t.property.income / k, salary, scotland: !!p.scotland }).total + studentLoanOnProfit(salary, profit, plans)
+  const reserve = (profit: number) => yearTax({ trading: profit, property: t.property.income / k, salary, scotland: !!p.scotland, pension: pensionGross(p) }).total + studentLoanOnProfit(salary, profit, plans)
   const tax = Math.max(0, reserve(now.profit + Math.max(0, pay)) - reserve(now.profit))
   return { pay, tax, keep: pay - tax, rate: pay > 0 ? tax / pay : 0 }
 }
