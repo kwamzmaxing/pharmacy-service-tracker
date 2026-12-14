@@ -16,8 +16,8 @@ concurrency:
 
 jobs:
   testflight:
-    # Apple-chip Macs: the Intel Macs (macos-15-intel) stopped being given to builds in December 2026, so jobs sat
-    # queued and were cancelled. Switch back here if these ever queue for too long.
+    # Apple-chip Macs: on 14 Dec 2026 two builds waited 15 minutes for an Intel Mac (macos-15-intel), never got
+    # one and were cancelled. Switch back here if these ever queue for too long.
     runs-on: macos-15
     timeout-minutes: 60
     steps:
