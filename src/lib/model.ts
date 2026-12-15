@@ -290,7 +290,7 @@ export type BankState = {
   /** What a payee turned out to be when they looked it up (by the same simplified name): "Car repair garage". */
   looked?: Record<string, { cat: BankCat; what: string }>
   /** Their answers on the subscriptions list, by payee: a subscription or not, and how often it's paid. */
-  subs?: Record<string, { is?: boolean; every?: SubEvery }>
+  subs?: Record<string, { is?: boolean; every?: SubEvery; /** Where "not a subscription" moved its payments, so Undo can move them back. */ moved?: BankCat }>
   /** Their own categories. */
   custom?: CustomCat[]
   /** Names of the accounts they upload statements for ("Monzo", "Barclays current"). */

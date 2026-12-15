@@ -17,6 +17,7 @@ import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
 import { DebtsPanel } from "./Debts"
 import { NetWorthPanel } from "./NetWorth"
+import { applySubAnswers } from "@/lib/bank"
 import { MonthReport } from "./MonthReport"
 import { YearSoFar } from "./TaxPlanning"
 import { TaxWorking } from "./TaxWorking"
@@ -51,6 +52,12 @@ export function BudgetTab() {
   // The iPhone app's sections, remembered for this visit
   const [appSec, setAppSecState] = useState<AppSection>(() => { try { const v = sessionStorage.getItem("kasa_hub_app"); return v === "split" || v === "goals" || v === "cashflow" || v === "bank" || v === "worth" ? v : "overview" } catch { return "overview" } })
   const setAppSec = (v: AppSection) => { setAppSecState(v); setHot(null); try { sessionStorage.setItem("kasa_hub_app", v) } catch { /* private mode */ } }
+  // Payments still in Subscriptions for payees they've said aren't subscriptions (answers given before
+  // this moved them, or a new statement): move them so the spending category matches the list
+  useEffect(() => {
+    if (applySubAnswers(data, true) > 0) commit((d) => void applySubAnswers(d))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.bankTxns, b.bank?.subs])
   const toDebts = () => document.getElementById("hub-debts")?.scrollIntoView({ behavior: "smooth", block: "start" })
   const thisYm = today().slice(0, 7), nextYm = nextYmOf()
   // On the 1st, "Next month" has become this month: show it there, and next month starts blank

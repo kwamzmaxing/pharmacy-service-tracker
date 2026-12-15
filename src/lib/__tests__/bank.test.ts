@@ -1,7 +1,7 @@
 // Bank statements: reading CSVs in the layouts UK banks use, matching payments to invoices, and totals.
 import { describe, expect, it } from "vitest"
 import {
-  resortable, setSubAnswer, addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
+  resortable, setSubAnswer, applySubAnswers, addToMonths, closingBalance, csvRows, findTransfers, forgetMonth, freshTxns, guessCat, subscriptions, smartCats, crossAccount, saveStatement as saveSt, payeeKey as pk, highlights, namesYou, spendingInsights, matchInvoices, parseDate, parseMoney,
   readStatement, spendingVsBudget, statementDue, toTxns,
 } from "../bank"
 import { defaultBank, newData, type BankCat, type Invoice } from "../model"
@@ -300,6 +300,49 @@ describe("monthly totals", () => {
     expect(s.list.find((x) => x.name === "My Gym")).toMatchObject({ kind: "confirmed", why: "You confirmed it" })
     expect(s.list.find((x) => x.name === "Netflix.com")).toMatchObject({ every: "year", monthly: 1.17 })
     expect(s.monthly).toBe(r2(14.38 + 31 + 1.17))
+  })
+  it("“Not a subscription” moves its payments out of Subscriptions, and Undo moves them back", () => {
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), months: { "2026-11": { in: 0, out: 64.89, cats: { subscriptions: 64.89 } } } }
+    let n = 0
+    const t = (date: string, desc: string, amount: number, cat: BankCat = "subscriptions") => ({ id: String(++n), date, desc, amount, cat })
+    d.bankTxns = [t("2026-11-27", "APPLE PAY UBR* PENDING.UBER.COM", -25.94), t("2026-11-27", "APPLE PAY UBR* PENDING.UBER.COM", -22.95), t("2026-11-07", "APPLE PAY FUMEE LOUNGE", -10.5), t("2026-11-25", "NETFLIX.COM", -5.5)]
+    const key = subscriptions(d).list.find((x) => /uber/i.test(x.name))!.key
+    setSubAnswer(d, key, { is: false })
+    expect(d.bankTxns.filter((x) => /uber/i.test(x.desc)).map((x) => x.cat)).toEqual(["transport", "transport"])
+    const m = d.budget.bank!.months["2026-11"]
+    expect(r2(m.cats.subscriptions!)).toBe(16) // 64.89 − 25.94 − 22.95
+    expect(r2(m.cats.transport!)).toBe(48.89)
+    expect(subscriptions(d).notSubs.map((x) => x.name)).toEqual(["Ubr* Pending.uber.com"].map(() => subscriptions(d).notSubs[0].name))
+    // Undo
+    setSubAnswer(d, key, undefined)
+    expect(d.bankTxns.filter((x) => /uber/i.test(x.desc)).every((x) => x.cat === "subscriptions")).toBe(true)
+    expect(r2(m.cats.subscriptions!)).toBe(64.89)
+    // An answer given before this (still in Subscriptions) is applied, and so are new statements
+    d.budget.bank!.subs = { [key]: { is: false } }
+    expect(applySubAnswers(d, true)).toBe(2)
+    applySubAnswers(d)
+    expect(applySubAnswers(d, true)).toBe(0)
+    expect(r2(m.cats.subscriptions!)).toBe(16)
+  })
+  it("a known service billing several amounts in one month counts as several subscriptions", () => {
+    const d = newData("T")
+    d.budget.bank = { ...defaultBank(), months: { "2026-10": { in: 0, out: 0, cats: {} }, "2026-11": { in: 0, out: 0, cats: {} } } }
+    let n = 0
+    const t = (date: string, desc: string, amount: number) => ({ id: String(++n), date, desc, amount, cat: "subscriptions" as BankCat })
+    d.bankTxns = [
+      t("2026-10-11", "CARD SUBSCRIPTION APPLE.COM/BILL", -11.99), t("2026-10-15", "CARD SUBSCRIPTION APPLE.COM/BILL", -14.99),
+      t("2026-11-11", "CARD SUBSCRIPTION APPLE.COM/BILL", -11.99), t("2026-11-15", "CARD SUBSCRIPTION APPLE.COM/BILL", -14.99),
+      t("2026-11-17", "CARD SUBSCRIPTION APPLE.COM/BILL", -8.99), t("2026-11-21", "CARD SUBSCRIPTION APPLE.COM/BILL", -7.99),
+      // A taxi firm with different amounts stays one payee
+      t("2026-11-02", "UBER", -8.1), t("2026-11-09", "UBER", -22.95), t("2026-11-19", "UBER", -12.4),
+    ]
+    const s = subscriptions(d)
+    const apple = s.list.filter((x) => /apple/i.test(x.name))
+    expect(apple.map((x) => x.amount).sort((a, b) => a - b)).toEqual([7.99, 8.99, 11.99, 14.99])
+    expect(apple.every((x) => x.kind === "confirmed")).toBe(true)
+    expect(s.list.filter((x) => /uber/i.test(x.name))).toHaveLength(1)
+    expect(s.monthly).toBe(r2(7.99 + 8.99 + 11.99 + 14.99))
   })
   it("reminds only once they've used it, when it's time, and something's unpaid", () => {
     const d = newData("T")

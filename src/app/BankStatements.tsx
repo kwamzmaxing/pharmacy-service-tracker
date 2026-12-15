@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { defaultBank, fmtDate, money, monthLabel, plural, today, type SubEvery, type BankCat, type BankState, type Budget, type Invoice } from "@/lib/model"
 import {
-  addCustomCat, allCats, bankCatLabel, canLookUp, ownNames, resortable, setSubAnswer, EVERY_LABEL, type SubKind, type Subscription, closingBalance, crossAccount, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
+  addCustomCat, allCats, bankCatLabel, canLookUp, ownNames, resortable, setSubAnswer, notSubCat, subKeyer, EVERY_LABEL, type SubKind, type Subscription, closingBalance, crossAccount, findTransfers, forgetMonthAll, freshTxns, guessCat, isSaving, smartCats, type SmartCat, matchInvoices, spendingInsights, monthTxns, moveTxn, payeeKey, removeCustomCat, saveStatement, setPayeeCat,
   readStatement, REMIND_LABEL, spendingVsBudget, subscriptions, toTxns, type Columns, type Parsed, type Txn,
 } from "@/lib/bank"
 import { useApp } from "./ctx"
@@ -660,13 +660,13 @@ function Subscriptions({ keep }: { keep: boolean }) {
       <span className="grid min-w-0 grid-cols-[1fr_auto] items-baseline gap-x-3">
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-1.5"><span className="truncate font-medium">{x.name}</span>{SUB_TAG[x.status] && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", SUB_TAG[x.status][1])}>{SUB_TAG[x.status][0]}</span>}</span>
-          <span className="block text-[12.5px] text-muted-foreground">{x.why} · last paid {fmtDate(x.last)}{x.count > 1 ? `, ${x.count} times` : ""}{x.acct ? ` from ${x.acct}` : ""}{x.status === "stopped" ? ". Cancelled? It’s left out of the totals" : ""}</span>
+          <span className="block text-[12.5px] text-muted-foreground">{x.why}{x.elsewhere ? ` · counted under ${bankCatLabel(x.elsewhere, bank?.custom)} in your spending` : ""} · last paid {fmtDate(x.last)}{x.count > 1 ? `, ${x.count} times` : ""}{x.acct ? ` from ${x.acct}` : ""}{x.status === "stopped" ? ". Cancelled? It’s left out of the totals" : ""}</span>
         </span>
         <span className="num whitespace-nowrap text-right font-medium">{money(x.amount)}<span className="block text-[11.5px] font-normal text-muted-foreground">{x.kind === "regular" ? "last payment" : x.every !== "month" ? `${EVERY_LABEL[x.every]} (${money(x.monthly)} a month)` : EVERY_LABEL[x.every]}</span></span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5">
         {x.kind !== "confirmed" && <Button size="sm" variant="outline" className="h-8" onClick={() => answer(x.key, { is: true }, `${x.name} confirmed as a subscription ✓`)}><CheckCircle2 /> Confirm</Button>}
-        <Button size="sm" variant="ghost" className="h-8" onClick={() => answer(x.key, { is: false }, `${x.name} isn’t counted as a subscription ✓`)}>Not a subscription</Button>
+        <Button size="sm" variant="ghost" className="h-8" onClick={() => answer(x.key, { is: false }, x.elsewhere ? `${x.name} isn’t counted as a subscription ✓` : `${x.name} moved out of Subscriptions, to ${bankCatLabel(notSubCat(data, x.name), bank?.custom)} ✓`)}>Not a subscription</Button>
         {x.kind !== "regular" && (
           <Select value={x.every} onValueChange={(v) => answer(x.key, { every: v as SubEvery }, `${x.name}: paid ${EVERY_LABEL[v as SubEvery]} ✓`)}>
             <SelectTrigger aria-label={`How often ${x.name} is paid`} className="h-8 w-auto gap-1.5 text-[12.5px]"><SelectValue /></SelectTrigger>
@@ -677,6 +677,20 @@ function Subscriptions({ keep }: { keep: boolean }) {
     </li>
   )
   const confirmedCount = subs.list.filter((x) => x.kind === "confirmed" && x.status !== "stopped").length
+  // The latest month's Subscriptions category, split by what the list says each payment is
+  const inCat = (() => {
+    if (!subs.latest) return null
+    const kindOf = new Map(subs.list.map((x) => [x.key, x.kind]))
+    let total = 0, confirmed = 0, outside = 0
+    const keyOf = subKeyer(data)
+    for (const t of data.bankTxns) {
+      if (t.amount >= 0 || t.date.slice(0, 7) !== subs.latest) continue
+      const k = keyOf(t)
+      if (t.cat === "subscriptions") { total += -t.amount; if (kindOf.get(k) === "confirmed") confirmed += -t.amount }
+      else if (kindOf.get(k) === "confirmed") outside += -t.amount
+    }
+    return total > 0 ? { total, confirmed, unsure: total - confirmed, outside } : null
+  })()
   return (
     <Panel title="Your subscriptions" aside={bank?.lastTo ? `Up to ${fmtDate(bank.lastTo)}` : undefined}>
       {!subs.list.length && !subs.notSubs.length ? (
@@ -704,7 +718,11 @@ function Subscriptions({ keep }: { keep: boolean }) {
         {subs.notSubs.length > 0 && (
           <p className="mt-4 text-[12.5px] text-muted-foreground">Not subscriptions, as you said: {subs.notSubs.map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.name} <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => answer(x.key, undefined, `${x.name} is back on the list`)}>Undo</button></span>)}</p>
         )}
-        <p className="mt-3 text-[12.5px] text-muted-foreground">From payments in Subscriptions in your statements, updated each time you upload one. Your answers are remembered. Missing one? Move its payment into Subscriptions in Your spending habits above, or confirm it here.</p>
+        {inCat && <p className="mt-4 rounded-xl bg-secondary/60 px-4 py-3 text-[13.5px]">
+          In {monthLabel(subs.latest!)}, your spending shows <b className="num">{money(inCat.total)}</b> under Subscriptions: <b className="num">{money(inCat.confirmed)}</b> confirmed{inCat.unsure > 0.005 ? <>, <b className="num">{money(inCat.unsure)}</b> still to confirm or regular spending</> : ""}.
+          {inCat.outside > 0.005 && <> Confirmed ones counted in other categories (like a gym under Health and fitness) add <b className="num">{money(inCat.outside)}</b>.</>}
+        </p>}
+        <p className="mt-3 text-[12.5px] text-muted-foreground">From payments in Subscriptions in your statements, updated each time you upload one. Your answers are remembered, and “Not a subscription” moves its payments to another category (Undo moves them back). Missing one? Move its payment into Subscriptions in Your spending habits above, or confirm it here.</p>
       </>}
     </Panel>
   )

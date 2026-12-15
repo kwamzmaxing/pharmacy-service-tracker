@@ -419,6 +419,7 @@ export function saveStatement(d: Data, txns: (Txn & { cat: BankCat })[], acct?: 
   for (const id of retag) moveTxn(d, id, "transfer")
   if (bank.keepLines !== false) d.bankTxns.push(...added.map(({ fp, t }): BankTxn => ({ id: fp, date: t.date, desc: t.desc, amount: r2(t.amount), cat: t.cat, ...(name ? { acct: name } : {}) })))
   d.bankTxns = d.bankTxns.filter((t) => bank.months[t.date.slice(0, 7)])
+  applySubAnswers(d)
   return added.length
 }
 /** Move one kept line to another category; the month's totals follow. */
@@ -668,6 +669,8 @@ export type Subscription = {
   key: string; name: string; amount: number; monthly: number; yearly: boolean; every: SubEvery; everyGuessed: boolean
   last: string; first: string; count: number; prev?: number; kind: SubKind; why: string
   status: "active" | "new" | "up" | "down" | "stopped"; acct?: string
+  /** Confirmed, but its payments sit in another spending category (a gym under Health and fitness). */
+  elsewhere?: BankCat
 }
 const titleCase = (s: string) => s.toLowerCase().replace(/(^|\s)[a-z]/g, (c) => c.toUpperCase())
 const PER_MONTH: Record<SubEvery, number> = { week: 52 / 12, month: 1, quarter: 1 / 3, year: 1 / 12 }
@@ -693,20 +696,28 @@ export function subscriptions(d: Data) {
   const answers = bank?.subs || {}
   const months = Object.keys(bank?.months || {}).sort()
   const latest = months[months.length - 1]
+  const keyOf = subKeyer(d)
   const by = new Map<string, BankTxn[]>()
   for (const t of d.bankTxns) {
     if (t.amount >= 0) continue
-    const k = payeeKey(t.desc) || t.desc.toLowerCase()
-    if (t.cat !== "subscriptions" && answers[k]?.is !== true) continue
+    const k = keyOf(t)
+    const ans = answers[k] ?? answers[payeeOf(t)]
+    if (t.cat !== "subscriptions" && ans?.is !== true) continue
+    if (ans?.is === false) continue
     by.set(k, [...(by.get(k) || []), t])
   }
-  const list: Subscription[] = [], notSubs: { key: string; name: string }[] = []
+  const list: Subscription[] = []
+  // Payees they've said aren't subscriptions (their payments have been moved to another category)
+  const notSubs = Object.entries(answers).filter(([, a]) => a.is === false).map(([key]) => {
+    const t = d.bankTxns.find((x) => x.amount < 0 && (keyOf(x) === key || payeeOf(x) === key))
+    return { key, name: t ? subName(t.desc) + (key.includes("@") ? ` (${money(Number(key.split("@")[1]))})` : "") : key }
+  })
   for (const [key, ts] of by) {
     ts.sort((a, b) => a.date.localeCompare(b.date))
     const last = ts[ts.length - 1], prev = ts.length > 1 ? ts[ts.length - 2] : undefined
-    const name = titleCase(stripProcessor(last.desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ")).replace(/\s+/g, " ").trim()).slice(0, 40) || "Subscription"
-    const ans = answers[key]
-    if (ans?.is === false) { notSubs.push({ key, name }); continue }
+    const name = subName(last.desc) + (key.includes("@") ? ` (${money(-last.amount)})` : "")
+    const ans = answers[key] ?? (key.includes("@") ? undefined : answers[payeeOf(last)])
+    const elsewhere = ts.every((t) => t.cat !== "subscriptions") ? last.cat : null
     const gaps = ts.slice(1).map((t, i) => daysApart(t.date, ts[i].date))
     const amounts = ts.map((t) => -t.amount), avgAmt = amounts.reduce((a, b) => a + b, 0) / amounts.length
     const sameAmount = amounts.every((a) => Math.abs(a - avgAmt) <= Math.max(1, 0.15 * avgAmt))
@@ -727,7 +738,7 @@ export function subscriptions(d: Data) {
     else if (prev && amount > -prev.amount + 0.005 && kind !== "regular") status = "up"
     else if (prev && amount < -prev.amount - 0.005 && kind !== "regular") status = "down"
     else if (ts.length === 1 && lastYm === latest && months.length > 1) status = "new"
-    list.push({ key, name, amount, monthly: r2(amount * PER_MONTH[every]), yearly: every === "year", every, everyGuessed: !ans?.every && !sched,
+    list.push({ key, name, amount, ...(elsewhere ? { elsewhere } : {}), monthly: r2(amount * PER_MONTH[every]), yearly: every === "year", every, everyGuessed: !ans?.every && !sched,
       last: last.date, first: ts[0].date, count: ts.length, ...(prev ? { prev: r2(-prev.amount) } : {}), kind, why, status, ...(last.acct ? { acct: last.acct } : {}) })
   }
   list.sort((a, b) => (a.status === "stopped" ? 1 : 0) - (b.status === "stopped" ? 1 : 0) || b.monthly - a.monthly)
@@ -736,11 +747,74 @@ export function subscriptions(d: Data) {
   const possible = r2(live("possible").reduce((a, s) => a + s.monthly, 0))
   return { list, monthly, yearly: r2(monthly * 12), possible, notSubs, latest }
 }
-/** Their answer for a payee on the subscriptions list (undefined clears it). */
+/** Their answer for a payee on the subscriptions list (undefined clears it). "Not a subscription" also moves
+ * its payments out of Subscriptions, so the spending category matches the list; clearing it moves them back. */
 export function setSubAnswer(d: Data, key: string, ans: { is?: boolean; every?: SubEvery } | undefined) {
   const bank = d.budget.bank
   if (!bank) return
   const subs = (bank.subs ||= {})
-  if (!ans) delete subs[key]
-  else subs[key] = { ...subs[key], ...ans }
+  const was = subs[key]
+  if (!ans) {
+    delete subs[key]
+    if (was?.is === false && was.moved) for (const t of linesOf(d, key)) if (t.cat === was.moved) moveTxn(d, t.id, "subscriptions")
+    return
+  }
+  subs[key] = { ...was, ...ans }
+  if (ans.is === true) delete subs[key].moved
+  applySubAnswers(d)
+}
+/** The category a payment goes in once it's said not to be a subscription: what it looks like, else Other. */
+export function notSubCat(d: Data, desc: string): BankCat {
+  const c = explainCat(desc, {}, undefined, d.budget.bank?.looked).cat
+  return c === "subscriptions" ? "other" : c
+}
+/** Move payments still in Subscriptions for payees they've said aren't subscriptions (new statements too). Returns how many moved. */
+export function applySubAnswers(d: Data, dry = false) {
+  const subs = d.budget.bank?.subs
+  if (!subs) return 0
+  const keyOf = subKeyer(d)
+  let n = 0
+  for (const t of d.bankTxns) {
+    if (t.amount >= 0 || t.cat !== "subscriptions") continue
+    const k = subs[keyOf(t)] ? keyOf(t) : payeeOf(t)
+    const a = subs[k]
+    if (a?.is !== false) continue
+    n++
+    if (dry) continue
+    const to = a.moved || notSubCat(d, t.desc)
+    a.moved = to
+    moveTxn(d, t.id, to)
+  }
+  return n
+}
+const payeeOf = (t: { desc: string }) => payeeKey(t.desc) || t.desc.toLowerCase()
+const subName = (desc: string) => titleCase(stripProcessor(desc.toLowerCase().replace(TYPE_WORDS, " ").replace(/\(.*$/, " ")).replace(/\s+/g, " ").trim()).slice(0, 40) || "Subscription"
+/**
+ * The subscription a payment belongs to: its payee, or, when a payee charges clearly different amounts in the
+ * same month (Apple billing several subscriptions separately), its payee and amount ("apple com bill@14.99").
+ */
+export function subKeyer(d: Data) {
+  const split = new Set<string>()
+  const seen = new Map<string, number[]>()
+  for (const t of d.bankTxns) {
+    if (t.amount >= 0) continue
+    const k = payeeOf(t) + "|" + t.date.slice(0, 7)
+    seen.set(k, [...(seen.get(k) || []), -t.amount])
+  }
+  for (const [k, amts] of seen) {
+    const lo = Math.min(...amts), hi = Math.max(...amts)
+    if (amts.length > 1 && hi - lo > Math.max(1, 0.15 * lo)) split.add(k.split("|")[0])
+  }
+  // Only for known subscription services: a takeaway or taxi with different amounts is one payee, not many
+  for (const k of [...split]) {
+    const t = d.bankTxns.find((x) => x.amount < 0 && payeeOf(x) === k)
+    const e = t && explainCat(t.desc)
+    if (!e || e.why !== "known" || e.cat !== "subscriptions") split.delete(k)
+  }
+  return (t: { desc: string; amount: number }) => (split.has(payeeOf(t)) ? `${payeeOf(t)}@${(-t.amount).toFixed(2)}` : payeeOf(t))
+}
+/** A subscription's payments (by its key from the list). */
+function linesOf(d: Data, key: string) {
+  const keyOf = subKeyer(d)
+  return d.bankTxns.filter((t) => t.amount < 0 && (keyOf(t) === key || payeeOf(t) === key))
 }
