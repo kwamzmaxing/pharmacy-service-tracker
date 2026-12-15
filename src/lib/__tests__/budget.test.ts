@@ -338,3 +338,22 @@ describe("what a shift costs to work", () => {
     expect(shiftCosts(newData("T"), "2026-12-14")).toBeNull()
   })
 })
+
+import { monthPlan as planOf } from "../budget"
+describe("Month plan: ticking income as paid", () => {
+  it("salary not yet due counts as arrived once ticked, and a passed payday can be marked not here yet", () => {
+    const d = newData("T")
+    d.profile.salaryPay = { takeHome: 2770, payday: 0 }
+    let v = planOf(d, "2026-12", "2026-12-15")
+    const sal = v.incomes.find((x) => x.inc.desc === "Your salary")!
+    expect(sal.arrived).toBe(false)
+    expect(v.arrived).toBe(0)
+    d.budget.plans["2026-12"] = { picks: {}, shifts: false, extra: 0, extraTaxed: true, received: { ["inc:" + sal.inc.id]: true } }
+    v = planOf(d, "2026-12", "2026-12-15")
+    expect(v.arrived).toBe(2770)
+    expect(v.expected).toBe(0)
+    // After payday it arrives by date, unless they say it hasn't
+    d.budget.plans["2026-12"].received = { ["inc:" + sal.inc.id]: false }
+    expect(planOf(d, "2026-12", "2026-12-31").arrived).toBe(0)
+  })
+})

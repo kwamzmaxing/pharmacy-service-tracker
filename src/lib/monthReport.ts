@@ -51,7 +51,7 @@ export function monthFigures(d: Data, ym: string): MonthFigures {
     saved: sumOf(d.budget.goals.flatMap((g) => (g.history || []).filter((h) => h.ym === ym).map((h) => h.amount))),
     taxAside: sumOf(d.budget.taxPot.filter((m) => inM(m.date) && m.kind === "in").map((m) => m.amount)),
     taxPaid: sumOf(d.budget.taxPot.filter((m) => inM(m.date) && m.kind === "paid").map((m) => -m.amount)),
-    salary: r2(sumOf(d.budget.incomes.filter((x) => x.kind === "employment" && inM(x.date)).map((x) => x.amount)) + (() => { const s = salaryIncome(d, ym); return s && s.date <= end && s.date <= today() ? s.amount : 0 })()),
+    salary: r2(sumOf(d.budget.incomes.filter((x) => x.kind === "employment" && inM(x.date)).map((x) => x.amount)) + (() => { const s = salaryIncome(d, ym); if (!s) return 0; const said = d.budget.plans[ym]?.received?.["inc:" + s.id]; return said ?? (s.date <= end && s.date <= today()) ? s.amount : 0 })()),
     otherIncome: sumOf(d.budget.incomes.filter((x) => x.kind !== "employment" && inM(x.date)).map((x) => x.amount)),
   }
 }

@@ -59,7 +59,7 @@ export type MoneyIn = {
 export const TAX_TAB_KINDS: IncomeKind[] = ["selfemployed", "rental"]
 /* ---------- month plans: money that's expected (and, for this month, what's arrived) ---------- */
 export type ExpectedInvoice = { inv: Invoice; date: string; basis: "history" | "terms"; overdue: boolean; on: boolean }
-export type ExpectedIncome = { inc: OtherIncome; on: boolean; /** From the month before, offered again. */ again: boolean; /** Dated on or before today. */ arrived: boolean }
+export type ExpectedIncome = { inc: OtherIncome; on: boolean; /** From the month before, offered again. */ again: boolean; /** Dated on or before today, or ticked as paid (they can say it hasn't come yet). */ arrived: boolean }
 export type MonthPlanView = {
   ym: string; label: string; current: boolean; plan: MonthPlan
   /** Unpaid invoices expected this month (or overdue), each tickable. */
@@ -96,8 +96,8 @@ export function monthPlan(d: Data, ym: string, now = today()): MonthPlanView {
   const dated = [...b.incomes.filter((x) => ymOf(x.date) === ym), ...(sal ? [sal] : [])]
   const sameAs = (x: OtherIncome) => dated.some((y) => y.kind === x.kind && (y.desc || "").trim().toLowerCase() === (x.desc || "").trim().toLowerCase())
   const incomes: ExpectedIncome[] = [
-    ...dated.map((inc) => ({ inc, again: false, arrived: inc.date <= now, on: pk("inc:" + inc.id, true) })),
-    ...b.incomes.filter((x) => ymOf(x.date) === prev && !sameAs(x) && !(x.kind === "employment" && hasSalary(d))).map((inc) => ({ inc, again: true, arrived: false, on: pk("again:" + inc.id, inc.kind === "employment" || inc.kind === "benefits") })),
+    ...dated.map((inc) => ({ inc, again: false, arrived: plan.received?.["inc:" + inc.id] ?? (current ? inc.date <= now : inc.date <= now), on: pk("inc:" + inc.id, true) })),
+    ...b.incomes.filter((x) => ymOf(x.date) === prev && !sameAs(x) && !(x.kind === "employment" && hasSalary(d))).map((inc) => ({ inc, again: true, arrived: plan.received?.["again:" + inc.id] ?? false, on: pk("again:" + inc.id, inc.kind === "employment" || inc.kind === "benefits") })),
   ]
   const arrived = sum(paid.map((i) => num(i.total))) + sum(incomes.filter((x) => x.on && x.arrived).map((x) => num(x.inc.amount)))
   const expected = sum(invoices.filter((x) => x.on).map((x) => num(x.inv.total))) + sum(incomes.filter((x) => x.on && !x.arrived).map((x) => num(x.inc.amount)))

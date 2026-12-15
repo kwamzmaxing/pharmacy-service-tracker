@@ -199,8 +199,8 @@ export function BudgetTab() {
         <div className="grid gap-3">
           <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
           {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
-          {b.basis === "month" && hasPlan(data, thisYm) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
-          {b.basis === "month" && !hasPlan(data, thisYm) && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
+          {b.basis === "month" && (hasPlan(data, thisYm) || monthPlan(data, thisYm).incomes.length > 0) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
+          {b.basis === "month" && !hasPlan(data, thisYm) && monthPlan(data, thisYm).incomes.length === 0 && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
           {b.basis === "own" && (
             <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>
           )}
@@ -670,7 +670,7 @@ function MonthPlanBox({ ym, setB }: { ym: string; setB: (fn: (b: Budget) => void
         <div>
           <h2 className="font-display text-[16px] font-medium">{v.current ? `Your plan for ${v.label}` : `Expected in ${v.label}`}</h2>
           <p className="mt-0.5 text-[13px] text-muted-foreground">{v.current
-            ? "Made under “Next month” and carried over on the 1st. Keep ticking as things change."
+            ? hasPlan(data, ym) ? "Keep ticking as things change, and mark income paid when it arrives." : "Mark your salary and other income paid when it arrives."
             : `Tick what you’re counting on. It saves as you go, and on 1 ${month} this becomes your plan for this month.`}</p>
         </div>
         <span className="rounded-full bg-secondary px-2.5 py-1 text-[12.5px] text-muted-foreground">Saved automatically</span>
@@ -712,18 +712,31 @@ function MonthPlanBox({ ym, setB }: { ym: string; setB: (fn: (b: Budget) => void
       ) : !v.paid.length && <p className="text-[13.5px] text-muted-foreground">No invoices are expected to be paid in {month} yet.</p>}
       {v.incomes.length > 0 && (
         <ul className="grid gap-1 border-t pt-3" aria-label={`Other income for ${v.label}`}>
-          {v.incomes.map((x) => (
-            <li key={(x.again ? "again:" : "inc:") + x.inc.id}>
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 hover:bg-secondary">
-                <Checkbox checked={x.on} onCheckedChange={(c) => pick((x.again ? "again:" : "inc:") + x.inc.id, c === true)} aria-label={`Count ${x.inc.desc || incomeKindName(x.inc.kind)}`} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-medium">{x.inc.desc || incomeKindName(x.inc.kind)}</span>
-                  <span className="block text-[12.5px] text-muted-foreground">{x.again ? `Had ${fmtDate(x.inc.date)}: expecting it again in ${month}?` : x.arrived ? `Arrived ${fmtDate(x.inc.date)}` : `Due ${fmtDate(x.inc.date)}`} · {incomeKindName(x.inc.kind)}</span>
-                </span>
-                <span className="num text-[14px]">{money(x.inc.amount)}</span>
-              </label>
-            </li>
-          ))}
+          {v.incomes.map((x) => {
+            const key = (x.again ? "again:" : "inc:") + x.inc.id
+            const name = x.inc.desc || incomeKindName(x.inc.kind)
+            const said = p.received?.[key]
+            const byDate = !x.again && x.inc.date <= today()
+            return (
+              <li key={key} className="flex items-center gap-2 rounded-lg pr-2 hover:bg-secondary">
+                <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 px-2 py-2">
+                  <Checkbox checked={x.on} onCheckedChange={(c) => pick(key, c === true)} aria-label={`Count ${name}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-medium">{name}</span>
+                    <span className="block text-[12.5px] text-muted-foreground">{x.arrived && x.on ? (said ? "You ticked it as paid" : `Arrived ${fmtDate(x.inc.date)}`) : x.again ? `Had ${fmtDate(x.inc.date)}: expecting it again in ${month}?` : said === false ? `Not here yet (due ${fmtDate(x.inc.date)})` : `Due ${fmtDate(x.inc.date)}`} · {incomeKindName(x.inc.kind)}</span>
+                  </span>
+                  <span className="num text-[14px]">{money(x.inc.amount)}</span>
+                </label>
+                {v.current && x.on && (
+                  <Button size="sm" variant={x.arrived ? "secondary" : "outline"} className="h-8 shrink-0" aria-pressed={x.arrived}
+                    aria-label={x.arrived ? `${name} has been paid. Mark it as not here yet` : `Mark ${name} as paid`}
+                    onClick={() => edit((q) => { const r = { ...(q.received || {}) }; const next = !x.arrived; if (next === byDate) delete r[key]; else r[key] = next; q.received = r }, x.arrived ? `${name}: not here yet` : `${name} marked as paid ✓`)}>
+                    {x.arrived ? <><Check /> Paid</> : "Mark paid"}
+                  </Button>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
       {v.shifts.count > 0 && (

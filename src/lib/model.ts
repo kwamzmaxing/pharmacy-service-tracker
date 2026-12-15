@@ -301,7 +301,8 @@ export type BankState = {
 export type SubEvery = "week" | "month" | "quarter" | "year"
 export const defaultBank = (): BankState => ({ remind: "monthly", months: {}, seen: [], rules: {} })
 /** What's expected in a month: invoices and income ticked in or out, booked shifts, anything else. */
-export type MonthPlan = { picks: Record<string, boolean>; shifts: boolean; extra: number; extraTaxed: boolean }
+/** `received`: income they've said has arrived (true) or hasn't yet (false), overriding its date, by the same key as `picks`. */
+export type MonthPlan = { picks: Record<string, boolean>; shifts: boolean; extra: number; extraTaxed: boolean; received?: Record<string, boolean> }
 export const blankPlan = (): MonthPlan => ({ picks: {}, shifts: false, extra: 0, extraTaxed: true })
 export const defaultBudget = (): Budget => ({
   active: "suggested", style: "balanced", essentials: 0, debt: 0, emergencyDone: false,
