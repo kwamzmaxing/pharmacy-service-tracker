@@ -4,9 +4,9 @@
 import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore"
 import { db } from "./firebase"
 import { siteUrl } from "@/config"
-import { shownLines, type Invoice } from "./model"
+import { depositOf, shownLines, type Invoice } from "./model"
 
-export type LinkSnapshot = Pick<Invoice, "number" | "issued" | "due" | "terms" | "period" | "from" | "to" | "pay" | "lines" | "total" | "status" | "paidDate">
+export type LinkSnapshot = Pick<Invoice, "number" | "issued" | "due" | "terms" | "period" | "from" | "to" | "pay" | "lines" | "total" | "status" | "paidDate" | "deposit">
 export type LinkDoc = { owner: string; invoiceId: string; snap: LinkSnapshot; toEmails?: string[]; logo?: string; updatedAt?: unknown }
 export type LinkEvent = { id: string; type: "viewed" | "paid" | "query"; at: Date | null; date?: string; text?: string; name?: string }
 
@@ -22,6 +22,7 @@ export function snapshotOf(inv: Invoice): LinkSnapshot {
   return {
     number: inv.number, issued: inv.issued, due: inv.due, terms: inv.terms, period: inv.period,
     from: inv.from, to: inv.to, pay: inv.pay, lines: shownLines(inv), total: inv.total, status: inv.status, paidDate: inv.paidDate,
+    ...(depositOf(inv) ? { deposit: inv.deposit } : {}),
   }
 }
 /** Who the invoice is for (its bill-to email and any address it was emailed to), in lower case:

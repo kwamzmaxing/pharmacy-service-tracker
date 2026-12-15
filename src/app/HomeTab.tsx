@@ -2,9 +2,9 @@
 import type { ReactNode } from "react"
 import { statementDue } from "@/lib/bank"
 import { useEffect } from "react"
-import { ArrowRight, CalendarDays, Calculator, Car, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
+import { ArrowRight, MapPin, CalendarDays, Calculator, Car, ChartPie, CheckCircle2, Clock, FileText, Mail, Pill as PillIcon, Plus, Receipt, Settings, Store } from "lucide-react"
 import { upcomingPayments } from "@/lib/taxPlan"
-import { addDays, callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
+import { addDays, depositOf, owedOf, callName, daysBetween, entryAmt, fmtDate, followUpsDue, invStatus, money, monthly, plural, qtyText, taxSummary, today, unitOf } from "@/lib/model"
 import { useApp, type Tab } from "./ctx"
 import { placeName, shiftPay, toLog, upcoming } from "@/lib/shifts"
 import { Panel } from "./bits"
@@ -19,6 +19,8 @@ import { loadDriveTimes, markSeen, newNearby, openNearby, notifyNewShifts, refre
 import { STATUS_TEXT } from "./BoardTab"
 import { SellaCard } from "./Sella"
 import { compactUI } from "@/lib/compact"
+import { lingo, shows } from "@/lib/loadout"
+import { cn } from "@/lib/utils"
 
 function greeting() {
   const h = new Date().getHours()
@@ -64,15 +66,32 @@ export function HomeTab() {
   const readyTotal = ready.reduce((a, g) => a + g.total, 0)
   const due = followUpsDue(data)
   const svc = (id: string) => data.services.find((s) => s.id === id)
+  // Only what's in their menus (Settings, Your sections)
+  const sh = (tab: Tab) => shows(p, tab)
+  const L = lingo(p)
+  const working = sh("log") || sh("invoices")
+  // People who don't log work or invoice get quick links to their own sections instead
+  const quick = ([
+    ["budget", <ChartPie />, "Plan this month", "Budget, bills and savings"],
+    ["tax", <Calculator />, "Check your tax", "Income tax and National Insurance"],
+    ["expenses", <Receipt />, "Add an expense", "Costs and receipt photos"],
+    ["shifts", <CalendarDays />, "My shifts", "Booked work on a calendar"],
+    ["board", <MapPin />, "Find a shift", "Locum shifts near you"],
+  ] as [Tab, ReactNode, string, string][]).filter(([k]) => sh(k)).slice(0, 4)
+  const quickRow = quick.length > 0 && (
+    <div className={cn("grid grid-cols-2 gap-2", quick.length > 2 && "sm:grid-cols-4")}>
+      {quick.map(([k, icon, label, sub]) => <Action key={k} icon={icon} label={label} sub={sub} onClick={() => go(k)} />)}
+    </div>
+  )
 
   // Other things worth doing (payments and invoicing are handled by "What to do next")
   const todo: Extra[] = []
   // Shift board: new shifts near you, news on your applications, and people applying for your posts
-  const fresh = newNearby(home, reach, me.uid)
+  const fresh = sh("board") ? newNearby(home, reach, me.uid) : []
   if (fresh.length) todo.push({ tone: "info", text: `${fresh.length === 1 ? `New shift near you: ${fresh[0].pharmacyName}, ${fmtDate(fresh[0].date)}` : `${fresh.length} new shifts within ${reachText(reach)}`} in Find a shift.`, cta: "See shifts", act: () => { markSeen(fresh.map((s) => s.id)); go("board") } })
   // Nothing booked for the next two weeks: point them at Find a shift (with how many are open near them, if we know)
   const bookedSoon = data.shifts.some((s) => !s.cancelled && s.date >= t && s.date <= addDays(t, 13))
-  if (!bookedSoon && !fresh.length && (data.shifts.length > 0 || board.open)) {
+  if (sh("board") && !bookedSoon && !fresh.length && (data.shifts.length > 0 || board.open)) {
     const near = openNearby(home, reach, me.uid, t)
     todo.push({ tone: "info", text: `Nothing booked in the next two weeks.${near.length ? ` ${near.length === 1 ? "1 shift is" : `${near.length} shifts are`} open within ${reachText(reach)} in Find a shift.` : " Look for one near you in Find a shift."}`, cta: "Find a shift", act: () => go("board") })
   }
@@ -93,7 +112,7 @@ export function HomeTab() {
     if (st.queries.length) todo.push({ tone: "warn", text: `${inv.to.name || "The pharmacy"} asked a question about ${inv.number}.`, cta: "Read it", act: () => viewInvoice(inv.id) })
   }
   // Time to upload a bank statement (their chosen interval), and an invoice is still waiting to be paid
-  if (statementDue(data, t)) todo.push({ tone: "info", text: "Time to upload your bank statement: KASA.Rx finds the payments for your invoices and marks them paid.", cta: "Upload statement", act: () => {
+  if (statementDue(data, t)) todo.push({ tone: "info", text: sh("invoices") ? "Time to upload your bank statement: KASA.Rx finds the payments for your invoices and marks them paid." : "Time to upload your bank statement, so your spending and budget stay up to date.", cta: "Upload statement", act: () => {
     try { sessionStorage.setItem("kasa_hub", "bank"); sessionStorage.setItem("kasa_hub_app", "bank") } catch { /* private mode */ }
     go("budget")
   } })
@@ -109,9 +128,12 @@ export function HomeTab() {
   // Shift changes queued for Google Calendar while its permission has run out (they send by themselves otherwise)
   if (data.shiftCal.sync && calendar.waiting > 0 && !calendar.live) todo.push({ tone: "info", text: `${plural(calendar.waiting, "shift change")} waiting to go into Google Calendar.`, cta: "Update calendar", act: () => void calendar.sync(true) })
   if (shiftsDone.length) todo.push({ tone: "warn", text: `${plural(shiftsDone.length, "finished shift")} to check: confirm the hours so your pay is right.`, cta: "Check hours", act: () => go("shifts") })
+  // Deposits that were due and haven't come in
+  const lateDeps = sh("invoices") ? data.invoices.filter((i) => i.status !== "paid" && depositOf(i) && !i.deposit!.paidDate && i.deposit!.due < t) : []
+  for (const i of lateDeps.slice(0, 3)) todo.push({ tone: "warn", text: `${i.to.name || `The ${L.place}`} hasn’t paid the ${money(i.deposit!.amount)} deposit on ${i.number}. It was due ${fmtDate(i.deposit!.due)}.`, cta: "See invoice", act: () => viewInvoice(i.id) })
   const missing = [!p.fullName && "your name", !(p.sortCode && p.accountNumber) && "bank details"].filter(Boolean)
-  if (missing.length) todo.push({ tone: "info", text: `Your invoices are missing ${missing.join(" and ")}.`, cta: "Add details", act: () => go("account") })
-  if (!data.clients.length) todo.push({ tone: "info", text: "Save the pharmacies you work for so their details fill in on invoices.", cta: "Add a pharmacy", act: () => go("clients") })
+  if (missing.length && sh("invoices")) todo.push({ tone: "info", text: `Your invoices are missing ${missing.join(" and ")}.`, cta: "Add details", act: () => go("account") })
+  if (!data.clients.length && sh("clients")) todo.push({ tone: "info", text: `Save the ${L.places} you ${L.pharma ? "work for" : "invoice"} so their details fill in on invoices.`, cta: `Add a ${L.place}`, act: () => go("clients") })
 
   // Recent activity across the tracker, newest first
   const activity: Activity[] = []
@@ -134,7 +156,7 @@ export function HomeTab() {
 
   // The iPhone app: just what's needed today. Charts, activity and the section list stay on the website.
   if (compactUI()) {
-    const owed = open.reduce((a, i) => a + i.total, 0)
+    const owed = open.reduce((a, i) => a + owedOf(i), 0)
     const lateTotal = overdue.reduce((a, i) => a + i.total, 0)
     const m = nextShift ? journeyMins(data, nextShift) : null
     return (
@@ -146,22 +168,22 @@ export function HomeTab() {
           </div>
         ) : <SellaCard first={first} extras={todo} />}
 
-        <div className="grid grid-cols-2 gap-2">
-          <Action icon={<Plus />} label="Log work" sub="A service, hours or a journey" onClick={() => go("log", "service")} />
-          <Action icon={<FileText />} label="Create invoice" sub={readyTotal > 0 ? `${money(readyTotal)} ready to invoice` : "From the work you’ve logged"} onClick={() => go("summary")} />
-        </div>
+        {working ? <div className="grid grid-cols-2 gap-2">
+          {sh("log") && <Action icon={<Plus />} label="Log work" sub="A service, hours or a journey" onClick={() => go("log", "service")} />}
+          {sh("invoices") && <Action icon={<FileText />} label="Create invoice" sub={readyTotal > 0 ? `${money(readyTotal)} ready to invoice` : "From the work you’ve logged"} onClick={() => go("summary")} />}
+        </div> : quickRow}
 
-        <div className="grid grid-cols-2 gap-2">
-          <StatCard label="Owed to you" value={money(owed)} alert={overdue.length > 0} onClick={() => go("invoices")}
-            foot={<span className="text-[12px] text-muted-foreground">{overdue.length ? `${money(lateTotal)} overdue` : open.length ? `${plural(open.length, "invoice")}, none overdue` : "Nothing outstanding"}</span>} />
-          <StatCard label="Tax to put aside" value={money(tax.reserve)} onClick={() => go("tax")}
-            foot={<span className="text-[12px] text-muted-foreground">{nextPay ? <>Next payment: <b className="font-medium text-foreground">{money(nextPay.amount)}</b> by {fmtDate(nextPay.date)}</> : `${tax.year.label} so far. A guide, not financial advice`}</span>} />
-        </div>
+        {(sh("invoices") || sh("tax")) && <div className="grid grid-cols-2 gap-2">
+          {sh("invoices") && <StatCard label="Owed to you" value={money(owed)} alert={overdue.length > 0} onClick={() => go("invoices")}
+            foot={<span className="text-[12px] text-muted-foreground">{overdue.length ? `${money(lateTotal)} overdue` : open.length ? `${plural(open.length, "invoice")}, none overdue` : "Nothing outstanding"}</span>} />}
+          {sh("tax") && <StatCard label="Tax to put aside" value={money(tax.reserve)} onClick={() => go("tax")}
+            foot={<span className="text-[12px] text-muted-foreground">{nextPay ? <>Next payment: <b className="font-medium text-foreground">{money(nextPay.amount)}</b> by {fmtDate(nextPay.date)}</> : `${tax.year.label} so far. A guide, not financial advice`}</span>} />}
+        </div>}
 
         {/* With Sella on, she brings up the to-dos one at a time */}
-        {p.sellaOff && <NextSteps extras={todo} />}
+        {p.sellaOff && sh("invoices") && <NextSteps extras={todo} />}
 
-        {nextShift ? (
+        {!sh("shifts") && !sh("board") ? null : nextShift ? (
           <button type="button" onClick={() => go("shifts")} className="flex items-center gap-4 rounded-xl bg-card p-4 text-left hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <span className="flex size-10 flex-none items-center justify-center rounded-full bg-primary/15 text-brand-ink [&_svg]:size-[18px]"><CalendarDays /></span>
             <span className="min-w-0 flex-1">
@@ -171,7 +193,7 @@ export function HomeTab() {
             </span>
             <ArrowRight className="size-4 flex-none text-muted-foreground" aria-hidden />
           </button>
-        ) : (
+        ) : sh("board") && (
           <button type="button" onClick={() => go("board")} className="rounded-xl bg-card p-4 text-left text-[14px] hover:bg-secondary">
             <span className="block font-medium">No shifts booked</span>
             <span className="block text-[13px] text-muted-foreground">Find one near you on the Shift Board</span>
@@ -183,12 +205,12 @@ export function HomeTab() {
   const sections: { tab: Tab; icon: ReactNode; title: string; text: string; stat: string }[] = [
     { tab: "shifts", icon: <CalendarDays />, title: "My shifts", text: "Booked work on a calendar, with what it pays. Syncs to Google Calendar.", stat: nextShift ? `Next: ${fmtDate(nextShift.date)}, ${nextShift.start} · ${placeName(data, nextShift)} · ${money(shiftPay(nextShift))}` : "Nothing booked" },
     { tab: "log", icon: <PillIcon />, title: "Log", text: "Services, hours and journeys as you do them.", stat: `${plural(data.entries.filter((e) => e.date.startsWith(thisMonth.ym)).length, "entry", "entries")} this month` },
-    { tab: "invoices", icon: <FileText />, title: "Invoices", text: "Create, send, chase and mark as paid. Reports show which pharmacies are worth it.", stat: open.length ? `${plural(open.length, "unpaid invoice")}` : "Nothing outstanding" },
+    { tab: "invoices", icon: <FileText />, title: "Invoices", text: `Create, send, chase and mark as paid. Reports show which ${L.places} are worth it.`, stat: open.length ? `${plural(open.length, "unpaid invoice")}` : "Nothing outstanding" },
     { tab: "expenses", icon: <Receipt />, title: "Expenses", text: "Costs and receipt photos, ready for your tax return.", stat: `${money(tax.expenses)} in ${tax.year.label}` },
     { tab: "tax", icon: <Calculator />, title: "Tax", text: "Income tax and National Insurance, estimated as you go.", stat: `Put aside about ${money(tax.reserve)} so far` },
     { tab: "budget", icon: <ChartPie />, title: "Financial hub", text: "Share out what comes in: tax, bills, savings and spending.", stat: data.budget.active === "custom" && data.budget.custom.length ? plural(data.budget.custom.length, "pot") + " in your split" : "Suggested split ready" },
-    { tab: "clients", icon: <Store />, title: "Pharmacies", text: "Saved details and how quickly each one pays.", stat: plural(data.clients.length, "pharmacy", "pharmacies") + " saved" },
-    { tab: "account", icon: <Settings />, title: "Settings", text: "Invoice details, Gmail, calendar, appearance.", stat: google.gmail === "ready" ? "Gmail connected" : "Gmail not connected" },
+    { tab: "clients", icon: <Store />, title: L.Places, text: "Saved details and how quickly each one pays.", stat: plural(data.clients.length, L.place, L.places) + " saved" },
+    { tab: "account", icon: <Settings />, title: "Settings", text: working ? "Invoice details, Gmail, calendar, appearance." : "Your sections, appearance and log-in.", stat: google.gmail === "ready" ? "Gmail connected" : "Gmail not connected" },
   ]
 
   return (
@@ -197,38 +219,41 @@ export function HomeTab() {
         <div className="pt-2">
           <p className="text-[13px] text-muted-foreground">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
           <h2 className="mt-1 font-display text-[clamp(24px,5vw,32px)] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}.</h2>
-          <p className="mt-1 text-[14px] text-muted-foreground">Here’s how your locum work is going.</p>
+          <p className="mt-1 text-[14px] text-muted-foreground">{working && L.pharma ? "Here’s how your locum work is going." : "Here’s where things stand."}</p>
         </div>
       ) : <SellaCard first={first} extras={todo} todos={false} />}
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Action icon={<Plus />} label="Log a service" sub="Pharmacy First, NMS, flu jabs…" onClick={() => go("log", "service")} />
-        <Action icon={<Clock />} label="Log hours" sub="A shift at an hourly rate" onClick={() => go("log", "hours")} />
-        <Action icon={<Car />} label="Work out a journey" sub="Miles from A to B, on a map" onClick={() => go("log", "journey")} />
-        <Action icon={<FileText />} label="Create invoice" sub="From the work you’ve logged" onClick={() => go("summary")} />
-      </div>
+      {working ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {sh("log") && <>
+          <Action icon={<Plus />} label="Log a service" sub={L.pharma ? "Pharmacy First, NMS, flu jabs…" : "Work you’ve done, at your rate"} onClick={() => go("log", "service")} />
+          <Action icon={<Clock />} label="Log hours" sub="Work at an hourly rate" onClick={() => go("log", "hours")} />
+          <Action icon={<Car />} label="Work out a journey" sub="Miles from A to B, on a map" onClick={() => go("log", "journey")} />
+        </>}
+        {sh("invoices") && <Action icon={<FileText />} label="Create invoice" sub="From the work you’ve logged" onClick={() => go("summary")} />}
+      </div> : quickRow}
 
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <StatCard label="Expected income this month" value={money(exp.total)} onClick={() => go("invoices")} spark={cashSix} sparkColor="var(--series-paid)"
+      {(sh("invoices") || sh("tax")) && <div className={cn("grid grid-cols-2 gap-2", sh("invoices") && sh("tax") ? "lg:grid-cols-4" : sh("invoices") && "lg:grid-cols-3")}>
+        {sh("invoices") && <><StatCard label="Expected income this month" value={money(exp.total)} onClick={() => go("invoices")} spark={cashSix} sparkColor="var(--series-paid)"
           foot={<span className="text-[12px] text-muted-foreground">{money(exp.received)} arrived{exp.expectedCount ? ` · ${money(exp.expected)} due by ${monthEnd}` : ""}{exp.overdueCount ? ` · plus ${money(exp.overdue)} overdue` : ""}</span>} />
         <StatCard label="Work done, not invoiced" value={money(readyTotal)} alert={false} onClick={() => go("summary")}
           foot={<span className="text-[12px] text-muted-foreground">{ready.length ? `${plural(ready.length, "invoice")} ready to create · oldest ${fmtDate(ready[0].oldest)}` : "Everything’s invoiced"}</span>} />
         <StatCard label="Payments overdue" value={money(overdue.reduce((a, i) => a + i.total, 0))} alert={overdue.length > 0} onClick={() => (due.length ? showFollowUps() : go("invoices"))}
           foot={<span className="text-[12px] text-muted-foreground">{overdue.length ? `${plural(overdue.length, "invoice")} · oldest ${plural(Math.max(...overdue.map((i) => daysBetween(i.due, t))), "day")} late` : "Nothing overdue"}</span>} />
-        <StatCard label="Estimated tax reserve" value={money(tax.reserve)} onClick={() => go("tax")}
-          foot={<span className="text-[12px] text-muted-foreground">{tax.nextRate > 0 ? `Put aside ${Math.ceil(tax.nextRate * 100)}% of each payment · ` : ""}{tax.year.label} so far. A guide, not financial advice</span>} />
-      </div>
+        </>}
+        {sh("tax") && <StatCard label="Estimated tax reserve" value={money(tax.reserve)} onClick={() => go("tax")}
+          foot={<span className="text-[12px] text-muted-foreground">{tax.nextRate > 0 ? `Put aside ${Math.ceil(tax.nextRate * 100)}% of each payment · ` : ""}{tax.year.label} so far. A guide, not financial advice</span>} />}
+      </div>}
 
-      <NextSteps extras={todo} />
+      {sh("invoices") && <NextSteps extras={todo} />}
 
-      <Panel title="Recent activity" aside={<button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("log")}>See your log</button>}>
+      {working && <Panel title="Recent activity" aside={<button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("log")}>See your log</button>}>
         <ActivityList items={recentActivity} empty="Nothing yet. Log your first service, shift or expense to see it here." />
-      </Panel>
+      </Panel>}
 
       <section aria-labelledby="h-sections">
         <h2 id="h-sections" className="mb-3 font-display text-[17px] font-medium">Your tracker</h2>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {sections.map((s) => (
+          {sections.filter((s) => sh(s.tab)).map((s) => (
             <button key={s.tab} type="button" onClick={() => go(s.tab)}
               className="group flex min-w-0 items-start gap-4 rounded-xl bg-card p-5 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               <span className="flex size-9 flex-none items-center justify-center rounded-full bg-secondary text-foreground group-hover:bg-background [&_svg]:size-[18px]">{s.icon}</span>

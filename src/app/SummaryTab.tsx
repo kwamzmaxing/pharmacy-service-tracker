@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { entryAmt, inRange, money, pendingFor, plural, qtyText, rangeLabel, unitOf, type Range, type RangeMode, type Unit } from "@/lib/model"
+import { lingo } from "@/lib/loadout"
 import { useApp } from "./ctx"
 import { useCreateInvoice } from "./useCreateInvoice"
 import { Callout, Chips, Empty, Field, Panel } from "./bits"
@@ -13,6 +14,7 @@ const NEW = "__new"
 
 export function SummaryTab() {
   const { data, commit, go } = useApp()
+  const L = lingo(data.profile)
   const [range, setRange] = useState<Range>({ mode: "month", from: "", to: "" })
   const remembered = data.meta.lastClientId as string | undefined
   const [clientId, setClientId] = useState<string>(
@@ -53,17 +55,17 @@ export function SummaryTab() {
           <div className="grid gap-1.5 sm:max-w-sm">
             <Label htmlFor="s-client" className="text-[12.5px] font-normal text-muted-foreground">Invoice to</Label>
             <Select value={adding ? NEW : clientId} onValueChange={(v) => { if (v === NEW) setAdding(true); else { setAdding(false); setClientId(v) } }}>
-              <SelectTrigger id="s-client" className="h-11 bg-field text-[15px]"><SelectValue placeholder="Choose a pharmacy" /></SelectTrigger>
+              <SelectTrigger id="s-client" className="h-11 bg-field text-[15px]"><SelectValue placeholder={`Choose a ${L.place}`} /></SelectTrigger>
               <SelectContent>
                 {data.clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 {data.clients.length > 0 && <SelectSeparator />}
-                <SelectItem value={NEW}>Add a new pharmacy…</SelectItem>
+                <SelectItem value={NEW}>Add a new {L.place}…</SelectItem>
               </SelectContent>
             </Select>
           </div>
           {adding && (
             <div className="rounded-lg border bg-field p-4">
-              <p className="mb-3 text-[13px] text-muted-foreground">Saved to your Pharmacies, so you only enter these details once.</p>
+              <p className="mb-3 text-[13px] text-muted-foreground">Saved to your {L.Places}, so you only enter these details once.</p>
               <ClientForm
                 submit="Save and use"
                 onCancel={data.clients.length ? () => setAdding(false) : undefined}

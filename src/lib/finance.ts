@@ -1,6 +1,6 @@
 // Figures for the Insights page, worked out only from what the person has logged and invoiced.
 // Nothing here is estimated or assumed: every number traces back to entries and invoices in their tracker.
-import { addDays, daysBetween, daysToPay, entryAmt, invStatus, isoOf, taxYear, today, unitOf, type Data, type Invoice, type Unit } from "./model"
+import { addDays, owedOf, receivedIn, daysBetween, daysToPay, entryAmt, invStatus, isoOf, taxYear, today, unitOf, type Data, type Invoice, type Unit } from "./model"
 
 export type PeriodKey = "ty" | "12m" | "lastTy" | "all"
 export type Period = { key: PeriodKey; from: string; to: string; label: string }
@@ -195,11 +195,11 @@ export const dueSoon = (d: Data, t = today(), days = 7) =>
 export function expectedThisMonth(d: Data, t = today()) {
   const ym = t.slice(0, 7)
   const end = isoOf(new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0))
-  const received = sum(d.invoices.filter((i) => i.status === "paid" && i.paidDate && i.paidDate.startsWith(ym) && i.paidDate <= t).map((i) => i.total))
+  const received = sum(d.invoices.map((i) => receivedIn(i, (x) => x.startsWith(ym) && x <= t)))
   const open = d.invoices.filter((i) => i.status !== "paid")
   const coming = open.filter((i) => i.due >= t).filter((i) => { const e = expectedPayment(d, i).date; return e <= end })
   const overdue = open.filter((i) => i.due < t)
-  return { received, expected: sum(coming.map((i) => i.total)), expectedCount: coming.length, overdue: sum(overdue.map((i) => i.total)), overdueCount: overdue.length, total: received + sum(coming.map((i) => i.total)) }
+  return { received, expected: sum(coming.map(owedOf)), expectedCount: coming.length, overdue: sum(overdue.map(owedOf)), overdueCount: overdue.length, total: received + sum(coming.map(owedOf)) }
 }
 
 /** Unpaid invoices by how long ago they were sent (invoice date): 0–14, 15–30, 31–60 and over 60 days. */
@@ -210,7 +210,7 @@ export function unpaidByAge(d: Data, on = today()) {
     if (i.status === "paid") continue
     const age = Math.max(0, daysBetween(i.issued, on))
     const b = bands.find((x) => age >= x.from && age <= x.to)!
-    b.amount = Math.round((b.amount + (Number(i.total) || 0)) * 100) / 100
+    b.amount = Math.round((b.amount + owedOf(i)) * 100) / 100
     b.count++
   }
   return bands

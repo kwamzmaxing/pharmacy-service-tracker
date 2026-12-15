@@ -17,6 +17,9 @@ import { OUTBOX_DAILY_LIMIT, QueueLimit, queueEmail, sendFeedback } from "@/lib/
 import { addCalendarEvent, calendarLink, GOOGLE_HELP, GoogleError, sendMail } from "@/lib/google"
 import { useApp, type AskOptions, type EmailKind } from "./ctx"
 import { InvoiceDoc } from "./invoice"
+import { DepositTracker } from "./DepositTracker"
+import { lingo } from "@/lib/loadout"
+import { depositOf } from "@/lib/model"
 import { InvoiceEditor } from "./InvoiceEditor"
 import { linkUrl, newToken } from "@/lib/invoiceLinks"
 import { siteUrl } from "@/config"
@@ -147,13 +150,20 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
             </DialogHeader>
             {justCreated && !emailed && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ok-tint px-3.5 py-3 text-[13px] text-brand-ink">
-                <span><b>Invoice saved.</b> Send it to {inv.to.name || "the pharmacy"} now?</span>
-                <Button size="sm" onClick={() => email(inv.id, "invoice")}><Send /> Email invoice</Button>
+                <span><b>Invoice saved.</b> {!lingo(data.profile).pharma && !depositOf(inv) ? "Add a deposit, or send it as it is?" : `Send it to ${inv.to.name || `the ${lingo(data.profile).place}`} now?`}</span>
+                <span className="flex flex-wrap gap-2">
+                  {!lingo(data.profile).pharma && !depositOf(inv) && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Add a deposit</Button>}
+                  <Button size="sm" onClick={() => email(inv.id, "invoice")}><Send /> Email invoice</Button>
+                </span>
               </div>
             )}
             <div data-theme="light" className="min-w-0 rounded-xl bg-white p-5 sm:p-7">
               <InvoiceDoc inv={inv} logo={data.profile.logo} />
             </div>
+            <DepositTracker inv={inv} />
+            {!depositOf(inv) && st !== "paid" && !lingo(data.profile).pharma && !(justCreated && !emailed) && (
+              <p className="text-[13px] text-muted-foreground">Want part of it up front? <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setEditing(true)}>Ask for a deposit</button></p>
+            )}
             <InvoiceLinkPanel inv={inv} />
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
               <CalendarDays className="size-4" />
@@ -217,7 +227,7 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
     if (!token) { const fresh = (token = newToken()); commit((d) => { const x = d.invoices.find((y) => y.id === inv.id); if (x && !x.shareId) x.shareId = fresh }) }
     t.body = t.body.replace(/\n\nKind regards,/, `\n\nView or download this invoice, and let me know when it’s paid, here:\n${linkUrl(token)}\n\nKind regards,`)
     // Pharmacies can see every invoice sent to this address in one place (company accounts)
-    if (kind === "invoice") t.body = t.body.trimEnd() + `\n\nP.S. To see all your locum invoices in one place, you can create a free pharmacy account at ${siteUrl}#company using this email address. Invoices sent to it from KASA.Rx will appear there automatically.`
+    if (kind === "invoice" && lingo(data.profile).pharma) t.body = t.body.trimEnd() + `\n\nP.S. To see all your locum invoices in one place, you can create a free pharmacy account at ${siteUrl}#company using this email address. Invoices sent to it from KASA.Rx will appear there automatically.`
     setTo(inv.to.email || data.clients.find((c) => c.id === inv.clientId)?.email || data.profile.billToEmail || "")
     setSubject(t.subject)
     setBody(t.body)
@@ -245,7 +255,7 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
   }
   async function sendNow() {
     if (!inv) return
-    if (!to.trim()) return setNote("Add the pharmacy’s email address first.")
+    if (!to.trim()) return setNote(`Add the ${lingo(data.profile).place}’s email address first.`)
     setBusy("send")
     setNote("")
     try {
@@ -260,7 +270,7 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
   }
   async function viaAdmin() {
     if (!inv) return
-    if (!to.trim()) return setNote("Add the pharmacy’s email address first.")
+    if (!to.trim()) return setNote(`Add the ${lingo(data.profile).place}’s email address first.`)
     if (!/^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]+$/.test(to.trim())) return setNote("Use one email address in the To box when sending through the admin.")
     setBusy("admin")
     try {
@@ -291,7 +301,7 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
     } else setNote("Select the message and copy it yourself.")
   }
   function openEmailApp() {
-    if (!to.trim()) return setNote("Add the pharmacy’s email address first.")
+    if (!to.trim()) return setNote(`Add the ${lingo(data.profile).place}’s email address first.`)
     const a = document.createElement("a")
     a.href = `mailto:${to.replace(/\s/g, "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
     document.body.appendChild(a)
@@ -312,14 +322,14 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
               <DialogTitle className="font-display">{kind === "invoice" ? `Email ${inv.number}` : `Follow up on ${inv.number}`}</DialogTitle>
               <DialogDescription>
                 {kind === "invoice"
-                  ? `${money(inv.total)} to ${inv.to.name || "the pharmacy"}, due ${fmtDate(inv.due)}.`
+                  ? `${money(inv.total)} to ${inv.to.name || `the ${lingo(data.profile).place}`}, due ${fmtDate(inv.due)}.`
                   : `${money(inv.total)} · due ${fmtDate(inv.due)}${late > 0 ? ` · ${plural(late, "day")} overdue` : ""}${inv.reminders.length ? ` · ${plural(inv.reminders.length, "follow-up")} sent before` : ""}.`}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-3">
               <div className="grid gap-1.5">
                 <Label htmlFor="em-to" className="text-[12.5px] font-normal text-muted-foreground">To</Label>
-                <Input id="em-to" type="email" value={to} placeholder="accounts@pharmacy.co.uk" onChange={(e) => setTo(e.target.value)} className="bg-field" />
+                <Input id="em-to" type="email" value={to} placeholder={lingo(data.profile).pharma ? "accounts@pharmacy.co.uk" : "accounts@company.co.uk"} onChange={(e) => setTo(e.target.value)} className="bg-field" />
               </div>
               <div className="grid gap-1.5">
                 <Label htmlFor="em-sub" className="text-[12.5px] font-normal text-muted-foreground">Subject</Label>
@@ -475,7 +485,7 @@ type AskFor = (o: AskOptions & { input: NonNullable<AskOptions["input"]> }) => P
 export async function askPaidDate(askFor: AskFor, inv: Invoice, change = false) {
   const v = await askFor({
     title: change ? `Change the date ${inv.number} was paid` : `Mark ${inv.number} as paid`,
-    message: `${money(inv.total)} from ${inv.to.name || "the pharmacy"}. Which day did the payment arrive? It’s set to ${change ? "the date you gave before" : "today"}; change it if it came in earlier.`,
+    message: `${money(inv.total)} from ${inv.to.name || "them"}. Which day did the payment arrive? It’s set to ${change ? "the date you gave before" : "today"}; change it if it came in earlier.`,
     input: { label: "Date paid", type: "date", value: (change && inv.paidDate) || today(), max: today() },
     ok: change ? "Save date" : "Mark paid",
   })

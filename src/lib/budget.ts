@@ -3,7 +3,7 @@
 import { expectedPayment } from "./finance"
 import { shiftHours as shiftHoursOf, shiftPay } from "./shifts"
 import { hasSalary, salaryIncome } from "./salary"
-import { isoOf, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, taxSummary, pensionGross, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, type Debt, blankPlan } from "./model"
+import { isoOf, receivedIn, mileageRates, unitOf, money, studentLoanOnProfit, yearTax, taxSummary, pensionGross, monthLabel, today, type Invoice, type Budget, type BudgetBasis, type Data, type IncomeKind, type Pot, type PotKind, type SaverStyle, type OutCat, type OtherIncome, type MonthPlan, type SavingsGoal, type Debt, blankPlan } from "./model"
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
 const num = (v: unknown) => Math.max(0, Number(v) || 0)
@@ -137,7 +137,7 @@ export function moneyIn(d: Data, basis: BudgetBasis, now = today()): MoneyIn {
   }
   const months = basis === "month" ? [thisYm] : basis === "last" ? [monthShift(thisYm, -1)] : [-3, -2, -1].map((n) => monthShift(thisYm, n))
   const inMonths = (date?: string | null) => !!date && months.includes(ymOf(date))
-  const invoices = sum(d.invoices.filter((i) => i.status === "paid" && inMonths(i.paidDate)).map((i) => num(i.total)))
+  const invoices = sum(d.invoices.map((i) => receivedIn(i, inMonths)))
   // Their salary counts in each month too (this month's once payday has passed), unless recorded already
   const salaries = months.map((ym) => salaryIncome(d, ym)).filter((x): x is OtherIncome => !!x && x.date <= now)
   const others = [...b.incomes.filter((x) => inMonths(x.date)), ...salaries]

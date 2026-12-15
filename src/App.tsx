@@ -21,6 +21,7 @@ import { CompanyApp } from "@/app/company/CompanyApp"
 import { createCompany, getCompany, saveInvoice, type Company } from "@/lib/company"
 import { useTrips } from "@/app/useTrips"
 import { compactUI, openOnWeb } from "@/lib/compact"
+import { hiddenTabs, shows, tabLabel } from "@/lib/loadout"
 import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, type Me, type Tab } from "@/app/ctx"
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
 import { AuthScreen } from "@/app/AuthScreen"
@@ -97,9 +98,14 @@ function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: ()
 
 /** Phones: the four most-used sections and "More" in a bar at the bottom, within thumb reach. */
 const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />], ["shifts", "My shifts", <CalendarDays />], ["log", "Log", <NotebookPen />], ["invoices", "Invoices", <FileText />]]
-function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean }) {
+function BottomNav({ tab, go, due, admin, profile }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean; profile: Data["profile"] }) {
   const simple = compactUI()
-  const all: [Tab, string, React.ReactNode][] = [["board", "Find a shift", <MapPinned />], ["expenses", "Expenses", <Receipt />], ["tax", "Tax", <Calculator />], ["budget", "Financial hub", <ChartPie />], ["clients", "Pharmacies", <Store />], ["blog", "Blog", <Newspaper />], ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
+  // The bar holds Home and the first three sections they use; the rest go under More
+  const order: [Tab, string, React.ReactNode][] = [...MAIN_TABS.slice(1), ["budget", "Financial hub", <ChartPie />], ["tax", "Tax", <Calculator />], ["board", "Find a shift", <MapPinned />], ["expenses", "Expenses", <Receipt />], ["clients", tabLabel(profile, "clients", "Pharmacies"), <Store />], ["blog", "Blog", <Newspaper />]]
+  const visible = order.filter(([k]) => shows(profile, k) && !(simple && WEB_ONLY.includes(k)))
+  const bar: [Tab, string, React.ReactNode][] = [MAIN_TABS[0], ...visible.slice(0, 3)]
+  const hidden = hiddenTabs(profile).length
+  const all: [Tab, string, React.ReactNode][] = [...order.filter(([k]) => shows(profile, k) && !bar.some(([b]) => b === k)), ["account", "Settings", <SettingsIcon />], ...(admin ? [["admin", "Admin", <ShieldCheck />] as [Tab, string, React.ReactNode]] : [])]
   // The iPhone app keeps the day-to-day sections; the fuller ones open on the website
   const more = simple ? all.filter(([k]) => !WEB_ONLY.includes(k)) : all
   const onWeb = simple ? all.filter(([k]) => WEB_ONLY.includes(k)) : []
@@ -108,7 +114,7 @@ function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; du
   return (
     <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/90 px-2 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 sm:hidden">
       <div className="mx-auto flex max-w-md gap-1">
-        {MAIN_TABS.map(([k, l, icon]) => (
+        {bar.map(([k, l, icon]) => (
           <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => go(k)} className={cn(item, tab === k ? "text-foreground" : "text-muted-foreground")}>
             <span className={cn("flex h-8 w-14 items-center justify-center rounded-full", tab === k && "bg-secondary")}>{icon}</span>
             {l}
@@ -124,6 +130,7 @@ function BottomNav({ tab, go, due, admin }: { tab: Tab; go: (t: Tab) => void; du
             {more.map(([k, l, icon]) => (
               <DropdownMenuItem key={k} onSelect={() => go(k)} className={cn("gap-3 py-2.5 text-[14px]", tab === k && "bg-secondary")}>{icon}{l}</DropdownMenuItem>
             ))}
+            {hidden > 0 && <DropdownMenuItem onSelect={() => { try { sessionStorage.setItem("kasa_settings_at", "sections") } catch { /* ignore */ } go("account") }} className="gap-3 py-2.5 text-[13px] text-muted-foreground"><Ellipsis />{hidden === 1 ? "1 hidden section" : `${hidden} hidden sections`}</DropdownMenuItem>}
             {onWeb.length > 0 && <>
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-[11.5px] font-medium text-muted-foreground">More on kasarx.co.uk</DropdownMenuLabel>
@@ -550,7 +557,9 @@ export default function App() {
   const app = isNative()
   const name = data.profile.fullName || me.name || me.email
   const due = followUpsDue(data).length
-  const TABS: [Tab, string][] = admin ? [...BASE_TABS, ["admin", "Admin"]] : BASE_TABS
+  const TABS: [Tab, string][] = [...BASE_TABS, ...(admin ? [["admin", "Admin"] as [Tab, string]] : [])].filter(([k]) => shows(data.profile, k)).map(([k, l]) => [k, tabLabel(data.profile, k, l)])
+  const hiddenCount = hiddenTabs(data.profile).length
+  const toHidden = () => { try { sessionStorage.setItem("kasa_settings_at", "sections") } catch { /* ignore */ } go("account") }
 
   return (
     <AppCtx.Provider value={api}>
@@ -574,6 +583,7 @@ export default function App() {
               )
             })}
           </nav>
+          {hiddenCount > 0 && <button type="button" onClick={toHidden} className="mt-2 rounded-lg px-3 py-2 text-left text-[12.5px] text-muted-foreground hover:text-foreground">{hiddenCount === 1 ? "1 hidden section" : `${hiddenCount} hidden sections`} · Show or hide</button>}
         </aside>
         <div className="min-w-0">
         {/* Solid from the very top of the screen (behind the phone's status bar too), so nothing shows through while scrolling */}
@@ -662,7 +672,7 @@ export default function App() {
         {!compactUI() && <SiteFooter onFeedback={() => setFeedbackOpen(true)} onHome={() => go("home")} />}
         </div>
       </div>
-      <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} />
+      <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} profile={data.profile} />
 
       <InvoiceDialog id={invoiceView?.id ?? null} justCreated={!!invoiceView?.justCreated} edit={!!invoiceView?.edit} onClose={() => setInvoiceView(null)} />
       <EmailDialog req={emailReq} onClose={() => setEmailReq(null)} onBack={emailReq?.fromFollowUps ? () => { setEmailReq(null); setFollowOpen(true) } : undefined} />

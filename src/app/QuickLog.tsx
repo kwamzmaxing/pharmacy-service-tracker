@@ -157,7 +157,7 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
         ))}
       </ul>
 
-      <p className="text-[12px] text-muted-foreground">Each tap is saved to your log straight away, ready to invoice, at the price that’s picked. Charge different amounts for the same service? Tap the pencil to save each price. Nothing about patients is recorded here. Need a note or a different date? <button type="button" className="font-medium text-brand-ink hover:underline" onClick={onFullForm}>Use the full form</button>.</p>
+      <p className="text-[12px] text-muted-foreground">Each tap is saved to your log straight away, ready to invoice, at the price that’s picked. Charge different amounts for the same service? Tap the pencil to save each price. {data.profile.role !== "money" && "Nothing about patients is recorded here. "}Need a note or a different date? <button type="button" className="font-medium text-brand-ink hover:underline" onClick={onFullForm}>Use the full form</button>.</p>
     </div>
   )
 }

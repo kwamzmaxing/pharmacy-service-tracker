@@ -7,10 +7,11 @@ import { PastInvoicesDialog } from "./PastInvoices"
 import { SpreadsheetImportDialog } from "./SpreadsheetImport"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
-import { REMINDER_STAGE, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
+import { REMINDER_STAGE, depositOf, owedOf, receivedIn, daysBetween, reminderStage, daysToPay, fmtDate, followUpsDue, insights, invStatus, isoOf, money, monthLabel, nextFollowUp, plural, taxYear, today, type Invoice, type Profile, type Status } from "@/lib/model"
 import { MonthlyBars } from "./charts"
 import { Reports } from "./Reports"
 import { EARN_RANGES, earnings, type EarnRange } from "@/lib/earnings"
+import { lingo } from "@/lib/loadout"
 import { useApp } from "./ctx"
 import { Callout, Chips, Empty, Ledger, Panel, Pill } from "./bits"
 import { markPaid } from "./dialogs"
@@ -23,6 +24,7 @@ const LABEL: Record<Status, string> = { paid: "Paid", unpaid: "Unpaid", overdue:
 
 export function InvoicesTab() {
   const { data, me, commit, ask, askFor, go, viewInvoice, editInvoice, email, showFollowUps, openClient } = useApp()
+  const L = lingo(data.profile)
   const [filter, setFilter] = useState<Filter>("all")
   const [past, setPast] = useState(false)
   const [sheet, setSheet] = useState(false)
@@ -40,10 +42,11 @@ export function InvoicesTab() {
   const all = data.invoices.map((i) => ({ i, s: invStatus(i) }))
   const pick = (f: (x: { s: Status }) => boolean) => all.filter(f)
   const sum = (xs: { i: Invoice }[]) => xs.reduce((a, x) => a + (Number(x.i.total) || 0), 0)
-  const out = pick((x) => x.s !== "paid"), od = pick((x) => x.s === "overdue"), paid = pick((x) => x.s === "paid")
+  const owedSum = (xs: { i: Invoice }[]) => xs.reduce((a, x) => a + owedOf(x.i), 0)
+  const out = pick((x) => x.s !== "paid"), od = pick((x) => x.s === "overdue")
   const due = followUpsDue(data)
   const ty = taxYear()
-  const paidThisYear = sum(paid.filter((x) => x.i.paidDate && x.i.paidDate >= ty.from && x.i.paidDate <= ty.to))
+  const paidThisYear = data.invoices.reduce((a, i) => a + receivedIn(i, (x) => x >= ty.from && x <= ty.to), 0)
   const paidDays = data.invoices.map(daysToPay).filter((x): x is number => x !== null)
   const avgDays = paidDays.length ? Math.round(paidDays.reduce((a, b) => a + b, 0) / paidDays.length) : null
   // Only what needs doing: the figures (this month, slowest payer, biggest earner) live in Earnings and Reports
@@ -52,10 +55,10 @@ export function InvoicesTab() {
   for (const { i, s } of out) {
     const key = i.clientId || "name:" + (i.to.name || "—")
     const c = i.clientId ? data.clients.find((x) => x.id === i.clientId) : undefined
-    const o = (owedMap[key] ??= { key, clientId: c?.id, name: c?.name || i.to.name || "No pharmacy", amount: 0, overdue: 0, count: 0, oldest: i.due })
-    o.amount += i.total
+    const o = (owedMap[key] ??= { key, clientId: c?.id, name: c?.name || i.to.name || `No ${L.place}`, amount: 0, overdue: 0, count: 0, oldest: i.due })
+    o.amount += owedOf(i)
     o.count++
-    if (s === "overdue") o.overdue += i.total
+    if (s === "overdue") o.overdue += owedOf(i)
     if (i.due < o.oldest) o.oldest = i.due
   }
   const lateIds = new Set(repeatLatePayers(data).map((r) => r.clientId))
@@ -90,7 +93,7 @@ export function InvoicesTab() {
 
   // The iPhone app: what's owed, and a simple list. Charts and analysis stay on the website.
   if (compactUI()) return (
-    <SimpleInvoices all={all} owed={sum(out)} late={sum(od)} lateN={od.length} due={due.length}
+    <SimpleInvoices all={all} owed={owedSum(out)} late={owedSum(od)} lateN={od.length} due={due.length}
       onRemove={remove} onPast={() => setPast(true)} pastOpen={past} onPastClose={() => setPast(false)} />
   )
 
@@ -118,8 +121,8 @@ export function InvoicesTab() {
       {sheet && <SpreadsheetImportDialog kind="invoices" onClose={() => setSheet(false)} />}
       <Ledger
         cells={[
-          { label: "Owed to you", value: money(sum(out)), sub: out.length ? plural(out.length, "unpaid invoice") : "Nothing outstanding" },
-          { label: "Overdue", value: money(sum(od)), sub: od.length ? plural(od.length, "invoice") : "None", alert: od.length > 0 },
+          { label: "Owed to you", value: money(owedSum(out)), sub: out.length ? plural(out.length, "unpaid invoice") : "Nothing outstanding" },
+          { label: "Overdue", value: money(owedSum(od)), sub: od.length ? plural(od.length, "invoice") : "None", alert: od.length > 0 },
           { label: "Paid this tax year", value: money(paidThisYear), sub: `${ty.label} · from 6 April` },
           { label: "Average time to pay", value: avgDays === null ? "—" : plural(avgDays, "day"), sub: avgDays === null ? "Shows once invoices are paid" : "From invoice to payment" },
         ]}
@@ -160,7 +163,7 @@ export function InvoicesTab() {
                   {n.action && (
                     <button type="button" className="whitespace-nowrap font-semibold text-brand-ink hover:underline"
                       onClick={() => (n.action === "followups" ? showFollowUps() : go(n.action === "summary" ? "summary" : "clients"))}>
-                      {n.action === "followups" ? "Follow up" : n.action === "summary" ? "Create invoice" : "See pharmacies"} →
+                      {n.action === "followups" ? "Follow up" : n.action === "summary" ? "Create invoice" : `See ${L.places}`} →
                     </button>
                   )}
                 </span>
@@ -173,7 +176,7 @@ export function InvoicesTab() {
       <EarningsPanel />
 
       {owedBy.length > 0 && (
-        <Panel title="Owed to you, by pharmacy">
+        <Panel title={`Owed to you, by ${L.place}`}>
           <ul className="divide-y">
             {owedBy.map((o) => (
               <li key={o.key}>
@@ -236,6 +239,7 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
   const followDue = next !== null && today() >= next
   const dTo = daysBetween(today(), i.due)
   const last = i.reminders[i.reminders.length - 1]
+  const dep = depositOf(i)
   const when =
     s === "paid" ? <>paid {fmtDate(i.paidDate)}</>
     : s === "overdue" ? <span className="font-semibold text-danger-ink">{plural(-dTo, "day")} overdue</span>
@@ -250,6 +254,13 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
           <Pill tone={s}>{LABEL[s]}</Pill>
         </div>
         <div className="num text-[12.5px] text-muted-foreground">Issued {fmtDate(i.issued)} · Due {fmtDate(i.due)} · {when}</div>
+        {dep && s !== "paid" && (
+          <div className="num text-[12.5px]">
+            {dep.paidDate
+              ? <span className="text-ok-ink">Deposit {money(dep.amount)} paid {fmtDate(dep.paidDate)} · {money(owedOf(i))} left</span>
+              : <span className={cn(dep.due < today() ? "font-semibold text-danger-ink" : "text-muted-foreground")}>Deposit {money(dep.amount)} {dep.due < today() ? `was due ${fmtDate(dep.due)}` : `due ${fmtDate(dep.due)}`}</span>}
+          </div>
+        )}
         <div className="text-[12.5px] text-muted-foreground">{i.to.name || "No recipient"} · {i.period}{late && s !== "paid" && <> · <span className="font-semibold text-danger-ink">often pays late</span></>}</div>
         {s === "unpaid" && expected?.basis === "history" && expected.date !== i.due && (
           <div className="text-[12.5px] text-muted-foreground">Expected around {fmtDate(expected.date)}: they usually pay {plural(expected.days!, "day")} after the invoice date</div>

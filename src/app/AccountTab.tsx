@@ -23,6 +23,8 @@ import { isNative } from "@/lib/native"
 import { LockPanel, NotificationsPanel } from "./DevicePanels"
 import { AreaField, Chips, Field, Panel, Pill } from "./bits"
 import { SpreadsheetImportDialog } from "./SpreadsheetImport"
+import { SectionsPanel } from "./SectionsPanel"
+import { lingo, shows } from "@/lib/loadout"
 import type { ThemePref } from "@/lib/theme"
 
 const STATUS_LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" }
@@ -191,14 +193,15 @@ export function AccountTab() {
 
   return (
     <div className="grid gap-5 sm:gap-6 xl:grid-cols-2 xl:items-start">
-      <button type="button" onClick={() => go("services")}
+      <SectionsPanel />
+      {(shows(p, "log") || shows(p, "invoices")) && <button type="button" onClick={() => go("services")}
         className="xl:col-span-2 flex items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 text-left hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <span>
           <span className="block font-display text-[16px] font-medium">Services & rates</span>
           <span className="text-[13px] text-muted-foreground">{data.services.length} services · {data.services.map((s) => s.name).slice(0, 3).join(", ")}{data.services.length > 3 ? "…" : ""}</span>
         </span>
         <span aria-hidden className="text-muted-foreground">→</span>
-      </button>
+      </button>}
 
       {adminNeedsGoogle && (
         <Panel title="Admin is switched off">
@@ -329,12 +332,12 @@ export function AccountTab() {
             {text("tradingName", "Trading / business name (optional)", { autoComplete: "organization" })}
             {text("email", "Email shown on invoices", { type: "email", autoComplete: "email" })}
             {text("phone", "Phone", { type: "tel", autoComplete: "tel" })}
-            {text("gphc", "GPhC registration no. (optional)")}
+            {lingo(p).pharma && text("gphc", "GPhC registration no. (optional)")}
             {area("address", "Address")}
             <CompanyFields />
           </fieldset>
           <p className="rounded-lg bg-secondary px-3.5 py-3 text-[13px] text-muted-foreground">
-            The pharmacies you invoice are saved on the <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("clients")}>Pharmacies</button> tab, each with its own details.
+            The {lingo(p).places} you invoice are saved on the <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("clients")}>{lingo(p).Places}</button> tab, each with its own details.
           </p>
           <fieldset className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Getting paid</legend>

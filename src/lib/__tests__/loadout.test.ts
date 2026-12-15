@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest"
+import { hiddenTabs, lingo, sectionsFor, shows, startGoals, tabLabel, toggleSection } from "../loadout"
+import { defaultProfile, normalize } from "../model"
+
+describe("sign-up loadouts", () => {
+  it("existing users (no setting) see everything", () => {
+    const p = defaultProfile()
+    expect(shows(p, "board")).toBe(true)
+    expect(hiddenTabs(p)).toEqual([])
+    expect(lingo(p).Places).toBe("Pharmacies")
+  })
+  it("locums who keep every goal get everything", () => {
+    expect(sectionsFor("locum", startGoals("locum"))).toBeUndefined()
+  })
+  it("employed pharmacists: hub, tax, find a shift", () => {
+    const s = sectionsFor("employed", startGoals("employed"))!
+    expect(s).toEqual(["board", "expenses", "tax", "budget", "blog"])
+  })
+  it("students: budgeting and find a shift", () => {
+    expect(sectionsFor("student", startGoals("student"))).toEqual(["board", "budget", "blog"])
+  })
+  it("money-only: just the hub, no pharmacy sections, client wording", () => {
+    const p = { ...defaultProfile(), role: "money" as const, sections: sectionsFor("money", ["money", "board"]) }
+    expect(p.sections).toEqual(["budget"])
+    expect(shows(p, "home")).toBe(true)
+    expect(shows(p, "account")).toBe(true)
+    expect(shows(p, "invoices")).toBe(false)
+    expect(shows(p, "summary")).toBe(false)
+    expect(tabLabel(p, "clients", "Pharmacies")).toBe("Clients")
+  })
+  it("switching a section back on, and all on means everything", () => {
+    const p = { ...defaultProfile(), sections: ["budget"] }
+    toggleSection(p, "tax", true)
+    expect(p.sections).toEqual(["tax", "budget"])
+    for (const t of ["shifts", "board", "log", "invoices", "expenses", "clients", "blog"] as const) toggleSection(p, t, true)
+    expect(p.sections).toBeUndefined()
+    toggleSection(p, "blog", false)
+    expect(shows(p, "blog")).toBe(false)
+  })
+  it("normalize drops a bad role or sections", () => {
+    const d = normalize({ profile: { role: "pilot", sections: "x" } })
+    expect(d.profile.role).toBeUndefined()
+    expect(d.profile.sections).toBeUndefined()
+  })
+})

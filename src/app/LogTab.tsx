@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { entryAmt, feeText, fmtDate, money, qtyText, today, uid, unitOf, UNITS, type Data, type Entry } from "@/lib/model"
+import { lingo } from "@/lib/loadout"
 import { useApp } from "./ctx"
 import { Empty, Field, MoneyField, Panel, Pill } from "./bits"
 import { JourneyForm } from "./JourneyForm"
@@ -17,6 +18,7 @@ const hoursService = (d: Data) => d.services.find((s) => /hour/i.test(s.name))
 
 export function LogTab() {
   const { data, commit, ask, logMode } = useApp()
+  const L = lingo(data.profile)
   const [editingId, setEditingId] = useState<string | null>(null)
   // "Log a service" opens the quick tally; the full form is one tab along
   // "Today" (the shift, its mileage and the quick tally) unless they asked for the journey form
@@ -104,12 +106,12 @@ export function LogTab() {
 
   const pharmacyPicker = data.clients.length > 0 && (
     <div className="grid gap-1.5 sm:max-w-sm">
-      <Label htmlFor="f-client" className="text-[12.5px] font-normal text-muted-foreground">Pharmacy</Label>
+      <Label htmlFor="f-client" className="text-[12.5px] font-normal text-muted-foreground">{L.Place}</Label>
       <Select value={form.clientId || "none"} onValueChange={(v) => setForm({ ...form, clientId: v === "none" ? "" : v })}>
         <SelectTrigger id="f-client" className="h-11 bg-field text-[15px]"><SelectValue /></SelectTrigger>
         <SelectContent>
           {data.clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-          <SelectItem value="none">Not for a particular pharmacy</SelectItem>
+          <SelectItem value="none">Not for a particular {L.place}</SelectItem>
         </SelectContent>
       </Select>
     </div>
@@ -140,7 +142,7 @@ export function LogTab() {
             <Field id="h-hours" label="Hours that day" type="number" min={0} step="0.25" inputMode="decimal" placeholder="e.g. 7.5" value={hours} onChange={(e) => setHours(e.target.value)} />
             <Button type="submit" className="h-11 px-6">{existingHours ? "Update hours" : "Save hours"}</Button>
           </div>
-          <p className="text-[12.5px] text-muted-foreground">At £{hs?.fee ?? 25}/hr{form.clientId ? ` for ${data.clients.find((c) => c.id === form.clientId)?.name ?? "the selected pharmacy"}` : ""}. Saving again for the same day replaces that day’s hours. Change the rate under Settings → Services.</p>
+          <p className="text-[12.5px] text-muted-foreground">At £{hs?.fee ?? 25}/hr{form.clientId ? ` for ${data.clients.find((c) => c.id === form.clientId)?.name ?? "the one you chose"}` : ""}. Saving again for the same day replaces that day’s hours. Change the rate under Settings → Services.</p>
         </form>
         ) : (
         <form
@@ -176,7 +178,7 @@ export function LogTab() {
               </div>
               {warn.length > 0
                 ? <p id="f-desc-note" role="alert" className="text-[12.5px] font-medium text-warn">This looks like it might include {warn.join(" and ")}. KASA.Rx is for your work and pay, not patient records: please take it out.</p>
-                : <p id="f-desc-note" className="text-[12px] text-muted-foreground">Don’t add patient names, initials or anything else that could identify a patient.</p>}
+                : L.pharma ? <p id="f-desc-note" className="text-[12px] text-muted-foreground">Don’t add patient names, initials or anything else that could identify a patient.</p> : null}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-1">

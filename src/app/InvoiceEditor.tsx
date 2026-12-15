@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import { money, retotal, today, type Invoice, type InvoiceLine } from "@/lib/model"
+import { fmtDate, money, retotal, today, type Invoice, type InvoiceLine } from "@/lib/model"
+import { lingo } from "@/lib/loadout"
 import { useApp } from "./ctx"
 
 type Draft = { name: string; qty: string; fee: string; amt: string; unit?: InvoiceLine["unit"]; mixed?: boolean }
@@ -22,6 +23,7 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
   const [f, setF] = useState({
     number: inv.number, issued: inv.issued, due: inv.due, period: inv.period, paidDate: inv.paidDate || "",
     toName: inv.to.name, toEmail: inv.to.email, toAddress: inv.to.address,
+    depAmount: inv.deposit ? String(inv.deposit.amount) : "", depDue: inv.deposit?.due || "",
     accountName: inv.pay.accountName, bankName: inv.pay.bankName, sortCode: inv.pay.sortCode, accountNumber: inv.pay.accountNumber,
   })
   const [lines, setLines] = useState<Draft[]>(() => inv.lines.map(toDraft))
@@ -29,6 +31,10 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const setLine = (i: number, patch: Partial<Draft>) => setLines(lines.map((l, k) => (k === i ? { ...l, ...patch } : l)))
   const total = lines.reduce((a, l) => a + lineAmt(l), 0)
+  const L = lingo(data.profile)
+  const [depOn, setDepOn] = useState(!!inv.deposit || (!L.pharma && inv.status !== "paid"))
+  const depAmt = n(f.depAmount)
+  const wantDep = depOn && f.depAmount.trim() !== ""
 
   function save() {
     const number = f.number.trim()
@@ -41,6 +47,10 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
       : !lines.length ? "An invoice needs at least one line."
       : lines.some((l) => !l.name.trim()) ? "Every line needs a description."
       : lines.some((l) => !ok(l.qty) || (l.mixed ? !ok(l.amt) : !ok(l.fee))) ? "Check the numbers in each line (no negatives)."
+      : wantDep && !(Number.isFinite(depAmt) && depAmt > 0) ? "Enter the deposit in pounds, more than £0."
+      : wantDep && depAmt >= Math.round(total * 100) / 100 ? "The deposit has to be less than the total."
+      : wantDep && !isDate(f.depDue) ? "Choose the date the deposit is due by."
+      : wantDep && f.depDue > f.due ? "The deposit should be due on or before the invoice’s due date."
       : ""
     if (problem) return setErr(problem)
     commit((d) => {
@@ -53,10 +63,12 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
         lines: lines.map((l) => ({ name: l.name.trim(), qty: n(l.qty), fee: l.mixed ? (n(l.qty) ? n(l.amt) / n(l.qty) : 0) : n(l.fee), amt: n(l.amt), ...(l.unit ? { unit: l.unit } : {}), ...(l.mixed ? { mixed: true } : {}) })),
         ...(x.status === "paid" ? { paidDate: f.paidDate } : {}),
       })
+      if (wantDep) x.deposit = { amount: Math.round(depAmt * 100) / 100, due: f.depDue, ...(x.deposit?.paidDate ? { paidDate: x.deposit.paidDate } : {}) }
+      else delete x.deposit
       retotal(x)
       x.editedAt = new Date().toISOString()
     }, `${number} updated ✓`)
-    if (inv.sentAt || inv.sentVia === "admin") toast(`${inv.to.name || "The pharmacy"} already has the old version. Use “Email again” to send them the updated one.`, { duration: 8000 })
+    if (inv.sentAt || inv.sentVia === "admin") toast(`${inv.to.name || `The ${L.place}`} already has the old version. Use “Email again” to send them the updated one.`, { duration: 8000 })
     onDone()
   }
 
@@ -76,7 +88,7 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
       <section className="grid gap-3">
         <h3 className="text-[13px] font-semibold">Billed to</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          {field("ie-to", "Pharmacy name", <Input id="ie-to" value={f.toName} onChange={set("toName")} className="bg-field" />)}
+          {field("ie-to", `${L.Place} name`, <Input id="ie-to" value={f.toName} onChange={set("toName")} className="bg-field" />)}
           {field("ie-to-email", "Email", <Input id="ie-to-email" type="email" value={f.toEmail} onChange={set("toEmail")} className="bg-field" />)}
         </div>
         {field("ie-to-address", "Address", <Textarea id="ie-to-address" rows={3} value={f.toAddress} onChange={set("toAddress")} className="bg-field" />)}
@@ -107,6 +119,31 @@ export function InvoiceEditor({ inv, onDone }: { inv: Invoice; onDone: () => voi
         <div><Button type="button" variant="outline" size="sm" onClick={() => setLines([...lines, { name: "", qty: "1", fee: "", amt: "" }])}><Plus /> Add a line</Button></div>
         <p className="text-[12px] text-muted-foreground">Lines with the same description show as one row on the invoice. This changes the invoice only: the work you logged stays as it is.</p>
       </section>
+
+      {(!L.pharma || inv.deposit) && (
+        <section className="grid gap-3">
+          <label className="flex items-center gap-2 text-[13px] font-semibold">
+            <input type="checkbox" checked={depOn} onChange={(e) => setDepOn(e.target.checked)} className="size-4 accent-current" />
+            Ask for a deposit
+          </label>
+          {depOn && <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {field("ie-dep", "Deposit (£)", <Input id="ie-dep" inputMode="decimal" placeholder="e.g. 250" value={f.depAmount} onChange={set("depAmount")} className="bg-field" />)}
+              {field("ie-dep-due", "Deposit due by", <Input id="ie-dep-due" type="date" max={f.due} value={f.depDue} onChange={set("depDue")} className="bg-field" />)}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {[25, 50].map((pc) => (
+                <Button key={pc} type="button" size="sm" variant="outline" className="h-7 px-2.5 text-[12.5px]" onClick={() => setF({ ...f, depAmount: String(Math.round(total * pc) / 100) })}>{pc}% ({money(Math.round(total * pc) / 100)})</Button>
+              ))}
+            </div>
+            <p className="text-[12.5px] text-muted-foreground">
+              {wantDep && depAmt > 0 && depAmt < total
+                ? <>The invoice asks for {money(depAmt)}{isDate(f.depDue) ? ` by ${fmtDate(f.depDue)}` : ""}, then the balance of {money(Math.round((total - depAmt) * 100) / 100)} by {fmtDate(f.due)}.</>
+                : <>Shown on the invoice with its own date. The rest is due on the invoice’s due date. Leave it blank for no deposit.</>}
+            </p>
+          </>}
+        </section>
+      )}
 
       <section className="grid gap-3">
         <h3 className="text-[13px] font-semibold">Payment details on the invoice</h3>

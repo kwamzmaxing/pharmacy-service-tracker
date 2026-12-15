@@ -1,6 +1,6 @@
 // Invoice and tax summary PDFs, drawn with jsPDF (real text, small files).
 import { jsPDF } from "jspdf"
-import { rateText, shownLines, fmtDate, invStatus, money, qtyText, termsText, categoryName, type Invoice, type TaxSummary } from "./model"
+import { depositOf, rateText, shownLines, fmtDate, invStatus, money, qtyText, termsText, categoryName, type Invoice, type TaxSummary } from "./model"
 
 const INK: [number, number, number] = [22, 33, 29]
 const MUTED: [number, number, number] = [94, 110, 104]
@@ -75,9 +75,10 @@ export function invoicePdf(inv: Invoice, logo?: string) {
   let by = y + 10.2
   if (inv.to.address) by = lines(doc, inv.to.address, L, by)
   if (inv.to.email) { doc.text(inv.to.email, L, by); by += 4.6 }
-  const dates: [string, string][] = [["Invoice date", fmtDate(inv.issued)], ["Due date", fmtDate(inv.due)], ["Service period", inv.period]]
+  const dep = depositOf(inv)
+  const dates: [string, string][] = [["Invoice date", fmtDate(inv.issued)], ...(dep ? [["Deposit due", fmtDate(dep.due)] as [string, string]] : []), [dep ? "Balance due" : "Due date", fmtDate(inv.due)], ["Service period", inv.period]]
   dates.forEach(([k, v], i) => { label(doc, k, R, y + i * 10, "right"); doc.text(v, R, y + i * 10 + 5, { align: "right" }) })
-  y = Math.max(by, y + 30) + 6
+  y = Math.max(by, y + dates.length * 10) + 6
 
   // Lines
   const col = { qty: 128, rate: 158, amt: R }
@@ -97,8 +98,17 @@ export function invoicePdf(inv: Invoice, logo?: string) {
   }
   y += 3
   doc.setFont("helvetica", "bold"); doc.setFontSize(13)
-  doc.text("Total due", 140, y, { align: "right" }); doc.text(money(inv.total), R - 2, y, { align: "right" })
+  doc.text(dep ? "Total" : "Total due", 140, y, { align: "right" }); doc.text(money(inv.total), R - 2, y, { align: "right" })
   doc.setFont("helvetica", "normal"); doc.setFontSize(10)
+  if (dep) {
+    const rest = Math.round((inv.total - dep.amount) * 100) / 100
+    y += 7
+    doc.text(`Deposit, due by ${fmtDate(dep.due)}${dep.paidDate ? ` (paid ${fmtDate(dep.paidDate)})` : ""}`, 140, y, { align: "right" }); doc.text(money(dep.amount), R - 2, y, { align: "right" })
+    y += 5.5
+    doc.setFont("helvetica", "bold")
+    doc.text(`Balance, due by ${fmtDate(inv.due)}`, 140, y, { align: "right" }); doc.text(money(rest), R - 2, y, { align: "right" })
+    doc.setFont("helvetica", "normal")
+  }
   y += 12
 
   const pay = inv.pay

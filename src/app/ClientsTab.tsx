@@ -6,6 +6,7 @@ import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { clientStats, fmtDate, invStatus, money, plural, uid, type Client, type Data } from "@/lib/model"
 import { useApp } from "./ctx"
+import { lingo } from "@/lib/loadout"
 import { AreaField, Empty, Field, Ledger, Panel, Pill } from "./bits"
 
 const LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" } as const
@@ -17,20 +18,22 @@ export function newClient(d: Data, fields: Partial<Client> & { name: string }) {
   return c.id
 }
 
-export function ClientForm({ onSave, onCancel, submit = "Save pharmacy" }: { onSave: (c: { name: string; email: string; address: string; contact: string; phone: string }) => void; onCancel?: () => void; submit?: string }) {
+export function ClientForm({ onSave, onCancel, submit }: { onSave: (c: { name: string; email: string; address: string; contact: string; phone: string }) => void; onCancel?: () => void; submit?: string }) {
+  const L = lingo(useApp().data.profile)
+  submit ??= `Save ${L.place}`
   const [f, setF] = useState({ name: "", email: "", address: "", contact: "", phone: "" })
   return (
     <form
       className="grid gap-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (!f.name.trim()) return toast("Give the pharmacy a name.")
+        if (!f.name.trim()) return toast(`Give the ${L.place} a name.`)
         onSave(f)
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field id="c-name" label="Pharmacy or company name" placeholder="e.g. High St Pharmacy" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <Field id="c-email" label="Accounts email" hint="(invoices go here)" type="email" placeholder="accounts@pharmacy.co.uk" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <Field id="c-name" label={L.pharma ? "Pharmacy or company name" : "Client or company name"} placeholder={L.pharma ? "e.g. High St Pharmacy" : "e.g. Smith & Co"} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <Field id="c-email" label="Accounts email" hint="(invoices go here)" type="email" placeholder={L.pharma ? "accounts@pharmacy.co.uk" : "accounts@company.co.uk"} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <Field id="c-contact" label="Contact name" hint="(optional)" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
         <Field id="c-phone" label="Phone" hint="(optional)" type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
         <AreaField id="c-address" label="Address" className="sm:col-span-2" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
@@ -45,6 +48,7 @@ export function ClientForm({ onSave, onCancel, submit = "Save pharmacy" }: { onS
 
 export function ClientsTab() {
   const { data, commit, clientView, openClient, go } = useApp()
+  const L = lingo(data.profile)
   const [adding, setAdding] = useState(false)
   const client = clientView ? data.clients.find((c) => c.id === clientView) : undefined
   if (client) return <ClientProfile c={client} onBack={() => go("clients")} />
@@ -56,8 +60,8 @@ export function ClientsTab() {
   return (
     <div className="grid gap-5 sm:gap-6">
       <Panel
-        title="Pharmacies"
-        aside={!adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add pharmacy</Button>}
+        title={L.Places}
+        aside={!adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add {L.place}</Button>}
       >
         {adding && (
           <div className="mb-5 rounded-lg border bg-field p-4">
@@ -73,7 +77,7 @@ export function ClientsTab() {
           </div>
         )}
         {!rows.length && !adding ? (
-          <Empty title="No pharmacies saved yet">Add the pharmacies you work for, or create an invoice and the pharmacy is saved for next time.</Empty>
+          <Empty title={`No ${L.places} saved yet`}>{L.pharma ? "Add the pharmacies you work for, or create an invoice and the pharmacy is saved for next time." : "Add the people or companies you invoice, or create an invoice and they’re saved for next time."}</Empty>
         ) : (
           <ul className="-mx-2 divide-y">
             {rows.map(({ c, s }) => (
@@ -104,6 +108,7 @@ export function ClientsTab() {
 
 function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
   const { data, commit, ask, viewInvoice, go } = useApp()
+  const L = lingo(data.profile)
   const s = clientStats(data, c.id)
   const invs = data.invoices.filter((i) => i.clientId === c.id).sort((a, b) => b.issued.localeCompare(a.issued))
   const set = (k: keyof Client, v: string) => {
@@ -116,9 +121,9 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
   )
   async function remove() {
     const ok = await ask({
-      title: "Delete pharmacy",
+      title: `Delete ${L.place}`,
       message: invs.length
-        ? `Delete ${c.name}? Its ${plural(invs.length, "invoice")} stay as they are, but won’t be grouped under a pharmacy any more.`
+        ? `Delete ${c.name}? Its ${plural(invs.length, "invoice")} stay as they are, but won’t be grouped under a ${L.place} any more.`
         : `Delete ${c.name}?`,
       ok: "Delete", danger: true,
     })
@@ -135,7 +140,7 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
   return (
     <div className="grid gap-5 sm:gap-6">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={onBack}><ArrowLeft /> Pharmacies</Button>
+        <Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={onBack}><ArrowLeft /> {L.Places}</Button>
       </div>
       <div>
         <h2 className="font-display text-[24px] font-medium leading-tight">{c.name}</h2>
@@ -176,7 +181,7 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
 
       <Panel title="Details" aside="saved when you leave a box">
         <div className="grid gap-3 sm:grid-cols-2">
-          {text("name", "Pharmacy or company name")}
+          {text("name", L.pharma ? "Pharmacy or company name" : "Client or company name")}
           {text("email", "Accounts email", { type: "email" })}
           {text("contact", "Contact name")}
           {text("phone", "Phone", { type: "tel" })}
@@ -191,7 +196,7 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
       </Panel>
 
       <div>
-        <Button variant="ghost" className="text-danger-ink hover:text-danger-ink" onClick={remove}>Delete pharmacy</Button>
+        <Button variant="ghost" className="text-danger-ink hover:text-danger-ink" onClick={remove}>Delete {L.place}</Button>
       </div>
     </div>
   )

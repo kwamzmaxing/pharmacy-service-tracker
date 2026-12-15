@@ -1,4 +1,4 @@
-import { rateText, shownLines, fmtDate, invStatus, money, qtyText, termsText, type Invoice } from "@/lib/model"
+import { depositOf, rateText, shownLines, fmtDate, invStatus, money, qtyText, termsText, type Invoice } from "@/lib/model"
 
 const Lines = ({ text }: { text: string }) => (
   <>
@@ -11,6 +11,7 @@ const Lines = ({ text }: { text: string }) => (
 export function InvoiceDoc({ inv, logo }: { inv: Invoice; logo?: string }) {
   const f = inv.from, t = inv.to, pay = inv.pay
   const paid = invStatus(inv) === "paid"
+  const dep = depositOf(inv)
   return (
     <div className="inv">
       <div className="mb-5 flex flex-col justify-between gap-5 border-b-2 border-foreground pb-4 sm:flex-row sm:items-start">
@@ -42,7 +43,8 @@ export function InvoiceDoc({ inv, logo }: { inv: Invoice; logo?: string }) {
         </div>
         <div className="grid gap-2 sm:text-right">
           <div><span className="k">Invoice date</span>{fmtDate(inv.issued)}</div>
-          <div><span className="k">Due date</span>{fmtDate(inv.due)}</div>
+          {dep && <div><span className="k">Deposit due</span>{fmtDate(dep.due)}</div>}
+          <div><span className="k">{dep ? "Balance due" : "Due date"}</span>{fmtDate(inv.due)}</div>
           <div><span className="k">Service period</span>{inv.period}</div>
         </div>
       </div>
@@ -64,9 +66,15 @@ export function InvoiceDoc({ inv, logo }: { inv: Invoice; logo?: string }) {
         </table>
       </div>
       <div className="mt-4 flex justify-end gap-10 text-[17px] font-bold">
-        <span>Total due</span>
+        <span>{dep ? "Total" : "Total due"}</span>
         <span className="num">{money(inv.total)}</span>
       </div>
+      {dep && (
+        <div className="mt-2 ml-auto grid max-w-[340px] gap-1 text-[13.5px]">
+          <div className="flex justify-between gap-6"><span>Deposit, due by {fmtDate(dep.due)}{dep.paidDate ? ` · paid ${fmtDate(dep.paidDate)}` : ""}</span><span className="num">{money(dep.amount)}</span></div>
+          <div className="flex justify-between gap-6 font-semibold"><span>Balance, due by {fmtDate(inv.due)}</span><span className="num">{money(Math.round((inv.total - dep.amount) * 100) / 100)}</span></div>
+        </div>
+      )}
       {(pay.sortCode || pay.accountNumber) && (
         <div className="mt-6 grid gap-0.5 rounded-xl border p-3.5 text-[13px]">
           <span className="k">Payment details</span>

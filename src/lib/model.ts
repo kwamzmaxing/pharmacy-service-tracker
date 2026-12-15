@@ -111,7 +111,12 @@ export type Profile = {
   deductionMethod?: DeductionMethod
   /** Making Tax Digital update periods: "standard" (from 6 April) or "calendar" (from 1 April). */
   mtdPeriods?: "standard" | "calendar"
+  /** What they told us at sign-up (lib/loadout.ts). Missing for people who joined before it was asked: they get everything. */
+  role?: Role
+  /** Sections shown in the menus (lib/loadout.ts). Missing means all of them. Hiding one never deletes anything. */
+  sections?: string[]
 }
+export type Role = "locum" | "employed" | "student" | "money"
 export type Vehicle = "car" | "motorcycle" | "bicycle"
 /** A place used by the journey calculator. */
 export type Place = { label: string; query: string; postcode?: string; lat: number; lng: number }
@@ -177,7 +182,10 @@ export type Invoice = {
   sentTo?: string[]
   /** Added from a past invoice the person uploaded (sent before they used KASA.Rx), not made here. */
   imported?: boolean
+  /** Part paid up front: how much, the date it's due by, and when it arrived. The rest is due on `due`. */
+  deposit?: Deposit
 }
+export type Deposit = { amount: number; due: string; paidDate?: string | null }
 /* ---------- budget (Accounting tab) ---------- */
 export type SaverStyle = "heavy" | "balanced" | "light" | "debt"
 export type PotKind = "tax" | "business" | "essentials" | "debt" | "emergency" | "savings" | "invest" | "spending" | "custom"
@@ -583,6 +591,9 @@ export function normalize(raw: any): Data {
   const meta = d.meta && typeof d.meta === "object" ? d.meta : {}
   const profile: Profile = Object.assign(defaultProfile(), d.profile || {})
   if (!profile.fullName && meta.yourName) profile.fullName = meta.yourName
+  if (profile.role && !["locum", "employed", "student", "money"].includes(profile.role)) delete profile.role
+  if (profile.sections !== undefined && !Array.isArray(profile.sections)) delete profile.sections
+  if (Array.isArray(profile.sections)) profile.sections = profile.sections.filter((x) => typeof x === "string")
   if (!profile.billToName && meta.pharmacyName) profile.billToName = meta.pharmacyName
   const invoices: Invoice[] = (Array.isArray(d.invoices) ? d.invoices : []).map((i: Invoice) => ({
     ...i, reminders: i.reminders || [], to: i.to || { name: "", address: "", email: "" },
@@ -705,9 +716,12 @@ export function invoiceEmailText(inv: Invoice, p: Profile) {
     "",
     ...shownLines(inv).map((l) => `• ${l.name}: ${l.mixed ? `${qtyText(l.qty, l.unit)}, various fees` : `${qtyText(l.qty, l.unit)} × ${feeText(l.fee, l.unit)}`} = ${money(l.amt)}`),
     "",
-    `Total due: ${money(inv.total)}`,
+    `${depositOf(inv) ? "Total" : "Total due"}: ${money(inv.total)}`,
     `Invoice date: ${fmtDate(inv.issued)}`,
-    `Due date: ${fmtDate(inv.due)}`,
+    ...(depositOf(inv) ? [
+      `Deposit: ${money(inv.deposit!.amount)}, due by ${fmtDate(inv.deposit!.due)}${inv.deposit!.paidDate ? ` (received ${fmtDate(inv.deposit!.paidDate)}, thank you)` : ""}`,
+      `Balance: ${money(Math.round((inv.total - inv.deposit!.amount) * 100) / 100)}, due by ${fmtDate(inv.due)}`,
+    ] : [`Due date: ${fmtDate(inv.due)}`]),
     "",
   ]
   const pay = inv.pay
@@ -862,6 +876,22 @@ export function taxYear(onDate = today()) {
   const start = onDate >= `${y}-04-06` ? y : y - 1
   return { from: `${start}-04-06`, to: `${start + 1}-04-05`, label: `${start}/${String(start + 1).slice(2)}` }
 }
+/** The deposit, if it's a usable one (more than nothing, less than the total). */
+export const depositOf = (i: Invoice): Deposit | null => (i.deposit && i.deposit.amount > 0 && i.deposit.amount < i.total ? i.deposit : null)
+/** Money that has arrived for an invoice, by date: the deposit, then the rest when it's marked paid. */
+export function paymentsOf(i: Invoice): { date: string; amount: number }[] {
+  const dep = depositOf(i)
+  const out: { date: string; amount: number }[] = []
+  // A fully paid invoice with no deposit date recorded counts in full on the date it was paid
+  const depPaid = dep && dep.paidDate ? dep.paidDate : null
+  if (dep && depPaid) out.push({ date: depPaid, amount: dep.amount })
+  if (i.status === "paid" && i.paidDate) out.push({ date: i.paidDate, amount: Math.round((i.total - (depPaid ? dep!.amount : 0)) * 100) / 100 })
+  return out
+}
+/** What arrived for this invoice on dates that pass the test. */
+export const receivedIn = (i: Invoice, ok: (date: string) => boolean) => paymentsOf(i).filter((x) => ok(x.date)).reduce((a, x) => a + x.amount, 0)
+/** What's still owed on an invoice (the total less a deposit already paid). */
+export const owedOf = (i: Invoice) => (i.status === "paid" ? 0 : Math.round((i.total - (depositOf(i)?.paidDate ? depositOf(i)!.amount : 0)) * 100) / 100)
 export const daysToPay = (i: Invoice) => (i.status === "paid" && i.paidDate ? Math.max(0, daysBetween(i.issued, i.paidDate)) : null)
 const avg = (xs: number[]) => (xs.length ? Math.round(sum(xs) / xs.length) : null)
 
@@ -877,7 +907,8 @@ export function monthly(d: Data, n = 6): MonthPoint[] {
 /** `n` months starting from `month` (0-based, may be negative or over 11) of `year`, as `monthly`. */
 export function monthlyFrom(d: Data, year: number, month: number, n: number): MonthPoint[] {
   const out: MonthPoint[] = []
-  const paidIds = new Set(d.invoices.filter((i) => i.status === "paid").map((i) => i.id))
+  // How much of each invoice is paid: all of it, or the part a paid deposit covers
+  const share = new Map(d.invoices.map((i) => [i.id, i.status === "paid" ? 1 : i.total > 0 ? (i.total - owedOf(i)) / i.total : 0]))
   // Paid invoices whose entries are no longer in the log (e.g. older data) count in the month they were issued
   const linked = new Set(d.entries.map((e) => e.invoiceId).filter(Boolean))
   const unlinkedPaid = d.invoices.filter((i) => i.status === "paid" && !linked.has(i.id))
@@ -889,7 +920,7 @@ export function monthlyFrom(d: Data, year: number, month: number, n: number): Mo
       label: m.toLocaleDateString("en-GB", { month: "short" }),
       logged: sum(d.entries.filter((e) => ymOf(e.date) === ym).map(entryAmt)),
       paid:
-        sum(d.entries.filter((e) => ymOf(e.date) === ym && e.invoiceId && paidIds.has(e.invoiceId)).map(entryAmt)) +
+        sum(d.entries.filter((e) => ymOf(e.date) === ym && e.invoiceId && share.get(e.invoiceId)).map((e) => entryAmt(e) * share.get(e.invoiceId!)!)) +
         sum(unlinkedPaid.filter((i) => ymOf(i.issued) === ym).map((i) => i.total)),
     })
   }
@@ -902,8 +933,8 @@ export function clientStats(d: Data, clientId: string): ClientStats {
   const open = invs.filter((i) => i.status !== "paid")
   return {
     billed: sum(invs.map((i) => i.total)),
-    paid: sum(invs.filter((i) => i.status === "paid").map((i) => i.total)),
-    owed: sum(open.map((i) => i.total)),
+    paid: sum(invs.map((i) => i.total - owedOf(i))),
+    owed: sum(open.map(owedOf)),
     overdue: sum(open.filter((i) => invStatus(i) === "overdue").map((i) => i.total)),
     invoices: invs.length,
     avgDays: avg(invs.map(daysToPay).filter((x): x is number => x !== null)),
@@ -1131,8 +1162,8 @@ export function taxSummary(d: Data, yearOf = today()): TaxSummary {
   const basis = p.taxBasis || "cash"
   const incomeLines: { label: string; amount: number }[] = []
   if (basis === "cash") {
-    const paid = d.invoices.filter((i) => i.status === "paid" && inYear(i.paidDate))
-    incomeLines.push({ label: `Invoices paid (${paid.length})`, amount: sum(paid.map((i) => i.total)) })
+    const paid = d.invoices.filter((i) => paymentsOf(i).some((x) => inYear(x.date)))
+    incomeLines.push({ label: `Invoices paid (${paid.length})`, amount: sum(paid.map((i) => receivedIn(i, inYear))) })
   } else {
     incomeLines.push({ label: "Work logged", amount: sum(d.entries.filter((e) => inYear(e.date)).map(entryAmt)) })
   }
