@@ -6,6 +6,12 @@ name: iPhone app (TestFlight)
 # role) and ios/App/App/GoogleService-Info.plist (see SETUP.md, "iPhone app").
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Which Mac to build on (try the other one if a build waits and gets cancelled)
+        type: choice
+        options: [macos-26, macos-15]
+        default: macos-26
 
 permissions:
   contents: read
@@ -16,9 +22,9 @@ concurrency:
 
 jobs:
   testflight:
-    # Apple-chip Macs: on 14 Dec 2026 two builds waited 15 minutes for an Intel Mac (macos-15-intel), never got
-    # one and were cancelled. Switch back here if these ever queue for too long.
-    runs-on: macos-15
+    # Apple-chip Macs. On 14 Dec 2026 two builds were cancelled waiting for an Intel Mac (macos-15-intel), and
+    # on 15 Dec one was cancelled waiting for macos-15, so the default is now macos-26 (Xcode 26.6).
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
