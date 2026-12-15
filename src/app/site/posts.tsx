@@ -13,6 +13,37 @@ export type Post = {
   sources: [string, string][]
 }
 
+/** Short films, newest first. Files live in public/media; keep each MP4 well under 100 MB (GitHub's limit). */
+export type Film = {
+  slug: string
+  title: string
+  summary: string
+  date: string // published, YYYY-MM-DD
+  minutes: number
+  aspect: string // CSS aspect-ratio of the video, e.g. "16/9"
+  subtitles?: boolean // has media/<slug>.vtt
+}
+
+export const FILMS: Film[] = [
+  {
+    slug: "results-day-what-next",
+    title: "Results day: what next?",
+    summary: "Where to find your registration assessment results, what to do if you haven’t passed, and seven steps to get ready for your first locum shift.",
+    date: "2026-12-15",
+    minutes: 6,
+    aspect: "16/9",
+    subtitles: true,
+  },
+  {
+    slug: "state-of-uk-community-pharmacy",
+    title: "The State of UK Community Pharmacy",
+    summary: "A short animated film about community pharmacy in the UK today.",
+    date: "2026-12-02",
+    minutes: 6,
+    aspect: "17/10",
+  },
+]
+
 const P = ({ children }: { children: ReactNode }) => <p>{children}</p>
 
 export const POSTS: Post[] = [

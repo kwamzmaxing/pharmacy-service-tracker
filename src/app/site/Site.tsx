@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, TERMS_URL, Wordmark } from "../brand"
 import { HomePage } from "./Home"
-import { POSTS } from "./posts"
+import { FILMS, POSTS } from "./posts"
 import { InvoiceLinkPage } from "./InvoiceLink"
 
 export type SitePage = "home" | "about" | "guide" | "faq" | "contact" | "blog" | `blog/${string}` | `i/${string}`
@@ -303,18 +303,26 @@ type Post = (typeof POSTS)[number]
 export function BlogIndex({ link, heading = true }: { link: (p: Post, className: string, children: ReactNode) => ReactNode; heading?: boolean }) {
   return (
     <>
-      {heading && <PageHead eyebrow="Blog" title="Films and guides for pharmacists" />}
-      <section aria-labelledby="h-film" className="grid gap-5 rounded-3xl bg-card p-4 sm:p-6 lg:grid-cols-[1.6fr_1fr] lg:items-center lg:gap-8">
-        <video controls playsInline preload="none" poster={`${BASE}media/state-of-uk-community-pharmacy.webp`} width={544} height={320}
-          className="aspect-[17/10] w-full rounded-2xl bg-black" aria-labelledby="h-film">
-          <source src={`${BASE}media/state-of-uk-community-pharmacy.mp4`} type="video/mp4" />
-          Your browser can’t play this video.
-        </video>
-        <div className="grid content-start gap-3">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brand-teal">Film · 6 min</p>
-          <h2 id="h-film" className="font-display text-[26px] font-medium leading-tight sm:text-[32px]">The State of UK Community Pharmacy</h2>
-          <p className="text-[15.5px] leading-relaxed text-muted-foreground">A short animated film about community pharmacy in the UK today.</p>
-        </div>
+      {heading && <PageHead eyebrow="Blog" title="Short films and guides for pharmacists" />}
+      <section aria-labelledby="h-films" className="grid gap-5">
+        <h2 id="h-films" className="font-display text-[22px] font-medium">Short films</h2>
+        <ul className="grid gap-5 lg:grid-cols-2">
+          {FILMS.map((f) => (
+            <li key={f.slug} className="grid content-start gap-4 rounded-3xl bg-card p-4 sm:p-5">
+              <video controls playsInline preload="none" poster={`${BASE}media/${f.slug}.webp`}
+                style={{ aspectRatio: f.aspect }} className="w-full rounded-2xl bg-black" aria-labelledby={`h-${f.slug}`}>
+                <source src={`${BASE}media/${f.slug}.mp4`} type="video/mp4" />
+                {f.subtitles && <track kind="subtitles" srcLang="en" label="English" src={`${BASE}media/${f.slug}.vtt`} />}
+                Your browser can’t play this video.
+              </video>
+              <div className="grid gap-2 px-1">
+                <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brand-teal">Film · {f.minutes} min · {longDate(f.date)}</p>
+                <h3 id={`h-${f.slug}`} className="font-display text-[22px] font-medium leading-tight sm:text-[26px]">{f.title}</h3>
+                <p className="text-[15.5px] leading-relaxed text-muted-foreground">{f.summary}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       </section>
       <div className="grid gap-2">
         <h2 className="font-display text-[22px] font-medium">Guides</h2>
