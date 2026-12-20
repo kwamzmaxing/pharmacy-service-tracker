@@ -1,5 +1,7 @@
 // Settings: who they are, and which sections show in the menus. Hiding one keeps its data.
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import { Button } from "@/components/ui/button"
+import { createCompany } from "@/lib/company"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
@@ -9,7 +11,18 @@ import { useApp } from "./ctx"
 import { Panel } from "./bits"
 
 export function SectionsPanel() {
-  const { data, commit, go } = useApp()
+  const { data, commit, go, me } = useApp()
+  const [owner, setOwner] = useState(false)
+  const [moving, setMoving] = useState(false)
+  /** Pharmacy owners and employers use the pharmacy account instead of this tracker. */
+  async function openPharmacy() {
+    setMoving(true)
+    try {
+      await createCompany(me.uid, { name: me.name || "My pharmacy", contact: me.name || "", email: me.email || "" })
+      try { sessionStorage.setItem("pst_employer", "1") } catch { /* private mode */ }
+      location.reload()
+    } catch { setMoving(false) }
+  }
   const p = data.profile
   const ref = useRef<HTMLDivElement>(null)
   // Opened from "hidden sections" in the menu: scroll here
@@ -31,6 +44,8 @@ export function SectionsPanel() {
             <Label htmlFor="p-role" className="text-[12.5px] font-normal text-muted-foreground">What best describes you?</Label>
             <Select value={role} onValueChange={(v) => {
               const r = v as Role
+              if (r === "owner") return setOwner(true)
+              setOwner(false)
               commit((d) => {
                 d.profile.role = r
                 const s = sectionsFor(r, startGoals(r))
@@ -41,6 +56,15 @@ export function SectionsPanel() {
               <SelectContent>{ROLES.map((r) => <SelectItem key={r.role} value={r.role}>{r.label}</SelectItem>)}</SelectContent>
             </Select>
             <p className="text-[12.5px] text-muted-foreground">Changing this picks the usual sections for it. You can then switch any on or off.</p>
+            {owner && (
+              <div className="grid gap-2 rounded-xl bg-secondary px-4 py-3 text-[13px]">
+                <p>Pharmacy owners and employers use the <b className="font-medium">pharmacy account</b>: post shifts for verified locums, book them, and collect their invoices. This login will open it from now on. What’s saved here is kept, not deleted.</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" disabled={moving} onClick={openPharmacy}>{moving ? "Opening…" : "Open my pharmacy account"}</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setOwner(false)}>Cancel</Button>
+                </div>
+              </div>
+            )}
           </div>
           <ul className="grid gap-x-6 sm:grid-cols-2">
             {list.map((h) => {

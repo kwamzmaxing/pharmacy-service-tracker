@@ -302,6 +302,11 @@ export default function App() {
         try { co = await createCompany(u.uid, { name: org || m.name, contact: m.name, email: m.email }) } catch { setPhase("error"); return }
         // A new pharmacy account opens on Shifts, to set up posting
         try { sessionStorage.setItem("pst_employer", "1") } catch { /* private mode */ }
+      } else if (d && d.profile.role === "owner") {
+        // Said they're a pharmacy owner or employer: they use the pharmacy account, not the locum tracker.
+        // The tracker stays saved under this login; it just isn't opened.
+        try { co = await createCompany(u.uid, { name: m.name || "My pharmacy", contact: m.name, email: m.email }) } catch { co = null }
+        if (co) try { sessionStorage.setItem("pst_employer", "1") } catch { /* private mode */ }
       } else if (wantsCompany) {
         setTimeout(() => toast("This login already has a locum account, so it’s opened that. Use a different email for your company account."), 600)
       }
