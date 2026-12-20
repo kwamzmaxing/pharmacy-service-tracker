@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { logOut } from "@/lib/authService"
 import { disablePush, onPushTap } from "@/lib/push"
-import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, ExternalLink, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck } from "lucide-react"
+import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, ExternalLink, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck, WalletCards } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -50,13 +50,14 @@ const TaxTab = named(() => import("@/app/TaxTab"), "TaxTab")
 const BudgetTab = named(() => import("@/app/BudgetTab"), "BudgetTab")
 const ShiftsTab = named(() => import("@/app/ShiftsTab"), "ShiftsTab")
 const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
+const WalletTab = named(() => import("@/app/WalletTab"), "WalletTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
 const BlogTab = named(() => import("@/app/BlogTab"), "BlogTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["log", "Log"], ["invoices", "Invoices"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["wallet", "Compliance wallet"], ["log", "Log"], ["invoices", "Invoices"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
 /** An icon for each section (the sidebar on computers, "More" on phones). */
 const ICONS: Partial<Record<Tab, React.ReactNode>> = {
-  home: <House />, shifts: <CalendarDays />, board: <MapPinned />, log: <NotebookPen />, invoices: <FileText />, insights: <ChartColumn />, expenses: <Receipt />,
+  home: <House />, shifts: <CalendarDays />, board: <MapPinned />, wallet: <WalletCards />, log: <NotebookPen />, invoices: <FileText />, insights: <ChartColumn />, expenses: <Receipt />,
   tax: <Calculator />, budget: <ChartPie />, clients: <Store />, blog: <Newspaper />, account: <SettingsIcon />, admin: <ShieldCheck />,
 }
 /** Pages without their own tab light up the tab they belong to. */
@@ -101,7 +102,7 @@ const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />]
 function BottomNav({ tab, go, due, admin, profile }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean; profile: Data["profile"] }) {
   const simple = compactUI()
   // The bar holds Home and the first three sections they use; the rest go under More
-  const order: [Tab, string, React.ReactNode][] = [...MAIN_TABS.slice(1), ["budget", "Financial hub", <ChartPie />], ["tax", "Tax", <Calculator />], ["board", "Find a shift", <MapPinned />], ["expenses", "Expenses", <Receipt />], ["clients", tabLabel(profile, "clients", "Pharmacies"), <Store />], ["blog", "Blog", <Newspaper />]]
+  const order: [Tab, string, React.ReactNode][] = [...MAIN_TABS.slice(1), ["budget", "Financial hub", <ChartPie />], ["tax", "Tax", <Calculator />], ["board", "Find a shift", <MapPinned />], ["wallet", "Wallet", <WalletCards />], ["expenses", "Expenses", <Receipt />], ["clients", tabLabel(profile, "clients", "Pharmacies"), <Store />], ["blog", "Blog", <Newspaper />]]
   const visible = order.filter(([k]) => shows(profile, k) && !(simple && WEB_ONLY.includes(k)))
   const bar: [Tab, string, React.ReactNode][] = [MAIN_TABS[0], ...visible.slice(0, 3)]
   const hidden = hiddenTabs(profile).length
@@ -148,7 +149,7 @@ function BottomNav({ tab, go, due, admin, profile }: { tab: Tab; go: (t: Tab) =>
 // The iPhone app links to sections kept on the website: kasarx.co.uk/?open=reports opens that section
 // once logged in (kept for the session, so it survives logging in first).
 const WEB_ONLY: Tab[] = ["blog"]
-const OPENABLE: string[] = [...WEB_ONLY, "insights", "reports", "budget", "tax", "invoices", "expenses", "clients"]
+const OPENABLE: string[] = [...WEB_ONLY, "wallet", "insights", "reports", "budget", "tax", "invoices", "expenses", "clients"]
 try {
   const want = new URLSearchParams(location.search).get("open")
   if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)
@@ -467,7 +468,7 @@ export default function App() {
   useEffect(() => {
     if (phase !== "ready") return
     let off: (() => void) | undefined, gone = false
-    onPushTap((t) => { if (t === "board" || t === "shifts" || t === "invoices") go(t) }).then((f) => { if (gone) f(); else off = f })
+    onPushTap((t) => { if (t === "board" || t === "shifts" || t === "invoices" || t === "wallet") go(t) }).then((f) => { if (gone) f(); else off = f })
     return () => { gone = true; off?.() }
   }, [phase, go])
   // Tapping a notification opens the right section
@@ -658,6 +659,7 @@ export default function App() {
           {tab === "home" && <HomeTab />}
           {tab === "shifts" && <ShiftsTab />}
           {tab === "board" && <BoardTab />}
+          {tab === "wallet" && <WalletTab />}
           {tab === "log" && <LogTab />}
           {tab === "summary" && <SummaryTab />}
           {tab === "invoices" && <InvoicesTab />}

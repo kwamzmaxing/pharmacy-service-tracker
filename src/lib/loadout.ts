@@ -5,7 +5,7 @@ import type { Tab } from "@/app/ctx"
 
 /** Sections that can be hidden, in menu order. Home and Settings are always there. */
 export const HIDEABLE: { tab: Tab; label: string }[] = [
-  { tab: "shifts", label: "My shifts" }, { tab: "board", label: "Find a shift" }, { tab: "log", label: "Log" },
+  { tab: "shifts", label: "My shifts" }, { tab: "board", label: "Find a shift" }, { tab: "wallet", label: "Compliance wallet" }, { tab: "log", label: "Log" },
   { tab: "invoices", label: "Invoices" }, { tab: "expenses", label: "Expenses" }, { tab: "tax", label: "Tax" },
   { tab: "budget", label: "Financial hub" }, { tab: "clients", label: "Pharmacies" }, { tab: "blog", label: "Blog" },
 ]
@@ -25,7 +25,7 @@ export const GOALS: { goal: Goal; label: string; sub: string; tabs: Tab[]; pharm
   { goal: "tax", label: "Work out my tax", sub: "Income tax, National Insurance and expenses.", tabs: ["tax", "expenses"] },
   { goal: "shifts", label: "Track my shifts", sub: "Booked work on a calendar, and a log of what you did.", tabs: ["shifts", "log"] },
   { goal: "invoices", label: "Send invoices", sub: "Log your work, then invoice, send and chase it.", tabs: ["log", "invoices", "clients"] },
-  { goal: "board", label: "Find locum work", sub: "Locum shifts near you.", tabs: ["board"], pharmacy: true },
+  { goal: "board", label: "Find locum work", sub: "Locum shifts near you, and your compliance documents in one place.", tabs: ["board", "wallet"], pharmacy: true },
 ]
 
 /** The goals ticked to start with for each role. */
@@ -53,17 +53,22 @@ export function shows(p: Pick<Profile, "sections">, tab: Tab): boolean {
   if (!p.sections) return true
   const t = tab === "summary" || tab === "insights" ? "invoices" : tab
   if (!ALL.includes(t)) return true
+  // The compliance wallet came after some people picked their sections: it shows for anyone with Find a shift,
+  // until they switch it off (which saves a list without it, with "-wallet" to remember that)
+  if (t === "wallet" && !p.sections.includes("wallet") && !p.sections.includes("-wallet")) return p.sections.includes("board")
   return p.sections.includes(t)
 }
 export const hiddenTabs = (p: Pick<Profile, "sections">) => ALL.filter((t) => !shows(p, t))
 
 /** Show or hide one section. Showing all of them goes back to "everything". */
 export function toggleSection(p: Profile, tab: Tab, on: boolean) {
-  const cur = new Set(p.sections ?? ALL)
+  const cur = new Set(ALL.filter((t) => !p.sections || p.sections.includes(t)))
   if (on) cur.add(tab); else cur.delete(tab)
-  const list = ALL.filter((t) => cur.has(t))
-  if (list.length === ALL.length) delete p.sections
-  else p.sections = list
+  // "-wallet" remembers they switched the compliance wallet off (see shows)
+  const walletOff = tab === "wallet" ? !on : !!p.sections?.includes("-wallet")
+  const list: string[] = ALL.filter((t) => cur.has(t))
+  if (cur.size === ALL.length) delete p.sections
+  else p.sections = walletOff && !cur.has("wallet") ? [...list, "-wallet"] : list
 }
 
 /** Words that change for people outside pharmacy: who they work for. */

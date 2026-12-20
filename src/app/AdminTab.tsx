@@ -17,6 +17,7 @@ import { listRequests, markEmailed, requestEmail, setRequestStatus, type Account
 import { CONTACT_EMAIL, SEND_AS } from "./brand"
 import { Empty, Field, Panel } from "./bits"
 import { BoardAdmin } from "./BoardAdmin"
+import { WalletAdmin } from "./WalletAdmin"
 import { HmrcAdmin } from "./HmrcAdmin"
 
 const when = (iso?: string) => (iso ? fmtDate(isoOf(new Date(iso))) : "—")
@@ -122,6 +123,8 @@ export function AdminTab() {
         Admin only works when you log in with Google, so your Google 2-Step Verification protects it. Logging in with a password gives an ordinary account.
       </p>
       <AdminDashboard people={people} feedback={feedback} outbox={outbox} accounts={accounts} />
+      <WalletAdmin />
+
       <BoardAdmin />
       <HmrcAdmin d={data} />
 

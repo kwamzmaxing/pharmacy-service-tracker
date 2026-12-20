@@ -21,7 +21,7 @@ export function SectionsPanel() {
     } catch { /* ignore */ }
   }, [])
   const role = p.role ?? "locum"
-  const list = HIDEABLE.filter((h) => h.tab !== "board" || lingo(p).pharma || shows(p, "board"))
+  const list = HIDEABLE.filter((h) => (h.tab !== "board" && h.tab !== "wallet") || lingo(p).pharma || shows(p, h.tab))
 
   return (
     <div ref={ref} id="settings-sections" className="scroll-mt-24 xl:col-span-2">
