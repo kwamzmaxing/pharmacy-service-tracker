@@ -14,7 +14,7 @@ const ALL = HIDEABLE.map((h) => h.tab)
 export const ROLES: { role: Role; label: string; sub: string }[] = [
   { role: "locum", label: "Locum pharmacist", sub: "Shifts, invoices, tax and money: everything." },
   { role: "employed", label: "Employed pharmacist", sub: "Your salary, tax, side income and pension." },
-  { role: "owner", label: "Pharmacy owner or employer", sub: "Post shifts to find locums, plus your money and tax." },
+  { role: "owner", label: "Pharmacy owner or employer", sub: "Post shifts for verified locums, and collect their invoices." },
   { role: "student", label: "Pharmacy student or foundation trainee", sub: "Budgeting while you study or train." },
   { role: "money", label: "Not in pharmacy", sub: "I just want to manage my money." },
 ]

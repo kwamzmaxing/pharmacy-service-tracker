@@ -568,9 +568,10 @@ export default function App() {
 
   return (
     <AppCtx.Provider value={api}>
-      <div className="min-h-screen pb-28 sm:pb-12 lg:grid lg:grid-cols-[252px_minmax(0,1fr)] lg:pb-0">
+      {/* While the first-visit questions are open, no section menus: just the questions */}
+      <div className={cn("min-h-screen", welcome ? "pb-12" : "pb-28 sm:pb-12 lg:grid lg:grid-cols-[252px_minmax(0,1fr)] lg:pb-0")}>
         {/* Computers: every section down the left, so the page can use the full width */}
-        <aside className="sticky top-0 hidden h-screen flex-col gap-1 overflow-y-auto border-r border-border/60 bg-card/40 px-3 py-5 lg:flex" aria-label="Sections">
+        <aside className={cn("sticky top-0 hidden h-screen flex-col gap-1 overflow-y-auto border-r border-border/60 bg-card/40 px-3 py-5", !welcome && "lg:flex")} aria-label="Sections">
           <button type="button" onClick={() => go("home")} className="mb-4 rounded-lg px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <Wordmark /><span className="sr-only">(home)</span>
           </button>
@@ -595,7 +596,7 @@ export default function App() {
         <header className={cn("sticky top-0 z-40 pt-[env(safe-area-inset-top,0px)]", app ? "border-b border-border/60 bg-background" : "bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/75")}>
           <div className="app-wrap">
             <div className={cn("flex items-center justify-between gap-3", app ? "py-2" : "pb-3 pt-4")}>
-              <button type="button" onClick={() => go("home")} className="flex min-w-0 lg:invisible items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <button type="button" onClick={() => go("home")} className={cn("flex min-w-0 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", !welcome && "lg:invisible")}>
                 <Wordmark tagline={!app} as="h1" />
                 <span className="sr-only">(home)</span>
               </button>
@@ -628,7 +629,7 @@ export default function App() {
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
-            <nav className="-mx-1 hidden flex-wrap gap-1 px-1 pb-3 sm:flex lg:hidden" aria-label="Sections">
+            <nav className={cn("-mx-1 hidden flex-wrap gap-1 px-1 pb-3 lg:hidden", !welcome && "sm:flex")} aria-label="Sections">
               {TABS.map(([k, l]) => {
                 const on = (SECTION[tab] ?? tab) === k
                 return (
@@ -677,7 +678,7 @@ export default function App() {
         {!compactUI() && <SiteFooter onFeedback={() => setFeedbackOpen(true)} onHome={() => go("home")} />}
         </div>
       </div>
-      <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} profile={data.profile} />
+      {!welcome && <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} profile={data.profile} />}
 
       <InvoiceDialog id={invoiceView?.id ?? null} justCreated={!!invoiceView?.justCreated} edit={!!invoiceView?.edit} onClose={() => setInvoiceView(null)} />
       <EmailDialog req={emailReq} onClose={() => setEmailReq(null)} onBack={emailReq?.fromFollowUps ? () => { setEmailReq(null); setFollowOpen(true) } : undefined} />
