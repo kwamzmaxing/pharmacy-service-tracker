@@ -19,7 +19,7 @@ export function BoardVerify() {
   const { me, data } = useApp()
   const { verification: v } = useBoard()
   const [editing, setEditing] = useState(!v || v.status === "rejected")
-  const [role, setRole] = useState<VerifyRole>(v?.role || "pharmacist")
+  const [role, setRole] = useState<VerifyRole>(v?.role || (data.profile.role === "owner" ? "pharmacy" : "pharmacist"))
   const [name, setName] = useState(v?.name || data.profile.fullName || me.name || "")
   const [gphc, setGphc] = useState(v?.gphc || "")
   const [org, setOrg] = useState(v?.org || "")

@@ -14,6 +14,7 @@ const ALL = HIDEABLE.map((h) => h.tab)
 export const ROLES: { role: Role; label: string; sub: string }[] = [
   { role: "locum", label: "Locum pharmacist", sub: "Shifts, invoices, tax and money: everything." },
   { role: "employed", label: "Employed pharmacist", sub: "Your salary, tax, side income and pension." },
+  { role: "owner", label: "Pharmacy owner or employer", sub: "Post shifts to find locums, plus your money and tax." },
   { role: "student", label: "Pharmacy student or foundation trainee", sub: "Budgeting while you study or train." },
   { role: "money", label: "Not in pharmacy", sub: "I just want to manage my money." },
 ]
@@ -32,10 +33,13 @@ export const GOALS: { goal: Goal; label: string; sub: string; tabs: Tab[]; pharm
 export function startGoals(role: Role): Goal[] {
   if (role === "locum") return ["money", "tax", "shifts", "invoices", "board"]
   if (role === "employed") return ["money", "tax", "board"]
+  if (role === "owner") return ["money", "tax", "board"]
   if (role === "student") return ["money", "board"]
   return ["money"]
 }
 export const goalsFor = (role: Role) => GOALS.filter((g) => !g.pharmacy || role !== "money")
+  // Owners and employers post shifts rather than look for them
+  .map((g) => (role === "owner" && g.goal === "board" ? { ...g, label: "Find locums", sub: "Post your shifts for verified locums near you to see." } : g))
 
 /** The sections to show for what they picked. Locums who pick everything get undefined: all sections, like before. */
 export function sectionsFor(role: Role, goals: Goal[]): string[] | undefined {

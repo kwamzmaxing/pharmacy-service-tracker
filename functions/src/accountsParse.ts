@@ -24,6 +24,7 @@ export function accountKind(s: KindSignals): KindResult {
   if (s.verifyRole === "pharmacist") return { kind: "pharmacist", why: "Find a shift: pharmacist" }
   if (s.role === "locum") return { kind: "pharmacist", why: "Signed up as a locum" }
   if (s.role === "employed") return { kind: "pharmacist", why: "Signed up as employed" }
+  if (s.role === "owner") return { kind: "employer", why: "Signed up as an owner or employer" }
   if (s.role === "student") return { kind: "pharmacist", why: "Student or trainee" }
   if (s.role === "money") return { kind: "other", why: "Not in pharmacy" }
   return { kind: "unknown", why: "Not told us yet" }

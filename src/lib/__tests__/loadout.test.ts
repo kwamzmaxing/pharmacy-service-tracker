@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { hiddenTabs, lingo, sectionsFor, shows, startGoals, tabLabel, toggleSection } from "../loadout"
+import { goalsFor, hiddenTabs, lingo, sectionsFor, shows, startGoals, tabLabel, toggleSection } from "../loadout"
 import { defaultProfile, normalize } from "../model"
 
 describe("sign-up loadouts", () => {
@@ -36,6 +36,11 @@ describe("sign-up loadouts", () => {
     expect(p.sections).toBeUndefined()
     toggleSection(p, "blog", false)
     expect(shows(p, "blog")).toBe(false)
+  })
+  it("pharmacy owners and employers: hub, tax and Find a shift, worded for posting shifts", () => {
+    expect(sectionsFor("owner", startGoals("owner"))).toEqual(["board", "expenses", "tax", "budget", "blog"])
+    expect(goalsFor("owner").find((g) => g.goal === "board")?.label).toBe("Find locums")
+    expect(lingo({ role: "owner" }).pharma).toBe(true)
   })
   it("normalize drops a bad role or sections", () => {
     const d = normalize({ profile: { role: "pilot", sections: "x" } })

@@ -36,7 +36,7 @@ service cloud.firestore {
       allow create, update: if me(uid)
         && request.resource.data.keys().hasOnly(['name', 'email', 'created', 'lastLogin', 'role'])
         && str(request.resource.data.name, 120)
-        && (!('role' in request.resource.data) || request.resource.data.role in ['locum', 'employed', 'student', 'money'])
+        && (!('role' in request.resource.data) || request.resource.data.role in ['locum', 'employed', 'owner', 'student', 'money'])
         && request.resource.data.email == request.auth.token.email;
       allow delete: if me(uid);
 

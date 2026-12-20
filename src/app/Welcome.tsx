@@ -137,6 +137,11 @@ export function Welcome({ onDone }: { onDone: () => void }) {
                 )
               })}
             </div>
+            {role === "owner" && (
+              <p className="rounded-xl bg-secondary px-4 py-3 text-[13px] text-muted-foreground">
+                Want your locums’ invoices in one place? A free pharmacy account, made with your pharmacy’s email address, shows every invoice locums send it from KASA.Rx and lets you mark them paid. You can make one later at <a href={`${import.meta.env.BASE_URL}#company`} className="font-medium text-brand-ink hover:underline">kasarx.co.uk/#company</a>, with a different email from this account.
+              </p>
+            )}
           </>
         )}
         {key === "you" && (

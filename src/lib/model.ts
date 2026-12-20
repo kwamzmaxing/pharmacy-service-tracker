@@ -116,7 +116,7 @@ export type Profile = {
   /** Sections shown in the menus (lib/loadout.ts). Missing means all of them. Hiding one never deletes anything. */
   sections?: string[]
 }
-export type Role = "locum" | "employed" | "student" | "money"
+export type Role = "locum" | "employed" | "owner" | "student" | "money"
 export type Vehicle = "car" | "motorcycle" | "bicycle"
 /** A place used by the journey calculator. */
 export type Place = { label: string; query: string; postcode?: string; lat: number; lng: number }
@@ -591,7 +591,7 @@ export function normalize(raw: any): Data {
   const meta = d.meta && typeof d.meta === "object" ? d.meta : {}
   const profile: Profile = Object.assign(defaultProfile(), d.profile || {})
   if (!profile.fullName && meta.yourName) profile.fullName = meta.yourName
-  if (profile.role && !["locum", "employed", "student", "money"].includes(profile.role)) delete profile.role
+  if (profile.role && !["locum", "employed", "owner", "student", "money"].includes(profile.role)) delete profile.role
   if (profile.sections !== undefined && !Array.isArray(profile.sections)) delete profile.sections
   if (Array.isArray(profile.sections)) profile.sections = profile.sections.filter((x) => typeof x === "string")
   if (!profile.billToName && meta.pharmacyName) profile.billToName = meta.pharmacyName

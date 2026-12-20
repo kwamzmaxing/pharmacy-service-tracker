@@ -7,6 +7,7 @@ describe("accountKind", () => {
     expect(accountKind({ role: "employed" }).kind).toBe("pharmacist")
     expect(accountKind({ role: "student" })).toEqual({ kind: "pharmacist", why: "Student or trainee" })
     expect(accountKind({ role: "money" }).kind).toBe("other")
+    expect(accountKind({ role: "owner" })).toEqual({ kind: "employer", why: "Signed up as an owner or employer" })
   })
   it("counts company accounts and pharmacy or agency verifications as employers", () => {
     expect(accountKind({ company: true, role: "locum" }).kind).toBe("employer")
