@@ -213,6 +213,15 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
       allow delete: if me(uid);
     }
+    // Pharmacy insights (functions/src/insights.ts): each pharmacy's monthly NHS figures from the NHSBSA's open data.
+    // Public information, written only by the server; any logged-in person can read it. pharmacyIndex (the search
+    // list) has no rule: only the server's search uses it.
+    match /pharmacyData/{code} {
+      allow read: if signedIn();
+    }
+    match /pharmacyDataMeta/{id} {
+      allow read: if signedIn();
+    }
     match /boardShifts/{id} {
       // Verified accounts see the board; anyone sees their own posts (a pharmacy still being checked, for one)
       allow read: if verified() || (signedIn() && resource.data.postedBy == request.auth.uid);

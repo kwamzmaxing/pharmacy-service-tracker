@@ -3,7 +3,7 @@
 // you're given the contact straight away, or the pharmacy or agency that posted it books you.
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { BellRing, ClipboardPaste, MapPin, Phone, Star } from "lucide-react"
+import { BellRing, ChartNoAxesColumn, ClipboardPaste, MapPin, Phone, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -24,6 +24,8 @@ import { BoardVerify } from "./BoardVerify"
 import { PasteShiftDialog } from "./PasteShiftDialog"
 import { InterestDialog } from "./InterestDialog"
 import { PharmacyDialog } from "./PharmacyDialog"
+import { InsightsDialog, InsightsLink } from "./PharmacyInsights"
+import { odsOf } from "@/lib/insights"
 
 export const STATUS_TEXT: Record<Interest["status"], string> = { pending: "Application pending", contacted: "Checking with the pharmacy", booked: "Booked", unavailable: "No longer available", declined: "Not this time" }
 const TONE: Record<Interest["status"], "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue" }
@@ -47,6 +49,7 @@ export function BoardTab() {
   const board = useBoard()
   const online = useOnline()
   const [pasting, setPasting] = useState(false)
+  const [insights, setInsights] = useState(false)
   const [applying, setApplying] = useState<BoardShift | null>(null)
   const [pharmacy, setPharmacy] = useState<string | null>(null)
   const [pc, setPc] = useState(data.profile.boardHome?.postcode || data.profile.homePostcode || "")
@@ -120,7 +123,10 @@ export function BoardTab() {
           <h2 className="font-display text-[20px] font-medium">Find a shift</h2>
           <p className="text-[13.5px] text-muted-foreground">Shifts from locums, pharmacies and agencies. Register interest in one tap.</p>
         </div>
-        <Button onClick={() => setPasting(true)}><ClipboardPaste /> Paste a shift</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setInsights(true)}><ChartNoAxesColumn /> Pharmacy insights</Button>
+          <Button onClick={() => setPasting(true)}><ClipboardPaste /> Paste a shift</Button>
+        </div>
       </div>
       <div className="grid gap-1 rounded-xl border bg-secondary px-4 py-3 text-[13.5px]">
         <p><b>For the pharmacy community.</b> It’s here to help improve the profession: fair pay, verified pharmacists, and honest reviews of where you work.</p>
@@ -241,6 +247,7 @@ export function BoardTab() {
                               : s.status === "open" ? null
                               : <Pill tone="overdue">No longer available</Pill>}
                             <a className="text-[12.5px] font-semibold text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={directionsUrl(home?.postcode, s, reach.by === "transit")}>{reach.by === "transit" ? "Public transport directions" : "Directions"}</a>
+                            {!s.approx && <InsightsLink code={odsOf(s.odsCode)} query={[s.pharmacyName, s.postcode].filter(Boolean).join(" ")} />}
                             {s.postedBy === me.uid && s.approx && <PinPharmacy shiftId={s.id} area={s.district} name={s.postedAs || ""} onDone={() => refreshBoard(me.uid)} compact />}
                             {s.postedBy === me.uid && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(s.id).catch(() => toast.error("Couldn’t remove it.")); refreshBoard(me.uid) }}>Remove my post</Button>}
                           </div>
@@ -256,6 +263,7 @@ export function BoardTab() {
       <p className="text-[12px] text-muted-foreground">Pharmacies are matched to the NHS pharmacy register (ODS) by postcode, and distances use postcodes.io (ONS postcode data). Shifts are shared by locums, pharmacies and agencies and aren’t checked by KASA.Rx unless it says KASA.Rx checks it for you; reviews are other locums’ opinions.</p>
 
       {pasting && <PasteShiftDialog onClose={() => setPasting(false)} />}
+      {insights && <InsightsDialog onClose={() => setInsights(false)} />}
       {applying && <InterestDialog shift={applying} onClose={() => setApplying(null)} />}
       {pharmacy && <PharmacyDialog pharmacyId={pharmacy} onClose={() => setPharmacy(null)} />}
     </div>

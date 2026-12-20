@@ -1,12 +1,14 @@
 import { useState } from "react"
 import { toast } from "sonner"
-import { ArrowLeft, Plus } from "lucide-react"
+import { ArrowLeft, ChartNoAxesColumn, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { clientStats, fmtDate, invStatus, money, plural, uid, type Client, type Data } from "@/lib/model"
 import { useApp } from "./ctx"
 import { lingo } from "@/lib/loadout"
+import { odsOf } from "@/lib/insights"
+import { InsightsDialog, InsightsLink } from "./PharmacyInsights"
 import { AreaField, Empty, Field, Ledger, Panel, Pill } from "./bits"
 
 const LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" } as const
@@ -50,6 +52,7 @@ export function ClientsTab() {
   const { data, commit, clientView, openClient, go } = useApp()
   const L = lingo(data.profile)
   const [adding, setAdding] = useState(false)
+  const [insights, setInsights] = useState(false)
   const client = clientView ? data.clients.find((c) => c.id === clientView) : undefined
   if (client) return <ClientProfile c={client} onBack={() => go("clients")} />
 
@@ -61,8 +64,9 @@ export function ClientsTab() {
     <div className="grid gap-5 sm:gap-6">
       <Panel
         title={L.Places}
-        aside={!adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add {L.place}</Button>}
+        aside={!adding && <span className="flex flex-wrap gap-2">{L.pharma && <Button size="sm" variant="outline" onClick={() => setInsights(true)}><ChartNoAxesColumn /> Pharmacy insights</Button>}<Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add {L.place}</Button></span>}
       >
+        {insights && <InsightsDialog onClose={() => setInsights(false)} />}
         {adding && (
           <div className="mb-5 rounded-lg border bg-field p-4">
             <ClientForm
@@ -147,6 +151,7 @@ function ClientProfile({ c, onBack }: { c: Client; onBack: () => void }) {
         <p className="mt-0.5 text-[13px] text-muted-foreground">
           {s.invoices ? `${plural(s.invoices, "invoice")} since ${fmtDate(invs[invs.length - 1]?.issued)}` : "No invoices yet"}{c.email && ` · ${c.email}`}
         </p>
+        {L.pharma && <InsightsLink className="mt-1.5" code={odsOf(c.pharmacyId)} query={[c.name, /[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i.exec(c.address)?.[0] || ""].filter(Boolean).join(" ")} />}
       </div>
 
       <Ledger
