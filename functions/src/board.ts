@@ -54,13 +54,13 @@ async function requireVerified(auth: NonNullable<CallableRequest["auth"]>): Prom
   throw new HttpsError("permission-denied", "Find a shift is for verified accounts. Add your GPhC number in Find a shift and we’ll check it against the register.")
 }
 /** A daily allowance per person for anything that calls Claude. */
-async function allowance(name: string, uid: string, limit: number) {
+export async function allowance(name: string, uid: string, limit: number, what = "shift messages") {
   const ref = db().doc(`${name}/${uid}`)
   const day = todayUK()
   await db().runTransaction(async (t) => {
     const q = (await t.get(ref)).data() as { day?: string; n?: number } | undefined
     const n = q?.day === day ? (q.n ?? 0) : 0
-    if (n >= limit) throw new HttpsError("resource-exhausted", `You can read up to ${limit} shift messages a day. Try again tomorrow.`)
+    if (n >= limit) throw new HttpsError("resource-exhausted", `You can read up to ${limit} ${what} a day. Try again tomorrow.`)
     t.set(ref, { day, n: n + 1 })
   })
 }
@@ -95,7 +95,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 const CHOOSE_SCHEMA = { type: "object", properties: { ods_code: { anyOf: [{ type: "string" }, { type: "null" }] } }, required: ["ods_code"], additionalProperties: false } as const
 
 /** Add the pharmacy's location (for distances) the first time it's needed. */
-async function withGeo(ref: FirebaseFirestore.DocumentReference, p: Pharmacy): Promise<Pharmacy> {
+export async function withGeo(ref: FirebaseFirestore.DocumentReference, p: Pharmacy): Promise<Pharmacy> {
   if (typeof p.lat === "number" || !p.postcode) return p
   const g = await postcodeGeo(p.postcode)
   if (!g) return p
@@ -104,7 +104,7 @@ async function withGeo(ref: FirebaseFirestore.DocumentReference, p: Pharmacy): P
 }
 
 /** Find (or create) the one pharmacy record for what was posted, using the NHS register where possible. */
-async function matchPharmacy(postedAs: string | null, address: string | null, postcodeIn: string | null): Promise<Pharmacy & { note: string }> {
+export async function matchPharmacy(postedAs: string | null, address: string | null, postcodeIn: string | null): Promise<Pharmacy & { note: string }> {
   const postcode = tidyPostcode(postcodeIn) || tidyPostcode((address || "").match(/[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i)?.[0])
   if (!postcode) throw new HttpsError("invalid-argument", "Add the pharmacy’s postcode so the shift can be matched to the right pharmacy.")
   let chosen: string | null = null
@@ -218,24 +218,53 @@ const FOLLOW = ["kasa", "contact", "poster"] as const
 type Follow = (typeof FOLLOW)[number]
 /** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
 export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v || "")
-type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null }
+export type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null }
+/** The checks every shift must pass (date, times, the £30-an-hour minimum), before anything is looked up. */
+export function shiftProblem(s: PostShift, today = todayUK()) {
+  const last = addDays(today, 180)
+  if (!s.date || s.date < today || s.date > last) return "Each shift needs a date from today to six months ahead."
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) return "Each shift needs a start and end time."
+  // The community minimum: nothing under £30 an hour is listed
+  const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
+  return low ? `${ukDate(s.date)}: ${low}` : null
+}
+/** A pharmacy (an employer account) whose details are waiting to be checked: its shifts are held, not refused. */
+async function pendingEmployer(uid: string) {
+  const [v, c] = await Promise.all([db().doc(`verifications/${uid}`).get(), db().doc(`companies/${uid}`).get()])
+  return v.data()?.status === "pending" && v.data()?.role === "pharmacy" && !!c.data()?.setup
+}
 export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
-  await requireVerified(auth)
   const d = (req.data || {}) as { shifts?: PostShift[]; raw?: string; contact?: string | null; followUpBy?: string }
   const list = (Array.isArray(d.shifts) ? d.shifts : []).slice(0, 20)
   if (!list.length) throw new HttpsError("invalid-argument", "Nothing to post.")
   const followUpBy = FOLLOW.includes(d.followUpBy as Follow) ? (d.followUpBy as Follow) : "kasa"
   const contact = d.contact ? String(d.contact).trim().slice(0, 200) : null
   if (followUpBy !== "kasa" && !hasPhone(contact)) throw new HttpsError("invalid-argument", followUpBy === "poster" ? "Add your phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
-  const today = todayUK(), last = addDays(today, 180)
+  try { await requireVerified(auth) } catch (e) {
+    // A pharmacy that has just signed up: keep its shifts until its details are checked, then list them
+    if (!(await pendingEmployer(auth.uid))) throw e
+    for (const s of list) { const why = shiftProblem(s); if (why) throw new HttpsError("invalid-argument", why) }
+    const batch = db().batch()
+    for (const s of list) batch.set(db().collection("heldShifts").doc(), { postedBy: auth.uid, shift: tidyShift(s), contact, followUpBy, raw: String(d.raw || "").slice(0, 6000), createdAt: FieldValue.serverTimestamp() })
+    await batch.commit()
+    return { posted: 0, skipped: 0, held: list.length }
+  }
+  return publishShifts(auth.uid, list, String(d.raw || ""), contact, followUpBy)
+})
+/** Only the fields a shift is allowed to carry. */
+const tidyShift = (s: PostShift): PostShift => ({
+  date: s.date, start: s.start, end: s.end, breakMins: Math.max(0, Math.min(180, Number(s.breakMins) || 0)),
+  rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType === "day" ? "day" : "hourly",
+  pmr: typeof s.pmr === "string" ? s.pmr : null, notes: s.notes ? String(s.notes).slice(0, 160) : null,
+  pharmacyId: s.pharmacyId ? String(s.pharmacyId) : null, area: s.area ? String(s.area) : null, postedAs: s.postedAs ? String(s.postedAs).slice(0, 80) : null,
+})
+/** List shifts on the board for a verified poster. */
+export async function publishShifts(uid: string, list: PostShift[], raw: string, contact: string | null, followUpBy: Follow) {
   let posted = 0, skipped = 0
   for (const s of list) {
-    if (!s.date || s.date < today || s.date > last) throw new HttpsError("invalid-argument", "Each shift needs a date from today to six months ahead.")
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) throw new HttpsError("invalid-argument", "Each shift needs a start and end time.")
-    // The community minimum: nothing under £30 an hour is listed
-    const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
-    if (low) throw new HttpsError("invalid-argument", `${ukDate(s.date)}: ${low}`)
+    const why = shiftProblem(s)
+    if (why) throw new HttpsError("invalid-argument", why)
     // Where: a matched pharmacy, or just the postcode area (listed at the middle of the area)
     let where: Record<string, unknown>
     if (s.pharmacyId) {
@@ -267,15 +296,28 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
       rate, rateType: s.rateType === "day" ? "day" : "hourly",
       pmr: s.pmr && (PMRS as readonly string[]).includes(s.pmr) ? s.pmr : null,
       notes: s.notes ? String(s.notes).slice(0, 160) : null,
-      followUpBy, status: "open", interestCount: 0, postedBy: auth.uid, createdAt: FieldValue.serverTimestamp(),
+      followUpBy, status: "open", interestCount: 0, postedBy: uid, createdAt: FieldValue.serverTimestamp(),
     })
     // The original message and the lister's contact stay private to the poster and the admin
-    batch.set(db().doc(`boardShiftPrivate/${ref.id}`), { postedBy: auth.uid, raw: String(d.raw || "").slice(0, 6000), contact })
+    batch.set(db().doc(`boardShiftPrivate/${ref.id}`), { postedBy: uid, raw: raw.slice(0, 6000), contact })
     await batch.commit()
     posted++
   }
   return { posted, skipped }
-})
+}
+
+/** Put a newly verified poster's held shifts on the board (any whose date has passed are dropped). */
+export async function releaseHeld(uid: string) {
+  const held = await db().collection("heldShifts").where("postedBy", "==", uid).get()
+  let listed = 0
+  for (const h of held.docs) {
+    const x = h.data() as { shift: PostShift; contact: string | null; followUpBy: Follow; raw?: string }
+    try { listed += (await publishShifts(uid, [x.shift], x.raw || "", x.contact, x.followUpBy)).posted }
+    catch (e) { logger.info("held shift not listed", { uid, why: e instanceof Error ? e.message : String(e) }) }
+    await h.ref.delete()
+  }
+  return listed
+}
 
 /* ---------- emails ---------- */
 const set = (v: string | undefined) => !!v && v !== "unset"
@@ -532,11 +574,19 @@ export const verificationEmails = onDocumentWritten({ document: "verifications/{
     return
   }
   if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
+  // A pharmacy's shifts that were waiting for this check go on the board now
+  let listed = 0
+  if (after.status === "verified") listed = await releaseHeld(ev.params.uid)
+  const employer = after.role === "pharmacy" && (await db().doc(`companies/${ev.params.uid}`).get()).exists
   await sendPush(ev.params.uid, after.status === "verified" ? "You’re verified" : "We couldn’t verify your details",
-    after.status === "verified" ? "Find a shift is now open to you." : "Check your details in Find a shift and send them again.")
+    after.status === "verified" ? (employer ? `Your pharmacy can now post shifts.${listed ? ` ${listed} waiting shift${listed === 1 ? " is" : "s are"} now on the board.` : ""}` : "Find a shift is now open to you.") : "Check your details in Find a shift and send them again.")
   const user = await getAuth().getUser(ev.params.uid).catch(() => null)
   if (!user?.email) return
-  if (after.status === "verified") await sendEmail(user.email, "You’re verified to find shifts on KASA.Rx",
+  if (after.status === "verified" && employer) await sendEmail(user.email, "Your pharmacy is verified on KASA.Rx",
+    [`Thanks, your pharmacy’s details have been checked. You can now post shifts for verified locums to see.`,
+      listed ? `\n${listed} shift${listed === 1 ? "" : "s"} you posted while we checked ${listed === 1 ? "is" : "are"} now on the board.` : "",
+      "", `Post a shift: ${SITE}`].join("\n"))
+  else if (after.status === "verified") await sendEmail(user.email, "You’re verified to find shifts on KASA.Rx",
     [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and Find a shift is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
   else await sendEmail(user.email, "We couldn’t verify your KASA.Rx details",
     [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them in Find a shift and send them again, or reply to this email."].join("\n"))

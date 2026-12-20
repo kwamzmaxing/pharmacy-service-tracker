@@ -300,6 +300,8 @@ export default function App() {
       if (found === "unknown" && !d) { setPhase("error"); return }
       if (wantsCompany && !d) {
         try { co = await createCompany(u.uid, { name: org || m.name, contact: m.name, email: m.email }) } catch { setPhase("error"); return }
+        // A new pharmacy account opens on Shifts, to set up posting
+        try { sessionStorage.setItem("pst_employer", "1") } catch { /* private mode */ }
       } else if (wantsCompany) {
         setTimeout(() => toast("This login already has a locum account, so it’s opened that. Use a different email for your company account."), 600)
       }

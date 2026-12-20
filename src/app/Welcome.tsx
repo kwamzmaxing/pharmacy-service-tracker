@@ -8,6 +8,7 @@ import { ROLES, generalServices, goalsFor, lingo, sectionsFor, startGoals, type 
 import { useApp } from "./ctx"
 import { AreaField, Field } from "./bits"
 import { PayeStep, payeProblem, payeStart, savePaye } from "./WelcomePaye"
+import { createCompany } from "@/lib/company"
 
 export function Welcome({ onDone }: { onDone: () => void }) {
   const { data, me, commit } = useApp()
@@ -33,11 +34,25 @@ export function Welcome({ onDone }: { onDone: () => void }) {
     pharmacy: "", pharmacyEmail: "", pharmacyAddress: "", hourly: "",
   })
   const [err, setErr] = useState("")
+  const [moving, setMoving] = useState(false)
+  /** Employers use the pharmacy account (post shifts, book locums, locums' invoices), not the locum tracker. */
+  async function becomeEmployer() {
+    setMoving(true)
+    try {
+      await createCompany(me.uid, { name: me.name || "My pharmacy", contact: me.name || "", email: me.email || "" })
+      try { sessionStorage.setItem("pst_employer", "1") } catch { /* private mode */ }
+      location.reload()
+    } catch {
+      setMoving(false)
+      setErr("That didn’t work. Check your connection and try again.")
+    }
+  }
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
 
   function next() {
     setErr("")
     if (key === "role" && !role) return setErr("Choose the one closest to you. You can change it later in Settings.")
+    if (key === "role" && role === "owner") return void becomeEmployer()
     if (key === "goals" && !goals.length) return setErr("Pick at least one. You can change these later in Settings.")
     if (key === "paye") { const why = payeProblem(paye); if (why) return setErr(why) }
     if (key === "you" && !f.fullName.trim()) return setErr(invoicing ? "Enter your name as it should appear on invoices." : "Enter your name.")
@@ -123,6 +138,11 @@ export function Welcome({ onDone }: { onDone: () => void }) {
                 </button>
               ))}
             </div>
+            {role === "owner" && (
+              <p className="rounded-xl bg-secondary px-4 py-3 text-[13px] text-muted-foreground">
+                Next, we’ll open your <b className="font-medium text-foreground">pharmacy account</b>: find your pharmacy, add a WhatsApp number for locums and your usual rate, then post shifts for verified locums near you. Locums’ invoices to you collect there too. Want to track your own money and tax as well? Make a separate account for that with a different email.
+              </p>
+            )}
           </>
         )}
         {key === "goals" && role && (
@@ -145,11 +165,6 @@ export function Welcome({ onDone }: { onDone: () => void }) {
                 )
               })}
             </div>
-            {role === "owner" && (
-              <p className="rounded-xl bg-secondary px-4 py-3 text-[13px] text-muted-foreground">
-                Want your locums’ invoices in one place? A free pharmacy account, made with your pharmacy’s email address, shows every invoice locums send it from KASA.Rx and lets you mark them paid. You can make one later at <a href={`${import.meta.env.BASE_URL}#company`} className="font-medium text-brand-ink hover:underline">kasarx.co.uk/#company</a>, with a different email from this account.
-              </p>
-            )}
           </>
         )}
         {key === "paye" && <PayeStep a={paye} set={(a) => { setPaye(a); setErr("") }} role={role} />}
@@ -194,7 +209,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
           {step > 0 ? <Button type="button" variant="ghost" onClick={() => { setErr(""); setStep(step - 1) }}><ArrowLeft /> Back</Button> : <span />}
           <div className="flex gap-2">
             {(key === "paye" || key === "pay" || key === "client") && <Button type="button" variant="outline" onClick={() => { setErr(""); if (key === "paye") setPaye({ ...paye, works: null }); if (step < STEPS.length - 1) setStep(step + 1); else finish() }}>Skip</Button>}
-            <Button type="submit">{step < STEPS.length - 1 ? "Next" : "Finish"}</Button>
+            <Button type="submit" disabled={moving}>{key === "role" && role === "owner" ? (moving ? "Opening…" : "Set up my pharmacy") : step < STEPS.length - 1 ? "Next" : "Finish"}</Button>
           </div>
         </div>
       </form>

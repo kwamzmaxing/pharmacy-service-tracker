@@ -157,7 +157,7 @@ export function BoardTab() {
       </Panel>
 
       {applicants.length > 0 && (
-        <Panel title="Applicants for your shifts" aside={plural(applicants.filter((i) => i.status === "pending").length, "waiting")}>
+        <Panel title="Applicants for your shifts" aside={`${applicants.filter((i) => i.status === "pending").length} waiting`}>
           <ul className="divide-y">{applicants.map((i) => <Row key={`${i.shiftId}_${i.uid}`} i={i} poster onDone={() => refreshBoard(me.uid)} />)}</ul>
           <p className="mt-2 text-[12.5px] text-muted-foreground">When you book someone, they’re sent your contact details and your message, and everyone else is told it’s gone.</p>
         </Panel>

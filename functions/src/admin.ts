@@ -69,11 +69,11 @@ async function wipe(uid: string) {
   const store = db()
   const refs: DocumentReference[] = [
     "users", "companies", "verifications", "boardAlerts", "pushTokens", "outboxQuota", "accountantRequests", "accountTypes",
-    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads",
+    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "employerLookups", "employerSetups",
   ].map((c) => store.doc(`${c}/${uid}`))
   const queries: [string, string][] = [
     ["feedback", "uid"], ["outbox", "uid"], ["errors", "uid"], ["boardInterests", "uid"], ["pharmacyReviews", "uid"],
-    ["boardShifts", "postedBy"], ["invoiceLinks", "owner"],
+    ["boardShifts", "postedBy"], ["heldShifts", "postedBy"], ["invoiceLinks", "owner"],
   ]
   for (const [c, field] of queries) {
     const snap = await store.collection(c).where(field, "==", uid).get()

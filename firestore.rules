@@ -167,13 +167,15 @@ service cloud.firestore {
         && str(request.resource.data.name, 120) && str(request.resource.data.contact, 120) && str(request.resource.data.email, 200)
         && request.resource.data.created == request.time;
       // Extra emails and the last reminder date are set by the server only (functions/src/company.ts)
-      allow update: if me(uid) && request.resource.data.keys().hasOnly(['name', 'contact', 'email', 'created', 'reminders', 'emails', 'lastReminder'])
+      // Shift setup ("setup": the pharmacy, WhatsApp number, usual rate) is saved by the server only (functions/src/employer.ts)
+      allow update: if me(uid) && request.resource.data.keys().hasOnly(['name', 'contact', 'email', 'created', 'reminders', 'emails', 'lastReminder', 'setup'])
         && str(request.resource.data.name, 120) && str(request.resource.data.contact, 120)
         && request.resource.data.get('email', null) == resource.data.get('email', null)
         && request.resource.data.get('created', null) == resource.data.get('created', null)
         && (!('reminders' in request.resource.data) || request.resource.data.reminders is bool)
         && request.resource.data.get('emails', null) == resource.data.get('emails', null)
-        && request.resource.data.get('lastReminder', null) == resource.data.get('lastReminder', null);
+        && request.resource.data.get('lastReminder', null) == resource.data.get('lastReminder', null)
+        && request.resource.data.get('setup', null) == resource.data.get('setup', null);
       match /invoices/{token} {
         allow read, delete: if me(uid);
         allow create, update: if me(uid) && token.size() >= 20 && token.size() <= 64
@@ -212,7 +214,8 @@ service cloud.firestore {
       allow delete: if me(uid);
     }
     match /boardShifts/{id} {
-      allow read: if verified();
+      // Verified accounts see the board; anyone sees their own posts (a pharmacy still being checked, for one)
+      allow read: if verified() || (signedIn() && resource.data.postedBy == request.auth.uid);
       allow delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
     }
     // Applications ("<shiftId>_<uid>"): the locum sees and can withdraw their own; a pharmacy or agency
@@ -220,6 +223,10 @@ service cloud.firestore {
     match /boardInterests/{id} {
       allow read: if signedIn() && (resource.data.uid == request.auth.uid || resource.data.posterUid == request.auth.uid || isAdmin());
       allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+    // Shifts a pharmacy posted while its details were being checked: listed by the server once it's verified
+    match /heldShifts/{id} {
+      allow read, delete: if signedIn() && (resource.data.postedBy == request.auth.uid || isAdmin());
     }
     // The original message and who listed the shift: only the person who posted it and the admin
     match /boardShiftPrivate/{id} {

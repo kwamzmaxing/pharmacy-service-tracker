@@ -15,7 +15,7 @@ const TONE: Record<InterestStatus, "pending" | "done" | "overdue"> = { pending: 
 const level = (i: Interest) => !i.shift.pmr ? "" : i.pmrUsed === false ? `hasn’t used ${i.shift.pmr}` : `${i.shift.pmr}: ${LEVELS.find((l) => l[0] === i.pmrLevel)?.[1] || "not answered"}`
 
 /** One application. `poster`: shown to the pharmacy or agency that posted the shift, rather than the admin. */
-export function Row({ i, onDone, poster = false }: { i: Interest; onDone: () => void; poster?: boolean }) {
+export function Row({ i, onDone, poster = false, after }: { i: Interest; onDone: () => void; poster?: boolean; after?: React.ReactNode }) {
   const [follow, setFollow] = useState(i.followUp || "")
   const [orig, setOrig] = useState<{ raw?: string; contact?: string | null } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -55,6 +55,7 @@ export function Row({ i, onDone, poster = false }: { i: Interest; onDone: () => 
         </>
       )}
       {i.status === "booked" && i.followUp && <p className="whitespace-pre-line text-muted-foreground">{poster ? "Sent to them: " : "Follow up with: "}{i.followUp}</p>}
+      {after}
     </li>
   )
 }

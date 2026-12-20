@@ -112,7 +112,7 @@ export async function wipeOwnRecords(uid: string) {
   await deleteDoc(doc(db, "pushTokens", uid)).catch(() => {})
   await deleteDoc(doc(db, "verifications", uid)).catch(() => {})
   // Shift board: applications, reviews, and shifts this person posted (with their original messages)
-  for (const [c, field] of [["boardInterests", "uid"], ["pharmacyReviews", "uid"], ["boardShifts", "postedBy"]] as const) {
+  for (const [c, field] of [["boardInterests", "uid"], ["pharmacyReviews", "uid"], ["boardShifts", "postedBy"], ["heldShifts", "postedBy"]] as const) {
     try {
       const snap = await getDocs(query(collection(db, c), where(field, "==", uid)))
       await Promise.all(snap.docs.map(async (d) => {

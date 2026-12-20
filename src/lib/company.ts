@@ -7,8 +7,10 @@ import { db } from "./firebase"
 import { addLinkEvent, type LinkDoc } from "./invoiceLinks"
 import { today } from "./model"
 import { call } from "./board"
+import { wipeOwnRecords } from "./cloud"
+import type { Setup } from "./employer"
 
-export type Company = { name: string; contact: string; email: string; reminders?: boolean; emails?: string[] }
+export type Company = { name: string; contact: string; email: string; reminders?: boolean; emails?: string[]; /** Shift posting, saved by the server (lib/employer.ts) */ setup?: Setup }
 /** One saved invoice: its link token, and whether this company has said it paid it. */
 export type Saved = { token: string; addedAt?: string; paidSent?: string; hidden?: boolean }
 /** A locum's invoice as the company sees it. `link` is null when the locum has withdrawn it. */
@@ -118,6 +120,8 @@ export async function deleteCompanyData(uid: string) {
     const s = await getDocs(collection(db, "companies", uid, c))
     await Promise.all(s.docs.map((d) => deleteDoc(d.ref).catch(() => {})))
   }
+  // Shift posting: held and posted shifts, and the pharmacy's verification
+  await wipeOwnRecords(uid).catch(() => {})
   await deleteDoc(doc(db, "companies", uid))
 }
 

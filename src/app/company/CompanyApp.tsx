@@ -23,6 +23,7 @@ import { readLink, type LinkDoc } from "@/lib/invoiceLinks"
 import type { Me } from "../ctx"
 import { Empty, Field, Ledger, Panel, Pill } from "../bits"
 import { Wordmark } from "../brand"
+import { CompanyShifts } from "./CompanyShifts"
 
 type View = "pay" | "locums" | "history"
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?"
@@ -32,6 +33,12 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
   const [invoices, setInvoices] = useState<CoInvoice[] | null>(null)
   const [reviews, setReviews] = useState<Record<string, Review>>({})
   const [view, setView] = useState<View>("pay")
+  // Shifts first for pharmacies that post them or have just signed up as an employer; invoices otherwise
+  const [section, setSection] = useState<"shifts" | "invoices">(() => {
+    let fresh = false
+    try { fresh = sessionStorage.getItem("pst_employer") === "1"; sessionStorage.removeItem("pst_employer") } catch { /* private mode */ }
+    return company.setup || fresh ? "shifts" : "invoices"
+  })
   const [settings, setSettings] = useState(false)
   // Invoices emailed to this account's address show up once the address is confirmed
   const [verified, setVerified] = useState(me.emailVerified)
@@ -90,10 +97,20 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
       </header>
 
       <main className="app-wrap grid gap-5 pt-6">
-        <div>
-          <h1 className="font-display text-[26px] font-medium leading-tight">{company.name}</h1>
-          <p className="text-[14px] text-muted-foreground">Invoices from locums who use KASA.Rx. Each one updates as the locum changes it or marks it paid.</p>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-display text-[26px] font-medium leading-tight">{company.name}</h1>
+            <p className="text-[14px] text-muted-foreground">{section === "shifts" ? "Post shifts for verified locums near you, and book the ones who apply." : "Invoices from locums who use KASA.Rx. Each one updates as the locum changes it or marks it paid."}</p>
+          </div>
+          <div role="tablist" aria-label="Account sections" className="flex rounded-full bg-secondary p-1">
+            {([["shifts", "Shifts"], ["invoices", "Invoices"]] as const).map(([k, l]) => (
+              <button key={k} role="tab" type="button" aria-selected={section === k} onClick={() => setSection(k)}
+                className={cn("rounded-full px-4 py-1.5 text-[13.5px] font-medium text-muted-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", section === k && "bg-card text-foreground")}>{l}</button>
+            ))}
+          </div>
         </div>
+
+        {section === "shifts" ? <CompanyShifts me={me} company={company} onCompany={onRenamed} /> : <>
 
         {!verified && me.email && (
           <div className="grid gap-2 rounded-xl bg-warn-tint px-5 py-4 text-[13.5px] text-warn sm:flex sm:items-center sm:justify-between">
@@ -144,6 +161,7 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
                 : <Panel><Empty title="No locums yet">Locums appear here once you’ve saved an invoice from them.</Empty></Panel>}
             </div>
           )}
+        </>}
       </main>
 
       {settings && <AccountDialog me={me} company={company} verified={verified} onRenamed={onRenamed} onClose={() => setSettings(false)} onDeleted={() => onLeave("Your company account was deleted.")} />}

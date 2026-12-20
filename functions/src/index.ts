@@ -14,6 +14,7 @@ export { readShift, findPharmacy, postShifts, registerInterest, updateInterest, 
 export { companySearch, companyLookup } from "./companies.js"
 export { lookupPayees } from "./payees.js"
 export { adminAccounts, setAccountKind, adminDeleteAccount } from "./admin.js"
+export { employerPharmacies, employerSetup } from "./employer.js"
 export { linkEventPush, addCompanyEmail, confirmCompanyEmail, removeCompanyEmail, syncCompanyInvoices, companyReminders } from "./company.js"
 
 initializeApp()

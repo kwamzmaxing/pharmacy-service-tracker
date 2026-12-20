@@ -75,7 +75,7 @@ export const findPharmacy = (name: string, postcode: string) =>
 /** Add the full postcode to a shift listed by area (the poster, the booked locum or the admin). */
 export const pinPharmacy = (shiftId: string, name: string, postcode: string) => call<unknown, Pharmacy>("pinPharmacy", { shiftId, name, postcode })
 export const postShifts = (shifts: (Omit<Draft, "pharmacy" | "problem" | "pharmacyName" | "address" | "postcode" | "area"> & { pharmacyId: string | null; area: string | null; postedAs: string | null })[], raw: string, contact: string | null, followUpBy: FollowUpBy) =>
-  call<unknown, { posted: number; skipped: number }>("postShifts", { shifts, raw, contact, followUpBy })
+  call<unknown, { posted: number; skipped: number; held?: number }>("postShifts", { shifts, raw, contact, followUpBy })
 export const registerInterest = (shiftId: string, pmrUsed: boolean | null, pmrLevel: string | null, message: string, phone: string) =>
   call<unknown, { status: string; contact: string | null }>("registerInterest", { shiftId, pmrUsed, pmrLevel, message, phone })
 export const updateInterest = (shiftId: string, uid: string, status: InterestStatus, followUp: string, closeShift = false) =>
