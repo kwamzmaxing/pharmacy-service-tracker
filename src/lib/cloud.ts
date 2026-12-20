@@ -89,11 +89,13 @@ export async function wipeVault(uid: string) {
 }
 
 /* ---------- the person (what the admin sees) ---------- */
-export type Person = { uid: string; name: string; email: string; created?: string; lastLogin?: string }
-export async function recordPerson(uid: string, p: { name: string; email: string; isNew: boolean }) {
+export type Person = { uid: string; name: string; email: string; created?: string; lastLogin?: string; role?: string }
+export async function recordPerson(uid: string, p: { name: string; email: string; isNew: boolean; role?: string }) {
   const now = new Date().toISOString()
-  await setDoc(doc(db, "users", uid), { name: p.name.slice(0, 120), email: p.email, lastLogin: now, ...(p.isNew ? { created: now } : {}) }, { merge: true })
+  await setDoc(doc(db, "users", uid), { name: p.name.slice(0, 120), email: p.email, lastLogin: now, ...(p.role ? { role: p.role } : {}), ...(p.isNew ? { created: now } : {}) }, { merge: true })
 }
+/** The role picked at sign-up or in Settings, so the admin can count pharmacists and others. Nothing else from the tracker. */
+export const recordRole = (uid: string, role: string) => setDoc(doc(db, "users", uid), { role }, { merge: true })
 export const forgetPerson = (uid: string) => deleteDoc(doc(db, "users", uid))
 /** Everything else stored under this person's ID: feedback, emails queued for the admin, the daily email count, crash reports. */
 export async function wipeOwnRecords(uid: string) {

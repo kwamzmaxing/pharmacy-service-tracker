@@ -13,7 +13,7 @@ import { isConfigured } from "@/config"
 import { auth, db } from "@/lib/firebase"
 import { waitForPendingWrites } from "firebase/firestore"
 import { followUpsDue, initials, newData, today, type Data } from "@/lib/model"
-import { getSettings, isAdmin as checkAdmin, myOutbox, openVault, recordPerson, type OutboxItem, type PublicSettings, type SaveProblem, type Vault } from "@/lib/cloud"
+import { getSettings, isAdmin as checkAdmin, myOutbox, openVault, recordPerson, recordRole, type OutboxItem, type PublicSettings, type SaveProblem, type Vault } from "@/lib/cloud"
 import { disconnect, GOOGLE_HELP, GoogleError, status as googleStatus, token as googleToken, type ConnStatus, type GoogleArea } from "@/lib/google"
 import { useCalendarSync } from "@/app/useCalendarSync"
 import { useInvoiceLinks } from "@/app/useInvoiceLinks"
@@ -340,7 +340,7 @@ export default function App() {
         setTimeout(() => setFollowOpen(true), 400)
       }
     }
-    recordPerson(u.uid, { name: d.profile.fullName || m.name, email: m.email, isNew }).catch(() => {})
+    recordPerson(u.uid, { name: d.profile.fullName || m.name, email: m.email, isNew, role: d.profile.role }).catch(() => {})
     unwatch.current?.()
     unwatch.current = vault.watch((next) => {
       dataRef.current = next
@@ -387,6 +387,9 @@ export default function App() {
     }
   }, [me])
   useEffect(() => { if (phase === "ready") refreshOutbox() }, [phase, refreshOutbox])
+  // The role they picked (locum, employed, student, not in pharmacy) goes on their admin list entry, for the admin's user counts
+  const role = data?.profile.role
+  useEffect(() => { if (phase === "ready" && me?.uid && role) recordRole(me.uid, role).catch(() => {}) }, [phase, me?.uid, role])
   // Reminders: hand the latest list to the service worker when data changes, and every 5 minutes while open
   useEffect(() => {
     if (phase !== "ready" || !data) return

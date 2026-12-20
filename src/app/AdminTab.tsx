@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { sendPasswordReset } from "@/lib/authService"
 import { Copy, ExternalLink, RefreshCw, Send, Sheet, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -10,6 +9,8 @@ import { listFeedback, listOutbox, listPeople, markOutbox, saveSettings, type Fe
 import { GOOGLE_HELP, GoogleError, hasToken, sendMail, writeSheet } from "@/lib/google"
 import { useApp } from "./ctx"
 import { AdminDashboard } from "./AdminDashboard"
+import { AccountHolders } from "./AccountHolders"
+import { listAccounts, type Account } from "@/lib/accounts"
 import { clearError, listErrors, type ErrorReport } from "@/lib/errors"
 import { applyRetention } from "@/lib/retention"
 import { listRequests, markEmailed, requestEmail, setRequestStatus, type AccountantRequest, type RequestStatus } from "@/lib/accountant"
@@ -33,6 +34,7 @@ async function sendOne(o: OutboxItem, hint: string) {
 export function AdminTab() {
   const { me, settings, setSettings, google, connect, data } = useApp()
   const [people, setPeople] = useState<Person[]>([])
+  const [accounts, setAccounts] = useState<Account[] | null | undefined>(undefined)
   const [feedback, setFeedback] = useState<Feedback[]>([])
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const [loading, setLoading] = useState(true)
@@ -41,8 +43,9 @@ export function AdminTab() {
   const reload = useCallback(async () => {
     setLoading(true)
     try {
-      const [p, f, o] = await Promise.all([listPeople(), listFeedback(), listOutbox()])
-      setPeople(p); setFeedback(f); setOutbox(o)
+      // Account types come from the server; if that isn't published yet the plain list still shows
+      const [p, f, o, a] = await Promise.all([listPeople(), listFeedback(), listOutbox(), listAccounts().catch(() => null)])
+      setPeople(p); setFeedback(f); setOutbox(o); setAccounts(a)
     } catch {
       toast.error("Couldn’t load admin data. Check your connection, and that your admin entry exists (see SETUP.md).")
     } finally {
@@ -87,17 +90,6 @@ export function AdminTab() {
       reload()
     }
   }
-  async function resetFor(p: Person) {
-    setBusy("reset-" + p.uid)
-    try {
-      await sendPasswordReset(p.email)
-      toast.success(`Password-reset link sent to ${p.email}`)
-    } catch {
-      toast.error("Couldn’t send the reset link. Check the address and your connection.")
-    } finally {
-      setBusy("")
-    }
-  }
   async function syncSheet() {
     setBusy("sheet")
     try {
@@ -129,7 +121,7 @@ export function AdminTab() {
       <p className="rounded-xl bg-secondary/60 px-4 py-3 text-[12.5px] text-muted-foreground">
         Admin only works when you log in with Google, so your Google 2-Step Verification protects it. Logging in with a password gives an ordinary account.
       </p>
-      <AdminDashboard people={people} feedback={feedback} outbox={outbox} />
+      <AdminDashboard people={people} feedback={feedback} outbox={outbox} accounts={accounts} />
       <BoardAdmin />
       <HmrcAdmin d={data} />
 
@@ -188,34 +180,7 @@ export function AdminTab() {
         )}
       </Panel>
 
-      <Panel title="Account holders" aside={`${people.length} total`}>
-        {loading ? <p className="text-[13px] text-muted-foreground">Loading…</p> : !people.length ? (
-          <Empty title="No accounts yet">People appear here when they create an account or next log in.</Empty>
-        ) : (
-          <div className="-mx-1 overflow-x-auto">
-            <table className="w-full min-w-[480px] text-[13px]">
-              <thead>
-                <tr className="text-left text-[11px] uppercase tracking-[0.06em] text-muted-foreground">
-                  <th className="px-1 py-2 font-bold">Name</th><th className="px-1 py-2 font-bold">Email</th><th className="px-1 py-2 font-bold">Last log-in</th><th />
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {people.map((p) => (
-                  <tr key={p.uid}>
-                    <td className="px-1 py-2 font-semibold">{p.name || "—"}</td>
-                    <td className="px-1 py-2">{p.email}</td>
-                    <td className="num px-1 py-2">{when(p.lastLogin)}</td>
-                    <td className="px-1 py-2 text-right">
-                      <Button size="sm" variant="ghost" className="h-7 text-brand-ink" disabled={!!busy || !p.email} onClick={() => resetFor(p)}>{busy === "reset-" + p.uid ? "Sending…" : "Send reset link"}</Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className="mt-3 text-[12.5px] text-muted-foreground">Passwords are never stored or shown. A reset link lets the person choose a new password; their data is kept.</p>
-      </Panel>
+      <AccountHolders people={people} accounts={accounts} loading={loading} onChanged={reload} />
 
       <AccountantPanel />
 

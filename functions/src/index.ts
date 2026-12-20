@@ -12,6 +12,7 @@ export { hmrcStart, hmrcFinish, hmrcStatus, hmrcDisconnect, hmrcCall, hmrcTestUs
 export { readShift, findPharmacy, postShifts, registerInterest, updateInterest, pinPharmacy, shiftAlerts, verificationEmails } from "./board.js"
 export { companySearch, companyLookup } from "./companies.js"
 export { lookupPayees } from "./payees.js"
+export { adminAccounts, setAccountKind, adminDeleteAccount } from "./admin.js"
 export { linkEventPush, addCompanyEmail, confirmCompanyEmail, removeCompanyEmail, syncCompanyInvoices, companyReminders } from "./company.js"
 
 initializeApp()

@@ -8,13 +8,44 @@ import { listErrors, type ErrorReport } from "@/lib/errors"
 import type { Feedback, OutboxItem, Person } from "@/lib/cloud"
 import { Panel } from "./bits"
 import { Donut, type Slice } from "./charts"
+import { KIND_LABEL, type Account, type AccountKind } from "@/lib/accounts"
 import { ActivityList, BarList, Change, LineChart, StatCard, pctChange, type Activity } from "./dashCharts"
 
 const DAY = 86_400_000
 const ms = (iso?: string) => (iso ? new Date(iso).getTime() : 0)
 const count = (n: number) => n.toLocaleString("en-GB")
 
-export function AdminDashboard({ people, feedback, outbox }: { people: Person[]; feedback: Feedback[]; outbox: OutboxItem[] }) {
+/** Accounts of each kind. null: the list couldn't be loaded (for example the server functions aren't published yet). */
+function WhoUses({ accounts }: { accounts: Account[] | null | undefined }) {
+  if (accounts === undefined) return null
+  // Admin log-ins (yours) aren't users, so they're left out of the counts
+  const users = (accounts || []).filter((a) => !a.admin)
+  const of = (k: AccountKind) => users.filter((a) => a.kind === k)
+  const n = users.length
+  const share = (x: number) => (n ? `${Math.round((x / n) * 100)}% of ${count(n)}` : "No accounts yet")
+  const students = of("pharmacist").filter((a) => a.why === "Student or trainee").length
+  const companies = of("employer").filter((a) => a.company).length
+  return (
+    <section aria-labelledby="who-uses">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 id="who-uses" className="text-[15px] font-semibold">Who uses KASA.Rx</h3>
+        <span className="text-[12px] text-muted-foreground">{accounts ? `${count(n)} accounts, company accounts included, admin log-ins left out` : ""}</span>
+      </div>
+      {!accounts ? (
+        <p className="rounded-lg border border-dashed p-3 text-[13px] text-muted-foreground">Couldn’t load the account types. They come from the server, so they appear once its latest update is published.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <StatCard label={KIND_LABEL.pharmacist} value={count(of("pharmacist").length)} foot={<span className="text-[12px] text-muted-foreground">{share(of("pharmacist").length)}{students ? ` · ${count(students)} student${students === 1 ? "" : "s"} or trainee${students === 1 ? "" : "s"}` : ""}</span>} />
+          <StatCard label={KIND_LABEL.employer} value={count(of("employer").length)} foot={<span className="text-[12px] text-muted-foreground">{share(of("employer").length)}{companies ? ` · ${count(companies)} company account${companies === 1 ? "" : "s"}` : ""}</span>} />
+          <StatCard label={KIND_LABEL.other} value={count(of("other").length)} foot={<span className="text-[12px] text-muted-foreground">{share(of("other").length)}</span>} />
+          <StatCard label={KIND_LABEL.unknown} value={count(of("unknown").length)} foot={<span className="text-[12px] text-muted-foreground">Older accounts that haven’t picked yet. Set one by hand in Account holders</span>} />
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function AdminDashboard({ people, feedback, outbox, accounts }: { people: Person[]; feedback: Feedback[]; outbox: OutboxItem[]; accounts?: Account[] | null }) {
   const [requests, setRequests] = useState<AccountantRequest[]>([])
   const [errors, setErrors] = useState<ErrorReport[]>([])
   const [hot, setHot] = useState<string | null>(null)
@@ -88,6 +119,8 @@ export function AdminDashboard({ people, feedback, outbox }: { people: Person[];
         <StatCard label="Emails waiting for you" value={count(waiting)} foot={<span className="text-[12px] text-muted-foreground">{waiting ? "Check and send below" : "Nothing to send"}</span>} alert={waiting > 0} />
         <StatCard label="Crash reports this week" value={count(crashes7)} foot={<span className="text-[12px] text-muted-foreground">{count(errors.length)} kept · see Crash reports below</span>} alert={crashes7 > 0} />
       </div>
+
+      <WhoUses accounts={accounts} />
 
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Panel title="Account holders over time" aside="Last 12 months">

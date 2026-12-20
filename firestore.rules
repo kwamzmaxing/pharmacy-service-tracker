@@ -29,12 +29,14 @@ service cloud.firestore {
     }
     function today() { return math.floor(request.time.toMillis() / 86400000); }
 
-    // The person's name/email for the admin list; only they can change it.
+    // The person's name/email (and the role they picked) for the admin list; only they can change it.
+    // accountTypes/{uid} (a type the admin set by hand) has no rule: only the server functions use it.
     match /users/{uid} {
       allow read: if me(uid) || isAdmin();
       allow create, update: if me(uid)
-        && request.resource.data.keys().hasOnly(['name', 'email', 'created', 'lastLogin'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'created', 'lastLogin', 'role'])
         && str(request.resource.data.name, 120)
+        && (!('role' in request.resource.data) || request.resource.data.role in ['locum', 'employed', 'student', 'money'])
         && request.resource.data.email == request.auth.token.email;
       allow delete: if me(uid);
 
