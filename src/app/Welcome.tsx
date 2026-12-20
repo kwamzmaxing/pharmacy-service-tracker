@@ -7,6 +7,7 @@ import { tidyAccountNumber, tidySortCode, uid, type Role } from "@/lib/model"
 import { ROLES, generalServices, goalsFor, lingo, sectionsFor, startGoals, type Goal } from "@/lib/loadout"
 import { useApp } from "./ctx"
 import { AreaField, Field } from "./bits"
+import { PayeStep, payeProblem, payeStart, savePaye } from "./WelcomePaye"
 
 export function Welcome({ onDone }: { onDone: () => void }) {
   const { data, me, commit } = useApp()
@@ -15,8 +16,13 @@ export function Welcome({ onDone }: { onDone: () => void }) {
   const [goals, setGoals] = useState<Goal[]>(role ? startGoals(role) : [])
   const L = lingo({ role: role ?? undefined })
   const invoicing = goals.includes("invoices")
-  const STEPS = ["About you", "What for", "Your name", ...(invoicing ? ["Getting paid", `First ${L.place}`] : [])]
-  const key = ["role", "goals", "you", "pay", "client"][step]
+  // Pharmacy owners and employers aren't asked about a PAYE job
+  const askPaye = role !== "owner"
+  const KEYS = ["role", "goals", ...(askPaye ? ["paye"] : []), "you", ...(invoicing ? ["pay", "client"] : [])]
+  const NAMES: Record<string, string> = { role: "About you", goals: "What for", paye: "PAYE", you: "Your name", pay: "Getting paid", client: `First ${L.place}` }
+  const STEPS = KEYS.map((k) => NAMES[k])
+  const key = KEYS[step]
+  const [paye, setPaye] = useState(() => payeStart(data.profile, role))
   const [f, setF] = useState({
     fullName: data.profile.fullName || me.name || "",
     preferredName: data.profile.preferredName || "",
@@ -33,6 +39,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
     setErr("")
     if (key === "role" && !role) return setErr("Choose the one closest to you. You can change it later in Settings.")
     if (key === "goals" && !goals.length) return setErr("Pick at least one. You can change these later in Settings.")
+    if (key === "paye") { const why = payeProblem(paye); if (why) return setErr(why) }
     if (key === "you" && !f.fullName.trim()) return setErr(invoicing ? "Enter your name as it should appear on invoices." : "Enter your name.")
     if (key === "pay" && f.sortCode.trim() && !tidySortCode(f.sortCode)) return setErr("A sort code is 6 digits, like 12-34-56.")
     if (key === "pay" && f.accountNumber.trim() && !tidyAccountNumber(f.accountNumber)) return setErr("An account number is 6 to 8 digits (most are 8), with no letters.")
@@ -48,6 +55,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         const s = sectionsFor(role, goals)
         if (s) p.sections = s; else delete p.sections
       }
+      if (askPaye) savePaye(paye, p)
       p.fullName = f.fullName.trim()
       p.preferredName = f.preferredName.trim().slice(0, 40)
       p.tradingName = f.tradingName.trim()
@@ -107,7 +115,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
             <div role="radiogroup" aria-label="What best describes you?" className="grid gap-2">
               {ROLES.map((r) => (
                 <button key={r.role} type="button" role="radio" aria-checked={role === r.role}
-                  onClick={() => { setRole(r.role); setGoals(startGoals(r.role)); setErr("") }}
+                  onClick={() => { setRole(r.role); setGoals(startGoals(r.role)); setErr(""); if (!paye.works && r.role === "employed") setPaye({ ...paye, works: "yes" }) }}
                   className={cn("flex items-start gap-3 rounded-xl border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     role === r.role ? "border-foreground bg-secondary" : "hover:bg-secondary/60")}>
                   <span className={cn("mt-0.5 flex size-5 flex-none items-center justify-center rounded-full border", role === r.role && "border-foreground bg-foreground text-background")}>{role === r.role && <Check className="size-3" />}</span>
@@ -144,6 +152,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
             )}
           </>
         )}
+        {key === "paye" && <PayeStep a={paye} set={(a) => { setPaye(a); setErr("") }} role={role} />}
         {key === "you" && (
           <>
             <div>
@@ -184,7 +193,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           {step > 0 ? <Button type="button" variant="ghost" onClick={() => { setErr(""); setStep(step - 1) }}><ArrowLeft /> Back</Button> : <span />}
           <div className="flex gap-2">
-            {step > 2 && <Button type="button" variant="outline" onClick={() => (step < STEPS.length - 1 ? setStep(step + 1) : finish())}>Skip</Button>}
+            {(key === "paye" || key === "pay" || key === "client") && <Button type="button" variant="outline" onClick={() => { setErr(""); if (key === "paye") setPaye({ ...paye, works: null }); if (step < STEPS.length - 1) setStep(step + 1); else finish() }}>Skip</Button>}
             <Button type="submit">{step < STEPS.length - 1 ? "Next" : "Finish"}</Button>
           </div>
         </div>
