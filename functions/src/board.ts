@@ -13,7 +13,8 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore"
 import { logger } from "firebase-functions"
 import nodemailer from "nodemailer"
-import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, rateProblem, type ShiftDraft } from "./boardParse.js"
+import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, hasPhone, shiftProblem, type PostShift } from "./boardParse.js"
+export { hasPhone, shiftProblem, type PostShift } from "./boardParse.js"
 import { districtOf, km, nameScore, odsRecord, outcodeGeo, pharmaciesAt, pharmaciesIn, postcodeGeo, tidyOutcode, tidyPostcode, type Pharmacy } from "./pharmacies.js"
 
 export const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY")
@@ -217,17 +218,6 @@ export const findPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY
 const FOLLOW = ["kasa", "contact", "poster"] as const
 type Follow = (typeof FOLLOW)[number]
 /** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
-export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v || "")
-export type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null }
-/** The checks every shift must pass (date, times, the £30-an-hour minimum), before anything is looked up. */
-export function shiftProblem(s: PostShift, today = todayUK()) {
-  const last = addDays(today, 180)
-  if (!s.date || s.date < today || s.date > last) return "Each shift needs a date from today to six months ahead."
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) return "Each shift needs a start and end time."
-  // The community minimum: nothing under £30 an hour is listed
-  const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
-  return low ? `${ukDate(s.date)}: ${low}` : null
-}
 /** A pharmacy (an employer account) whose details are waiting to be checked: its shifts are held, not refused. */
 async function pendingEmployer(uid: string) {
   const [v, c] = await Promise.all([db().doc(`verifications/${uid}`).get(), db().doc(`companies/${uid}`).get()])

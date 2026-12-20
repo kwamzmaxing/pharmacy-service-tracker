@@ -98,3 +98,19 @@ export function rateProblem(s: { start: string; end: string; breakMins?: number 
   if (r < MIN_RATE) return `This works out at £${r.toFixed(2)} an hour. Shifts on KASA.Rx must pay at least £${MIN_RATE} an hour, so it can’t be listed.`
   return null
 }
+
+/** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
+export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v || "")
+export type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null }
+const todayUK = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })
+const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const ukDate = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+/** The checks every shift must pass (date, times, the £30-an-hour minimum), before anything is looked up. */
+export function shiftProblem(s: PostShift, today = todayUK()) {
+  const last = addDays(today, 180)
+  if (!s.date || s.date < today || s.date > last) return "Each shift needs a date from today to six months ahead."
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) return "Each shift needs a start and end time."
+  // The community minimum: nothing under £30 an hour is listed
+  const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
+  return low ? `${ukDate(s.date)}: ${low}` : null
+}

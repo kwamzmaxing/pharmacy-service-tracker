@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { setupProblem } from "../../../functions/src/employer"
-import { shiftProblem } from "../../../functions/src/board"
+import { setupProblem } from "../../../functions/src/employerParse"
+import { shiftProblem } from "../../../functions/src/boardParse"
 import { contactLine, waLink } from "../employer"
 
 describe("employer setup", () => {
