@@ -43,7 +43,7 @@ export type Interest = {
   status: InterestStatus; followUp: string | null; at: Date | null
   mode?: FollowUpBy; contact?: string | null; posterUid?: string | null
   shift: { id: string; pharmacyName: string; postcode: string; town: string; date: string; start: string; end: string; pmr: string | null
-    address?: string; breakMins?: number; rate?: number | null; rateType?: "hourly" | "day"; approx?: boolean }
+    address?: string; pharmacyId?: string | null; breakMins?: number; rate?: number | null; rateType?: "hourly" | "day"; approx?: boolean }
 }
 export type Review = { id: string; pharmacyId: string; uid: string; name: string; stars: number; tips: string; paidDays: number | null; at: Date | null }
 

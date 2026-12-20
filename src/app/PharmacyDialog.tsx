@@ -2,7 +2,7 @@
 // (stars, things to know, how long it took to pay), and your own review.
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { BadgeCheck, Star } from "lucide-react"
+import { BadgeCheck, ChartNoAxesColumn, ChevronDown, Star } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +14,7 @@ import { fmtDate, isoOf, plural } from "@/lib/model"
 import { useApp } from "./ctx"
 import { Stars } from "./BoardTab"
 import { refreshBoard } from "./useBoard"
+import { InsightsPanel } from "./PharmacyInsights"
 
 /** "Alex Morgan" → "Alex M." */
 const shortName = (n: string) => { const [a, b] = n.trim().split(/\s+/); return (b ? `${a} ${b[0]}.` : a || "A locum").slice(0, 60) }
@@ -62,6 +63,16 @@ export function PharmacyDialog({ pharmacyId, onClose }: { pharmacyId: string; on
             <span className="text-muted-foreground">{s.paidDays !== null ? `Locums say it pays in about ${plural(s.paidDays, "day")}` : "No one has said how long it takes to pay yet"}</span>
           </> : <span className="text-muted-foreground">No reviews yet. Be the first to say how it was to work here.</span>}
         </section>
+
+        {p?.odsCode && (
+          <details className="group rounded-xl border px-3.5 py-2.5">
+            <summary className="flex cursor-pointer list-none items-center justify-between text-[14px] font-semibold">
+              <span className="flex items-center gap-2"><ChartNoAxesColumn className="size-4" aria-hidden />Pharmacy insights: NHS figures</span>
+              <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <div className="pt-3"><InsightsPanel code={p.odsCode} /></div>
+          </details>
+        )}
 
         {reviews.filter((r) => r.uid !== me.uid).length > 0 && (
           <ul className="grid gap-2.5">

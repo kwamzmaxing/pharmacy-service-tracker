@@ -20,6 +20,8 @@ export function addBooked(d: Data, list: Interest[]) {
       client = { id: uid(), name, contact: "", email: "", phone: "", address: [s.address, s.town, s.postcode].filter(Boolean).join(", "), notes: "Added from Find a shift", created: new Date().toISOString() }
       d.clients.push(client)
     }
+    // The pharmacy on the NHS register, so its reviews and Pharmacy insights can be found from My shifts
+    if (!client.pharmacyId && s.pharmacyId && !s.approx) client.pharmacyId = s.pharmacyId
     d.shifts.push({
       id: uid(), date: s.date, start: s.start, end: s.end, breakMins: s.breakMins || 0, clientId: client.id,
       pay: s.rateType === "day" ? "fixed" : "hourly", rate: typeof s.rate === "number" ? s.rate : 0,
@@ -40,7 +42,7 @@ export function useBookedShifts() {
     const added = new Set(data.profile.boardAdded || [])
     const fresh = board.interests.filter((i) => i.status === "booked" && !added.has(i.shift.id) && !data.shifts.some((x) => x.boardId === i.shift.id))
       // Older applications kept less of the shift: fill in the pay and break from the board
-      .map((i) => { const b = board.shifts.find((x) => x.id === i.shift.id); return b ? { ...i, shift: { ...i.shift, address: b.address, breakMins: b.breakMins, rate: b.rate, rateType: b.rateType } } : i })
+      .map((i) => { const b = board.shifts.find((x) => x.id === i.shift.id); return b ? { ...i, shift: { ...i.shift, address: b.address, breakMins: b.breakMins, rate: b.rate, rateType: b.rateType, pharmacyId: b.pharmacyId } } : i })
     // A shift listed by area that now has its pharmacy: update the pharmacy saved with it
     const pinned = board.interests.filter((i) => i.status === "booked" && i.shift.approx === false && i.shift.address && (() => {
       const c = data.clients.find((c) => c.id === data.shifts.find((x) => x.boardId === i.shift.id)?.clientId)

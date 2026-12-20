@@ -3,13 +3,15 @@
 import { compactUI } from "@/lib/compact"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Bus, Car, CalendarCheck2, CalendarPlus, Navigation, ChevronLeft, ChevronRight, Download, ExternalLink, MoreHorizontal, NotebookPen, Pencil, Plus, RefreshCw, Search } from "lucide-react"
+import { Bus, Car, CalendarCheck2, CalendarPlus, Navigation, ChevronLeft, ChevronRight, Download, ExternalLink, ChartNoAxesColumn, MoreHorizontal, NotebookPen, Pencil, Plus, RefreshCw, Search } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
 import { addDays, fmtDate, money, monthLabel, parseISO, plural, today, type Shift } from "@/lib/model"
 import { shiftTakeHome } from "@/lib/taxPlan"
+import { InsightsDialog } from "./PharmacyInsights"
+import { odsOf } from "@/lib/insights"
 import { GOOGLE_HELP, GoogleError, hasToken, listEvents, type GoogleEvent } from "@/lib/google"
 import { saveFile } from "@/lib/store"
 import {
@@ -267,6 +269,9 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
   const done = shiftTimes(s).end <= new Date()
   const synced = !!s.gcalId && !needsSync(data, s)
   const travel = useTravel(s)
+  const [insights, setInsights] = useState(false)
+  const client = data.clients.find((c) => c.id === s.clientId)
+  const postcode = /[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i.exec(client?.address || s.place || "")?.[0] || ""
   return (
     <li className="flex items-center gap-3 py-2.5">
       <button type="button" onClick={onEdit} className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
@@ -296,6 +301,7 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
         <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8 text-muted-foreground" aria-label={`More for ${placeName(data, s)} on ${fmtDate(s.date)}`}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={onEdit}><Pencil /> Edit</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setInsights(true)}><ChartNoAxesColumn /> Pharmacy insights</DropdownMenuItem>
           <DropdownMenuSeparator />
           {!done && <>
             <DropdownMenuItem asChild><a href={travel.links.google} target="_blank" rel="noopener noreferrer"><Navigation /> Directions in Google Maps</a></DropdownMenuItem>
@@ -307,6 +313,7 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
           <DropdownMenuItem onSelect={() => saveFile(`shift-${s.date}.ics`, new Blob([icsFile(data, [s])], { type: "text/calendar;charset=utf-8" }))}><Download /> Calendar file (.ics)</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {insights && <InsightsDialog code={odsOf(client?.pharmacyId)} query={[client?.name || s.place || "", postcode].filter(Boolean).join(" ")} onClose={() => setInsights(false)} />}
     </li>
   )
 }
