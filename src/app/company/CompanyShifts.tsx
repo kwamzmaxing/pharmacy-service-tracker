@@ -233,7 +233,7 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
         </Panel>
 
         <Panel title="3. Your usual shift">
-          <div className="grid gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr_1fr]">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <div className="grid gap-1"><L htmlFor="e-rate">Usual rate (£)</L><Input id="e-rate" inputMode="decimal" value={f.rate} onChange={set("rate")} placeholder={f.rateType === "day" ? "e.g. 320" : "e.g. 40"} className="h-11 bg-field" /></div>
             <div className="grid gap-1"><L htmlFor="e-rt">Paid</L>
               <Select value={f.rateType} onValueChange={(x) => setF({ ...f, rateType: x as "hourly" | "day" })}>
@@ -305,7 +305,7 @@ function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
             </ul>
           )}
         </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_2fr_2fr]">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <div className="grid gap-1"><L htmlFor="p-st">Start</L><Input id="p-st" type="time" value={f.start} onChange={set("start")} className="h-11 bg-field" /></div>
           <div className="grid gap-1"><L htmlFor="p-en">Finish</L><Input id="p-en" type="time" value={f.end} onChange={set("end")} className="h-11 bg-field" /></div>
           <div className="grid gap-1"><L htmlFor="p-br">Break (mins)</L><Input id="p-br" inputMode="numeric" value={f.breakMins} onChange={set("breakMins")} className="h-11 bg-field" /></div>
