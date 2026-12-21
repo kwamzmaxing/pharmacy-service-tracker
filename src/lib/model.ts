@@ -209,7 +209,8 @@ export type OtherIncome = { id: string; date: string; amount: number; kind: Inco
  * `history`: what they've recorded putting in, by month. The order of goals is their priority: when money
  * is tight, goals higher up the list are funded first.
  */
-export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; history?: GoalPayment[] }
+/** `rate`: the yearly interest rate (AER, %) of the account it's saved in, if they give one. */
+export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; rate?: number; history?: GoalPayment[] }
 export type GoalPayment = { id: string; ym: string; amount: number }
 /**
  * Something they owe: what's left, the yearly interest rate (APR, %) and what they pay each month.
@@ -337,6 +338,7 @@ function normBudget(raw: any): Budget {
   b.moved = b.moved && typeof b.moved === "object" ? b.moved : {}
   b.outgoings = Array.isArray(b.outgoings) ? b.outgoings : []
   b.goals = Array.isArray(b.goals) ? b.goals.slice(0, 8) : []
+  for (const g of b.goals) if (g && g.rate !== undefined) { const r = Number(g.rate); if (r > 0 && r <= 25) g.rate = Math.round(r * 100) / 100; else delete g.rate }
   const ymOk = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}$/.test(v)
   const pos = (v: unknown) => Math.max(0, Number(v) || 0)
   if (b.debts !== undefined) b.debts = Array.isArray(b.debts) ? b.debts.filter((x) => x && typeof x.id === "string").slice(0, 10).map((x) => {

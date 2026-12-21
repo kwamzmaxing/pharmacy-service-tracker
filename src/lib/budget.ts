@@ -258,10 +258,36 @@ export function goalMonths(g: SavingsGoal, ym: string) {
   return Math.max(1, ymIndex(g.by) - ymIndex(ym))
 }
 export const goalLeft = (g: SavingsGoal) => Math.max(0, num(g.target) - num(g.saved))
-/** What to put away each month to reach the goal by its date (rounded up to the penny). */
+/**
+ * Interest on a goal's account: the monthly growth from its yearly rate (AER), (1 + AER)^(1/12) − 1, so
+ * twelve months of it make the AER. An estimate: it assumes the rate stays the same, each month's payment
+ * goes in at the start of the month, and nothing is taken off for tax.
+ */
+const pence = (n: number) => Math.round(n * 100) / 100
+export const monthlyGrowth = (aer?: number) => { const a = Math.min(25, num(aer)); return a > 0 ? Math.pow(1 + a / 100, 1 / 12) - 1 : 0 }
+/** The balance after `n` months of paying `perMonth` in at the start of each month, with interest. */
+export function goalBalance(g: Pick<SavingsGoal, "saved" | "rate">, perMonth: number, n: number) {
+  const r = monthlyGrowth(g.rate), s = num(g.saved), p = Math.max(0, perMonth)
+  if (r === 0) return pence(s + p * n)
+  const f = Math.pow(1 + r, n)
+  return pence(s * f + p * (1 + r) * (f - 1) / r)
+}
+/** What to put away each month to reach the goal by its date (rounded up to the penny), counting interest if a rate is given. */
 export function goalMonthly(g: SavingsGoal, ym: string) {
   const left = goalLeft(g)
-  return left > 0 ? Math.ceil((left / goalMonths(g, ym)) * 100) / 100 : 0
+  if (left <= 0) return 0
+  const n = goalMonths(g, ym), r = monthlyGrowth(g.rate)
+  if (r === 0) return Math.ceil((left / n) * 100) / 100
+  const f = Math.pow(1 + r, n)
+  const need = num(g.target) - num(g.saved) * f
+  return need <= 0 ? 0 : Math.ceil((need / ((1 + r) * (f - 1) / r)) * 100) / 100
+}
+/** With a rate: what the goal's account would hold by its date at `perMonth`, and how much of that is interest. */
+export function goalInterest(g: SavingsGoal, perMonth: number, ym: string) {
+  if (!monthlyGrowth(g.rate)) return null
+  const n = goalMonths(g, ym)
+  const balance = goalBalance(g, perMonth, n)
+  return { balance, interest: pence(Math.max(0, balance - num(g.saved) - Math.max(0, perMonth) * n)), months: n }
 }
 /** What goes in each month: their own amount if they've set one, otherwise what's needed to reach it on time. */
 export function goalPlanned(g: SavingsGoal, ym: string) {
@@ -312,8 +338,17 @@ export function goalBehind(g: SavingsGoal, ym: string) {
 }
 /** The month a goal would be reached at a given monthly amount, or null if that's nothing. */
 export function goalReachedBy(g: SavingsGoal, perMonth: number, ym: string) {
-  if (perMonth <= 0.005) return null
-  const i = ymIndex(ym) + Math.ceil(goalLeft(g) / perMonth)
+  const r = monthlyGrowth(g.rate)
+  if (perMonth <= 0.005 && (r === 0 || num(g.saved) <= 0)) return null
+  let k: number
+  if (r === 0) k = Math.ceil(goalLeft(g) / perMonth)
+  else {
+    // Month by month (at most 50 years): this month's payment goes in, then a month's interest is added
+    let bal = num(g.saved); k = 0
+    while (bal + 0.005 < num(g.target) && k < 600) { bal = (bal + Math.max(0, perMonth)) * (1 + r); k++ }
+    if (k >= 600) return null
+  }
+  const i = ymIndex(ym) + k
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`
 }
 

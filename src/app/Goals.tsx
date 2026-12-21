@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, Briefcase, Check, PiggyBank, Plus, T
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { money, monthLabel, today, uid, type Budget, type Data, type SavingsGoal } from "@/lib/model"
-import { goalBehind, goalLeft, goalPace, goalMonthly, goalMonths, goalPlanned, goalReachedBy, shiftCosts, shiftsForGoal, typicalShift, type Plan } from "@/lib/budget"
+import { goalBehind, goalInterest, goalLeft, goalPace, goalMonthly, goalMonths, goalPlanned, goalReachedBy, shiftCosts, shiftsForGoal, typicalShift, type Plan } from "@/lib/budget"
 import { shiftTakeHome } from "@/lib/taxPlan"
 import { cn } from "@/lib/utils"
 import { Panel } from "./bits"
@@ -76,7 +76,7 @@ export function GoalsPanel({ goals, setB, ask, plan, usesList }: {
           )}
         </>
       )}
-      <p className="mt-4 text-[12.5px] text-muted-foreground">The monthly amount is what’s left to save, split evenly over the months before your date, unless you set your own. It assumes you put in the same each month and doesn’t include any interest. A guide, not financial advice.</p>
+      <p className="mt-4 text-[12.5px] text-muted-foreground">The monthly amount is what’s left to save, split evenly over the months before your date, unless you set your own. It assumes you put in the same each month. If you add the account’s interest rate (AER), it counts the interest too, as if the rate stays the same and before any tax. A guide, not financial advice.</p>
     </Panel>
   )
 }
@@ -106,6 +106,8 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
   const ownReach = own ? goalReachedBy(g, need, from) : null
   const behind = goalBehind(g, ym)
   const pace = goalPace(g, ym)
+  const rate = Number(g.rate) || 0
+  const growth = rate > 0 && left > 0 && !passed ? goalInterest(g, need, from) : null
   const history = [...(g.history || [])].sort((a, b) => b.ym.localeCompare(a.ym))
   const addPayment = (amount: number) => {
     const a = r2(Math.min(amount, left))
@@ -128,7 +130,7 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
           <Trash2 />
         </Button>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <label className="grid gap-1 text-[12.5px] text-muted-foreground">Goal<AmountBox value={target} label={`${label}: goal amount`} onSave={(v) => update((q) => void (q.target = v))} /></label>
         <label className="grid gap-1 text-[12.5px] text-muted-foreground">Saved so far<AmountBox value={saved} label={`${label}: saved so far`} onSave={(v) => update((q) => void (q.saved = v))} /></label>
         <div className="grid gap-1 text-[12.5px] text-muted-foreground">
@@ -143,6 +145,10 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
         </div>
         <label className="grid gap-1 text-[12.5px] text-muted-foreground">Each month (optional)
           <AmountBox value={Number(g.monthly) || 0} placeholder="auto" label={`${label}: your own monthly amount`} onSave={(v) => update((q) => void (q.monthly = v > 0 ? v : undefined))} />
+        </label>
+        <label className="grid gap-1 text-[12.5px] text-muted-foreground">Interest rate (optional)
+          <AmountBox value={rate} unit="%" placeholder="AER" label={`${label}: the account’s interest rate (AER)`}
+            onSave={(v) => update((q) => { if (v > 0 && v <= 25) q.rate = Math.round(v * 100) / 100; else delete q.rate })} />
         </label>
       </div>
 
@@ -160,10 +166,17 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
               {ownReach && ownReach > g.by && <span className="block text-[12.5px] text-warn">That’s after {monthLabel(g.by)}. To get there on time it’s {money(auto)} a month.</span>}
               {ownReach && ownReach <= g.by && auto > 0 && <span className="block text-[12.5px] text-muted-foreground">On time needs {money(auto)} a month, so you’re ahead.</span>}
             </p>
+          ) : need <= 0 && rate > 0 && !passed ? (
+            <p className="text-[13.5px]">At {rate}% interest, what you’ve saved should grow to {money(target)} by {monthLabel(g.by)} without putting more in, if the rate stays the same.</p>
           ) : (
             <p className="text-[13.5px]">
               {from !== ym ? "From next month, put" : "Put"} away <b className="num">{money(need)}</b> a month{passed ? ", now: the date has come" : <> for {n} {n === 1 ? "month" : "months"} to reach it by {monthLabel(g.by)}</>}.
               <span className="text-muted-foreground"> {money(left)} to go.</span>
+            </p>
+          )}
+          {growth && need > 0 && (
+            <p className="text-[12.5px] text-muted-foreground">
+              Counting {rate}% interest (AER): about <b className="num font-medium text-foreground">{money(growth.interest)}</b> of interest by {monthLabel(g.by)}, so you’d have about {money(growth.balance)}{own ? "" : <> (without interest it would be {money(goalMonthly({ ...g, rate: undefined }, from))} a month)</>}. An estimate: it assumes the rate stays the same and is before any tax on the interest.
             </p>
           )}
           {pace && left > 0 && (
