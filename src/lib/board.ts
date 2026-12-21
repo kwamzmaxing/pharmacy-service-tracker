@@ -40,10 +40,12 @@ export type BoardShift = {
   /** Who the shift is for; missing on older posts, which are pharmacist shifts. */
   staff?: Staff
 }
-export type InterestStatus = "pending" | "contacted" | "booked" | "unavailable" | "declined"
+export type InterestStatus = "pending" | "contacted" | "booked" | "unavailable" | "declined" | "cancelled" | "noshow"
 export type Interest = {
   uid: string; shiftId: string; name: string; email: string | null; phone: string | null; pmrUsed: boolean | null; pmrLevel: string | null; message: string | null
   status: InterestStatus; followUp: string | null; at: Date | null
+  /** Why a booking was cancelled, or a note on a no-show; and who cancelled it. */
+  reason?: string | null; cancelledBy?: "locum" | "pharmacy"
   mode?: FollowUpBy; contact?: string | null; posterUid?: string | null
   shift: { id: string; pharmacyName: string; postcode: string; town: string; date: string; start: string; end: string; pmr: string | null
     address?: string; pharmacyId?: string | null; breakMins?: number; rate?: number | null; rateType?: "hourly" | "day"; approx?: boolean }
@@ -78,11 +80,23 @@ export const findPharmacy = (name: string, postcode: string) =>
 /** Add the full postcode to a shift listed by area (the poster, the booked locum or the admin). */
 export const pinPharmacy = (shiftId: string, name: string, postcode: string) => call<unknown, Pharmacy>("pinPharmacy", { shiftId, name, postcode })
 export const postShifts = (shifts: (Omit<Draft, "pharmacy" | "problem" | "pharmacyName" | "address" | "postcode" | "area"> & { pharmacyId: string | null; area: string | null; postedAs: string | null })[], raw: string, contact: string | null, followUpBy: FollowUpBy) =>
-  call<unknown, { posted: number; skipped: number; held?: number }>("postShifts", { shifts, raw, contact, followUpBy })
+  call<unknown, { posted: number; skipped: number; held?: number; ids?: string[] }>("postShifts", { shifts, raw, contact, followUpBy })
 export const registerInterest = (shiftId: string, pmrUsed: boolean | null, pmrLevel: string | null, message: string, phone: string) =>
   call<unknown, { status: string; contact: string | null }>("registerInterest", { shiftId, pmrUsed, pmrLevel, message, phone })
 export const updateInterest = (shiftId: string, uid: string, status: InterestStatus, followUp: string, closeShift = false) =>
   call<unknown, { ok: boolean }>("updateInterest", { shiftId, uid, status, followUp, closeShift })
+/** Cancel a booking before the shift (the pharmacy, the admin or the locum), putting the shift back on the board unless reopen is false. */
+export const cancelBooking = (shiftId: string, uid: string, reason: string, reopen = true) =>
+  call<unknown, { ok: boolean }>("updateInterest", { shiftId, uid, status: "cancelled", followUp: reason, reopen })
+/** Record that a booked locum didn't turn up (the pharmacy or the admin, on the day or after). */
+export const markNoShow = (shiftId: string, uid: string, note: string) =>
+  call<unknown, { ok: boolean }>("updateInterest", { shiftId, uid, status: "noshow", followUp: note })
+/** Shifts pharmacies have invited this locum to. */
+export type Invite = { shiftId: string; posterUid: string; pharmacyName: string; date: string; start: string; end: string }
+export async function myInvites(uid: string): Promise<Invite[]> {
+  const s = await getDocs(query(collection(db, "boardInvites"), where("uid", "==", uid)))
+  return s.docs.map((d) => d.data() as Invite)
+}
 
 const toDate = (v: unknown) => ((v as { toDate?: () => Date })?.toDate?.() ?? null)
 

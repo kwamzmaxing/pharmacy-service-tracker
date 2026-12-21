@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { PayslipsPanel } from "./PayslipsPanel"
 import { Check, ExternalLink, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react"
 import { compactUI, openOnWeb } from "@/lib/compact"
 import { Button } from "@/components/ui/button"
@@ -139,6 +140,7 @@ export function BudgetTab() {
           <YearSoFar />
           <MonthReport />
           <SalaryPanel />
+          <PayslipsPanel />
         </>}
 
         {appSec === "split" && <>
@@ -321,6 +323,7 @@ export function BudgetTab() {
           )}
         </Panel>
         <SalaryPanel />
+        <PayslipsPanel />
         <OtherIncomePanel incomes={b.incomes} setB={setB} ask={ask} />
       </>}
 

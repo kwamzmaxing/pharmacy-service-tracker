@@ -2,6 +2,7 @@
 // from home, with one tap to register interest. Depending on the shift, the KASA.Rx team follows up for you,
 // you're given the contact straight away, or the pharmacy or agency that posted it books you.
 import { useEffect, useMemo, useState } from "react"
+import { Textarea } from "@/components/ui/textarea"
 import { toast } from "sonner"
 import { BellRing, ChartNoAxesColumn, ClipboardPaste, MapPin, Phone, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -9,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
-import { pinPharmacy, DRIVE_MINS, MIN_RATE, LIVING_WAGE, canWork, minRate, staffName, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { pinPharmacy, DRIVE_MINS, MIN_RATE, LIVING_WAGE, canWork, minRate, staffName, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, cancelBooking, myInvites, type BoardShift, type Interest } from "@/lib/board"
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
 import { useOnline } from "@/lib/online"
@@ -27,8 +28,8 @@ import { PharmacyDialog } from "./PharmacyDialog"
 import { InsightsDialog, InsightsLink } from "./PharmacyInsights"
 import { odsOf } from "@/lib/insights"
 
-export const STATUS_TEXT: Record<Interest["status"], string> = { pending: "Application pending", contacted: "Checking with the pharmacy", booked: "Booked", unavailable: "No longer available", declined: "Not this time" }
-const TONE: Record<Interest["status"], "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue" }
+export const STATUS_TEXT: Record<Interest["status"], string> = { pending: "Application pending", contacted: "Checking with the pharmacy", booked: "Booked", unavailable: "No longer available", declined: "Not this time", cancelled: "Cancelled", noshow: "Recorded as a no-show" }
+const TONE: Record<Interest["status"], "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue", cancelled: "overdue", noshow: "overdue" }
 const dayLong = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })
 const FOLLOW_TEXT = { kasa: "KASA.Rx checks it for you", contact: "You contact them directly", poster: "Posted by the pharmacy or agency" } as const
 const kmText = (d: number | null) => (d === null ? "" : d < 10 ? `${d.toFixed(1)} km away` : `${Math.round(d)} km away`)
@@ -74,7 +75,10 @@ export function BoardTab() {
   const forMe = (s: BoardShift) => !worker || canWork(who, s.staff)
   const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid) && (fair(s) || byShift[s.id] || s.postedBy === me.uid) && (forMe(s) || byShift[s.id] || s.postedBy === me.uid))
   const near = (s: BoardShift) => inReach(home, reach, s, board.drive[s.id])
-  const shown = mine && home ? open.filter((s) => near(s) || byShift[s.id] || s.postedBy === me.uid) : open
+  // Shifts a pharmacy invited this locum to: always shown, and marked
+  const [invited, setInvited] = useState<Set<string>>(new Set())
+  useEffect(() => { myInvites(me.uid).then((l) => setInvited(new Set(l.map((x) => x.shiftId)))).catch(() => {}) }, [me.uid, board.loadedAt])
+  const shown = mine && home ? open.filter((s) => near(s) || byShift[s.id] || s.postedBy === me.uid || invited.has(s.id)) : open
   const groups: { date: string; items: BoardShift[] }[] = []
   for (const s of shown) { if (groups.at(-1)?.date !== s.date) groups.push({ date: s.date, items: [] }); groups.at(-1)!.items.push(s) }
 
@@ -197,6 +201,8 @@ export function BoardTab() {
                   <PinPharmacy shiftId={i.shiftId} area={board.shifts.find((s) => s.id === i.shiftId)?.district || i.shift.postcode} name={i.shift.pharmacyName} onDone={() => refreshBoard(me.uid)} />
                 )}
                 {i.status === "unavailable" && <p className="text-muted-foreground">{i.followUp || "Sorry, this shift has gone. Keep an eye on the board for others."}</p>}
+                {i.status === "cancelled" && <p className="text-muted-foreground">{i.cancelledBy === "locum" ? "You cancelled this booking." : `The pharmacy cancelled this booking${i.reason ? `: ${i.reason}` : "."}`}</p>}
+                {i.status === "booked" && <CantMakeIt i={i} uid={me.uid} onDone={() => refreshBoard(me.uid)} />}
                 {i.status === "pending" && i.mode !== "contact" && (
                   <div><Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={async () => { await withdrawInterest(i.shiftId, me.uid).catch(() => {}); refreshBoard(me.uid); toast("Application withdrawn") }}>Withdraw</Button></div>
                 )}
@@ -234,6 +240,7 @@ export function BoardTab() {
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                            {invited.has(s.id) && <span className="rounded-md bg-ok-tint px-2 py-0.5 text-[12px] font-semibold text-ok-ink">You’re invited</span>}
                             <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[12px] font-medium text-brand-ink">{staffName(s.staff)}</span>
                             <span className="num font-medium">{s.start}–{s.end}</span>
                             {s.pmr && <span className="rounded-md bg-secondary px-2 py-0.5 text-[12px]">PMR: {s.pmr}</span>}
@@ -296,5 +303,25 @@ function PinPharmacy({ shiftId, area, name: name0, onDone, compact = false }: { 
         <Button type="submit" size="sm" className="h-9" disabled={busy || pc.trim().length < 5}>{busy ? "Checking…" : "Add"}</Button>
       </div>
     </form>
+  )
+}
+
+/** A locum who can no longer do a booked shift: the pharmacy is told and the shift goes back on the board. */
+function CantMakeIt({ i, uid, onDone }: { i: Interest; uid: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [why, setWhy] = useState("")
+  const [busy, setBusy] = useState(false)
+  if (!open) return <div><Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-muted-foreground" onClick={() => setOpen(true)}>I can’t make it</Button></div>
+  async function go() {
+    setBusy(true)
+    try { await cancelBooking(i.shiftId, uid, why.trim()); toast.success("Booking cancelled ✓ The pharmacy has been told."); onDone() }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t cancel it.") } finally { setBusy(false) }
+  }
+  return (
+    <div className="grid gap-2 rounded-lg bg-secondary p-3">
+      <p className="text-[13px]">The pharmacy is told straight away and the shift goes back on the board. Please give as much notice as you can.</p>
+      <Textarea aria-label="Reason (sent to the pharmacy)" rows={2} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Reason (optional, sent to the pharmacy)" className="bg-field" />
+      <div className="flex gap-2"><Button size="sm" variant="destructive" disabled={busy} onClick={go}>Cancel my booking</Button><Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Back</Button></div>
+    </div>
   )
 }

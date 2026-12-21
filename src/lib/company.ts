@@ -15,7 +15,7 @@ export type Company = { name: string; contact: string; email: string; reminders?
 export type Saved = { token: string; addedAt?: string; paidSent?: string; hidden?: boolean }
 /** A locum's invoice as the company sees it. `link` is null when the locum has withdrawn it. */
 export type CoInvoice = Saved & { link: LinkDoc | null; /** Found because it was sent to this account's email */ byEmail?: boolean }
-export type Review = { stars: number; again: "yes" | "maybe" | "no" | ""; note: string; locumName: string; updatedAt?: string }
+export type Review = { stars: number; again: "yes" | "maybe" | "no" | ""; note: string; locumName: string; updatedAt?: string; /** Board shifts this rating covers ("rate the locum" after a shift) */ shifts?: string[] }
 
 /** The company account, null if this login isn't one, or "unknown" when offline and it isn't on this device. */
 export const getCompany = async (uid: string): Promise<Company | null | "unknown"> => {
@@ -64,7 +64,7 @@ export const askLocum = (token: string, text: string, by: string) => addLinkEven
 export const saveReview = (uid: string, locum: string, r: Review) =>
   setDoc(doc(db, "companies", uid, "reviews", locum), {
     stars: Math.min(5, Math.max(1, Math.round(r.stars))), again: r.again, note: r.note.trim().slice(0, 2000),
-    locumName: r.locumName.slice(0, 120), updatedAt: today(),
+    locumName: r.locumName.slice(0, 120), updatedAt: today(), ...(r.shifts?.length ? { shifts: r.shifts.slice(-200) } : {}),
   })
 export const removeReview = (uid: string, locum: string) => deleteDoc(doc(db, "companies", uid, "reviews", locum))
 

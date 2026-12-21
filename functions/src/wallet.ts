@@ -9,7 +9,7 @@ const REGION = "europe-west2"
 const ADMIN_EMAIL = "admin@kasarx.co.uk"
 const SITE = "https://kasarx.co.uk/"
 const db = () => getFirestore()
-const TITLES: Record<string, string> = { gphc: "GPhC registration", dbs: "DBS certificate (Update Service)", smartcard: "NHS Smartcard and SCR certificate", passport: "Passport" }
+const TITLES: Record<string, string> = { gphc: "GPhC registration", dbs: "DBS certificate (Update Service)", smartcard: "NHS Smartcard and SCR certificate", passport: "Passport", training: "Training certificates" }
 
 export function checkedEmail(name: string, items: { title: string; status: string; note?: string }[]) {
   const hi = name ? `Hi ${name.split(" ")[0]},` : "Hi,"

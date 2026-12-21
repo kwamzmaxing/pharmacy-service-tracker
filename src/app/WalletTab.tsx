@@ -11,12 +11,13 @@ import { cn } from "@/lib/utils"
 import { fmtDate } from "@/lib/model"
 import { myVerification } from "@/lib/board"
 import {
-  ITEMS, KEYS, MAX_FILES, expired, isReady, loadWallet, missingFor, readFile, removeFile, saveDraft, sendItem, uploadFile, verifiedCount,
+  KEYS, MAX_FILES, itemsFor, requiredKeys, expired, isReady, loadWallet, missingFor, readFile, removeFile, saveDraft, sendItem, uploadFile, verifiedCount,
   type ItemKey, type Wallet, type WalletFile, type WalletItem,
 } from "@/lib/wallet"
 import { useApp } from "./ctx"
 import { Panel } from "./bits"
 import { FileViewer } from "./WalletFiles"
+import { RevalPanel } from "./RevalPanel"
 
 const GPHC_LOGIN = "https://www.pharmacyregulation.org/"
 const DBS_UPDATE = "https://www.gov.uk/dbs-update-service"
@@ -35,6 +36,7 @@ export function WalletTab() {
   const { me, data } = useApp()
   const [w, setW] = useState<Wallet | null>(null)
   const [failed, setFailed] = useState(false)
+  const [role, setRole] = useState<string | null>(null)
   const who = { name: data.profile.fullName || me.name || "", email: me.email }
 
   useEffect(() => {
@@ -43,7 +45,8 @@ export function WalletTab() {
       .then(([wallet, v]) => {
         if (gone) return
         // Fill in the GPhC number from Find a shift, if they gave it there
-        if (!wallet.gphc.number && v?.role === "pharmacist" && v.gphc) wallet.gphc = { ...wallet.gphc, number: v.gphc }
+        if (!wallet.gphc.number && (v?.role === "pharmacist" || v?.role === "technician") && v.gphc) wallet.gphc = { ...wallet.gphc, number: v.gphc }
+        setRole(v?.role ?? null)
         setW(wallet)
       })
       .catch(() => !gone && setFailed(true))
@@ -53,8 +56,9 @@ export function WalletTab() {
   if (failed) return <Panel><p className="text-[14px] text-muted-foreground">Couldn’t open your compliance wallet. Check your connection and try again.</p></Panel>
   if (!w) return <p className="py-10 text-center text-[13px] text-muted-foreground">Loading…</p>
 
-  const done = verifiedCount(w)
-  const ready = isReady(w)
+  const need = requiredKeys(role)
+  const done = verifiedCount(w, role)
+  const ready = isReady(w, role)
   const waiting = KEYS.filter((k) => w[k].status === "submitted").length
   return (
     <div className="grid gap-5 sm:gap-6">
@@ -65,11 +69,11 @@ export function WalletTab() {
 
       <Panel>
         <div className="flex items-baseline justify-between gap-3">
-          <p className="text-[15px] font-semibold">{done} of {KEYS.length} checked</p>
-          <p className="num text-[13px] text-muted-foreground">{Math.round((done / KEYS.length) * 100)}%</p>
+          <p className="text-[15px] font-semibold">{done} of {need.length} checked</p>
+          <p className="num text-[13px] text-muted-foreground">{Math.round((done / need.length) * 100)}%</p>
         </div>
-        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={KEYS.length} aria-valuenow={done} aria-label="Documents checked">
-          <div className={cn("h-full rounded-full transition-[width]", ready ? "bg-ok-ink" : "bg-primary")} style={{ width: `${(done / KEYS.length) * 100}%` }} />
+        <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-valuemin={0} aria-valuemax={need.length} aria-valuenow={done} aria-label="Documents checked">
+          <div className={cn("h-full rounded-full transition-[width]", ready ? "bg-ok-ink" : "bg-primary")} style={{ width: `${(done / need.length) * 100}%` }} />
         </div>
         <p className={cn("mt-2.5 text-[13px]", ready ? "font-medium text-ok-ink" : "text-muted-foreground")}>
           {ready ? "Everything’s checked. You’re ready to locum." : waiting ? `${waiting} waiting to be checked. We’ll email you when it’s done.` : "Add each document below, then send it to be checked."}
@@ -80,9 +84,11 @@ export function WalletTab() {
         </p>
       </Panel>
 
-      {ITEMS.map((item) => (
-        <ItemCard key={item.key} k={item.key} title={item.title} what={item.what} w={w} setW={setW} uid={me.uid} who={who} />
+      {itemsFor(role).map((item) => (
+        <ItemCard key={item.key} k={item.key} title={item.title + (item.optional && !need.includes(item.key) ? " (optional)" : "")} what={item.what} w={w} setW={setW} uid={me.uid} who={who} />
       ))}
+
+      {role !== "dispenser" && <RevalPanel />}
     </div>
   )
 }
@@ -212,10 +218,23 @@ function ItemCard({ k, title, what, w, setW, uid, who }: { k: ItemKey; title: st
           </div>
         )}
 
+        {k === "training" && (
+          <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+            <div className="grid gap-1.5">
+              <Label htmlFor={id("c")} className="text-[12.5px] font-normal text-muted-foreground">Course or qualification, and who ran it</Label>
+              <Input id={id("c")} maxLength={200} className={field} value={it.course || ""} onChange={(e) => set({ course: e.target.value })} placeholder="e.g. Level 2 dispensing course, 2025; flu vaccination training, 2026" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor={id("d")} className="text-[12.5px] font-normal text-muted-foreground">Date of the latest one <span>(optional)</span></Label>
+              <Input id={id("d")} type="date" className={field} value={it.date || ""} onChange={(e) => set({ date: e.target.value })} />
+            </div>
+          </div>
+        )}
+
         {k !== "gphc" && (
           <div className="grid gap-2">
             <p className="text-[12.5px] text-muted-foreground">
-              {k === "dbs" ? "A photo or PDF of your DBS certificate" : k === "smartcard" ? "Your SCR certificate (a PDF or a photo)" : "A photo of your passport’s photo page only"}
+              {k === "dbs" ? "A photo or PDF of your DBS certificate" : k === "smartcard" ? "Your SCR certificate (a PDF or a photo)" : k === "training" ? `Your certificates (a PDF or a photo each, up to ${MAX_FILES})` : "A photo of your passport’s photo page only"}
             </p>
             {it.files.length > 0 && (
               <ul className="grid gap-1.5">

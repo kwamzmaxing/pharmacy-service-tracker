@@ -5,7 +5,7 @@ import { ChevronDown, ExternalLink, FileText, ImageIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { fmtDate } from "@/lib/model"
-import { ITEMS, KEYS, checkItem, isReady, listWallets, loadWallet, readFile, verifiedCount, type ItemKey, type Wallet, type WalletFile, type WalletSummary } from "@/lib/wallet"
+import { ITEMS, checkItem, requiredKeys, isReady, listWallets, loadWallet, readFile, verifiedCount, type ItemKey, type Wallet, type WalletFile, type WalletSummary } from "@/lib/wallet"
 import { useApp } from "./ctx"
 import { Empty, Panel } from "./bits"
 import { FileViewer } from "./WalletFiles"
@@ -25,7 +25,7 @@ export function WalletAdmin() {
   return (
     <Panel title="Compliance wallets" aside={list ? `${waiting} waiting · ${list.length} people` : ""}>
       <p className="-mt-2 mb-4 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-        Locums send their GPhC number, DBS certificate, NHS Smartcard and SCR certificate, and passport. Check each one, then mark it checked or send it back with a note: they get one email when nothing is left waiting.
+        Locums send their GPhC number, DBS certificate, NHS Smartcard and SCR certificate, and passport (dispensers send training certificates instead of a GPhC number; anyone can add training certificates). Check each one, then mark it checked or send it back with a note: they get one email when nothing is left waiting.
         DBS: a status check needs their permission (they tick a box) and you must be entitled to do it; the gov.uk guide says employers should still see the original certificate.
       </p>
       {!list ? <p className="text-[13px] text-muted-foreground">Loading…</p> : !list.length ? (
@@ -80,7 +80,7 @@ function Person({ summary, onChanged }: { summary: WalletSummary; onChanged: () 
   )
   return (
     <div className="grid gap-3 px-1 pb-4">
-      <p className="text-[13px] font-medium">{verifiedCount(w)} of {KEYS.length} checked{isReady(w) ? " · ready to locum" : ""}</p>
+      <p className="text-[13px] font-medium">{verifiedCount(w)} of {requiredKeys().length} checked{isReady(w) ? " · ready to locum" : ""}</p>
       {ITEMS.map(({ key: k, title }) => {
         const it = w[k]
         return (
@@ -92,7 +92,7 @@ function Person({ summary, onChanged }: { summary: WalletSummary; onChanged: () 
             {it.status === "missing" && !it.files.length && !it.number ? <p className="text-[13px] text-muted-foreground">Not added yet.</p> : (
               <>
                 <dl className="grid gap-1">
-                  {row(k === "dbs" ? "Certificate number" : k === "gphc" ? "GPhC number" : "Smartcard number", it.number)}
+                  {k === "training" ? row("Course", it.course) : row(k === "dbs" ? "Certificate number" : k === "gphc" ? "GPhC number" : "Smartcard number", it.number)}
                   {k === "dbs" && row("Surname", it.surname)}
                   {k === "dbs" && row("Date of birth", it.dob && fmtDate(it.dob))}
                   {row(k === "dbs" ? "Issued" : "Certificate date", it.date && fmtDate(it.date))}

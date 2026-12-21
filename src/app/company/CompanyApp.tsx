@@ -24,6 +24,7 @@ import type { Me } from "../ctx"
 import { Empty, Field, Ledger, Panel, Pill } from "../bits"
 import { Wordmark } from "../brand"
 import { CompanyShifts } from "./CompanyShifts"
+import { AGAIN, StarsPick } from "./CompanyTeam"
 
 type View = "pay" | "locums" | "history"
 const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?"
@@ -110,7 +111,7 @@ export function CompanyApp({ me, company, onRenamed, onLeave }: { me: Me; compan
           </div>
         </div>
 
-        {section === "shifts" ? <CompanyShifts me={me} company={company} onCompany={onRenamed} /> : <>
+        {section === "shifts" ? <CompanyShifts me={me} company={company} onCompany={onRenamed} reviews={reviews} /> : <>
 
         {!verified && me.email && (
           <div className="grid gap-2 rounded-xl bg-warn-tint px-5 py-4 text-[13.5px] text-warn sm:flex sm:items-center sm:justify-between">
@@ -284,7 +285,6 @@ function InvoiceRow({ i, uid, by, on }: { i: CoInvoice; uid: string; by: string;
   )
 }
 
-const AGAIN: [Review["again"], string][] = [["yes", "Yes"], ["maybe", "Maybe"], ["no", "No"]]
 function LocumCard({ l, uid, review, company }: { l: LocumStats; uid: string; review?: Review; company: Company }) {
   const [editing, setEditing] = useState(false)
   const [book, setBook] = useState(false)
@@ -370,18 +370,6 @@ const Stat = ({ k, v }: { k: string; v: string }) => (
 const StarsShow = ({ n }: { n: number }) => (
   <p className="flex gap-0.5" aria-label={`${n} out of 5 stars`}>{[1, 2, 3, 4, 5].map((k) => <Star key={k} aria-hidden className={cn("size-4", k <= n ? "fill-brand-teal text-brand-teal" : "text-muted-foreground/40")} />)}</p>
 )
-function StarsPick({ n, onPick }: { n: number; onPick: (n: number) => void }) {
-  return (
-    <div className="flex gap-1">
-      {[1, 2, 3, 4, 5].map((k) => (
-        <button key={k} type="button" aria-label={`${k} star${k > 1 ? "s" : ""}`} aria-pressed={n === k} onClick={() => onPick(k)} className="rounded-md p-1 hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <Star className={cn("size-6", k <= n ? "fill-brand-teal text-brand-teal" : "text-muted-foreground/50")} aria-hidden />
-        </button>
-      ))}
-    </div>
-  )
-}
-
 function AccountDialog({ me, company, verified, onRenamed, onClose, onDeleted }: {
   me: Me; company: Company; verified: boolean; onRenamed: (c: Company) => void; onClose: () => void; onDeleted: () => void
 }) {

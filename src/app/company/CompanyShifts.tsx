@@ -3,7 +3,8 @@
 // Until the KASA.Rx team has checked the pharmacy, posted shifts are held and go on the board once it's checked.
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { BadgeCheck, CalendarPlus, Clock, MapPin, MessageCircle, Plus, Search, X } from "lucide-react"
+import { BadgeCheck, CalendarPlus, Clock, MapPin, MessageCircle, Plus, Repeat, Search, Send, X } from "lucide-react"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,8 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
 import { MIN_RATE, PMRS, STAFF, minRate, staffName, type Staff, myVerification, posterInterests, postShifts, removeShift, type BoardShift, type Interest, type Verification } from "@/lib/board"
-import { RADII, contactLine, findPharmacies, heldShifts, myPosts, removeHeld, saveSetup, waLink, type Candidate, type Held, type Setup } from "@/lib/employer"
-import type { Company } from "@/lib/company"
+import { RADII, contactLine, favourites, findPharmacies, heldShifts, inviteLocums, myBranches, myPosts, removeHeld, repeatDates, saveSetup, waLink, type Branch, type Candidate, type Favourite, type Held, type Setup } from "@/lib/employer"
+import type { Company, Review } from "@/lib/company"
+import { BookingActions, BranchesPanel, FavouritesPanel, InvitePicker, RatePanel, toRate } from "./CompanyTeam"
 import type { Me } from "../ctx"
 import { Empty, Panel, Pill } from "../bits"
 import { Row } from "../BoardAdmin"
@@ -21,19 +23,28 @@ const L = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }
 const pay = (rate: number | null, type: "hourly" | "day") => (rate ? `${money(rate)}${type === "day" ? " for the day" : "/hr"}` : "Rate not set")
 const num = (s: string) => { const n = Number(s.replace(/[£,\s]/g, "")); return s.trim() && Number.isFinite(n) ? n : null }
 
-export function CompanyShifts({ me, company, onCompany }: { me: Me; company: Company; onCompany: (c: Company) => void }) {
+export function CompanyShifts({ me, company, onCompany, reviews = {} }: { me: Me; company: Company; onCompany: (c: Company) => void; reviews?: Record<string, Review> }) {
   const [editing, setEditing] = useState(!company.setup)
   const [v, setV] = useState<Verification | null>(null)
   const [posts, setPosts] = useState<BoardShift[] | null>(null)
   const [held, setHeld] = useState<Held[]>([])
   const [apps, setApps] = useState<Interest[]>([])
+  const [all, setAll] = useState<Interest[]>([])
+  const [branches, setBranches] = useState<Branch[]>([])
+  const [favs, setFavs] = useState<Favourite[]>([])
+  const [inviting, setInviting] = useState("")
   const load = useCallback(async () => {
     const from = today()
-    const [vv, p, h, a] = await Promise.all([
+    const back = new Date(); back.setDate(back.getDate() - 14)
+    const since = back.toISOString().slice(0, 10)
+    const [vv, p, h, a, b, f] = await Promise.all([
       myVerification(me.uid), myPosts(me.uid, from).catch(() => [] as BoardShift[]),
       heldShifts(me.uid).catch(() => [] as Held[]), posterInterests(me.uid).catch(() => [] as Interest[]),
+      myBranches(me.uid).catch(() => [] as Branch[]), favourites(me.uid).catch(() => [] as Favourite[]),
     ])
-    setV(vv); setPosts(p); setHeld(h); setApps(a.filter((i) => i.shift.date >= from))
+    // Upcoming applications, and bookings from the last two weeks (to rate, or record a no-show)
+    setV(vv); setPosts(p); setHeld(h); setAll(a); setBranches(b); setFavs(f)
+    setApps(a.filter((i) => i.shift.date >= from || (["booked", "noshow"].includes(i.status) && i.shift.date >= since)))
   }, [me.uid])
   useEffect(() => { if (company.setup) load() }, [company.setup, load])
 
@@ -67,16 +78,23 @@ export function CompanyShifts({ me, company, onCompany }: { me: Me; company: Com
         </dl>
       </Panel>
 
-      <PostForm setup={s} onPosted={load} />
+      <BranchesPanel setup={s} branches={branches} onChange={load} />
+
+      <PostForm setup={s} branches={branches.filter((b) => b.status !== "rejected")} favs={favs} onPosted={load} />
+
+      <RatePanel uid={me.uid} due={toRate(all, reviews)} reviews={reviews} onSaved={load} />
 
       {apps.length > 0 && (
         <Panel title="Locums who applied" aside={`${waiting.length} waiting`}>
           <ul className="divide-y">{apps.map((i) => (
-            <Row key={`${i.shiftId}_${i.uid}`} i={i} poster onDone={load} after={waLink(i.phone) && (
-              <a href={waLink(i.phone)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-ink hover:underline">
-                <MessageCircle className="size-4" aria-hidden />Message {i.name.split(" ")[0]} on WhatsApp
-              </a>
-            )} />
+            <Row key={`${i.shiftId}_${i.uid}`} i={i} poster onDone={load} after={<>
+              {waLink(i.phone) && (
+                <a href={waLink(i.phone)!} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-ink hover:underline">
+                  <MessageCircle className="size-4" aria-hidden />Message {i.name.split(" ")[0]} on WhatsApp
+                </a>
+              )}
+              <BookingActions i={i} uid={me.uid} fav={favs.some((f) => f.uid === i.uid)} onDone={load} />
+            </>} />
           ))}</ul>
           <p className="mt-2 text-[12.5px] text-muted-foreground">When you book someone, they’re sent your WhatsApp number and your message, and everyone else who applied is told the shift has gone. KASA.Rx can’t add people to a WhatsApp group for you: message them, or add their number to your group yourself.</p>
         </Panel>
@@ -93,15 +111,19 @@ export function CompanyShifts({ me, company, onCompany }: { me: Me; company: Com
         </Panel>
       )}
 
+      <FavouritesPanel uid={me.uid} favs={favs} reviews={reviews} onChange={load} />
+
       <Panel title="Your shifts on Find a shift" aside={posts ? plural(posts.length, "shift") : "Loading…"}>
         {posts?.length ? (
           <ul className="divide-y text-[13.5px]">{posts.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <span>{fmtDate(p.date)}, {p.start}–{p.end} · {staffName(p.staff)} · {pay(p.rate, p.rateType)}</span>
+              <span>{fmtDate(p.date)}, {p.start}–{p.end} · {staffName(p.staff)} · {pay(p.rate, p.rateType)}{branches.length ? ` · ${p.pharmacyName}` : ""}</span>
               <span className="flex items-center gap-2">
+                {p.status === "open" && favs.length > 0 && <Button size="sm" variant="ghost" className="text-brand-ink" aria-expanded={inviting === p.id} onClick={() => setInviting(inviting === p.id ? "" : p.id)}><Send /> Invite</Button>}
                 <Pill tone={p.status === "open" ? "pending" : p.status === "filled" ? "done" : "overdue"}>{p.status === "open" ? plural(p.interestCount || 0, "applicant") : p.status === "filled" ? "Booked" : "Closed"}</Pill>
                 {p.status === "open" && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(p.id).catch(() => toast.error("Couldn’t remove it.")); load() }}>Remove</Button>}
               </span>
+              {inviting === p.id && <InvitePicker shiftId={p.id} favs={favs} onDone={() => setInviting("")} />}
             </li>
           ))}</ul>
         ) : <Empty title="No shifts posted yet">{checked ? "Post one above and verified locums near you will see it." : "Shifts you post go on the board once your pharmacy is checked."}</Empty>}
@@ -258,7 +280,13 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
 }
 
 /* ---------- posting ---------- */
-function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
+const REPEATS: [string, string][] = [["0", "Just these dates"], ["1", "Every week"], ["2", "Every 2 weeks"], ["4", "Every 4 weeks"]]
+function PostForm({ setup, branches, favs, onPosted }: { setup: Setup; branches: Branch[]; favs: Favourite[]; onPosted: () => void }) {
+  const places = [{ pharmacyId: setup.pharmacyId, pharmacyName: setup.pharmacyName, contactName: setup.contactName, whatsapp: setup.whatsapp, postcode: setup.postcode, status: "main" as string }, ...branches]
+  const [place, setPlace] = useState(setup.pharmacyId)
+  const [every, setEvery] = useState("0")
+  const [times, setTimes] = useState("4")
+  const [invite, setInvite] = useState(true)
   const blank = (staff: Staff = "pharmacist") => ({ staff, start: setup.start || "09:00", end: setup.end || "18:00", breakMins: String(setup.breakMins || 0), rate: staff === "pharmacist" && setup.rate ? String(setup.rate) : "", rateType: staff === "pharmacist" ? setup.rateType : "hourly" as "hourly" | "day", pmr: "", notes: "" })
   const [dates, setDates] = useState<string[]>([])
   const [date, setDate] = useState("")
@@ -266,28 +294,47 @@ function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState("")
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+  const picked = date && !dates.includes(date) ? [...dates, date] : dates
+  const count = every === "0" ? picked.length : repeatDates(picked, Number(every), Number(times), today()).length
   const addDate = (d = date) => { if (d && !dates.includes(d)) setDates([...dates, d].sort()); setDate("") }
 
   async function post(e: React.FormEvent) {
     e.preventDefault(); setErr("")
     const all = date && !dates.includes(date) ? [...dates, date].sort() : dates
     if (!all.length) return setErr("Choose the date of the shift.")
+    const days = every === "0" ? all : repeatDates(all, Number(every), Number(times), today())
+    if (!days.length) return setErr("Those dates are more than six months ahead. Choose earlier dates.")
+    const at = places.find((x) => x.pharmacyId === place) || places[0]
     const rate = num(f.rate)
     setBusy(true)
     try {
-      const r = await postShifts(all.map((d) => ({
+      const r = await postShifts(days.map((d) => ({
         date: d, start: f.start, end: f.end, breakMins: Number(f.breakMins) || 0, rate, rateType: f.rateType, staff: f.staff,
-        pmr: f.pmr || null, notes: f.notes.trim() || null, pharmacyId: setup.pharmacyId, area: null, postedAs: null,
-      })), "", contactLine(setup), "poster")
+        pmr: f.pmr || null, notes: f.notes.trim() || null, pharmacyId: at.pharmacyId, area: null, postedAs: null,
+      })), "", contactLine(at), "poster")
+      // Favourites invited straight away to shifts that went on the board
+      if (invite && favs.length && r.ids?.length) {
+        let sent = 0
+        for (const id of r.ids) sent += (await inviteLocums(id, favs.map((x) => x.uid)).catch(() => ({ sent: 0 }))).sent
+        if (sent) toast.success(`${plural(sent, "invite")} sent to your favourites ✓`)
+      }
       if (r.held) toast.success(`${plural(r.held, "shift")} saved ✓ ${r.held === 1 ? "It goes" : "They go"} on Find a shift once your pharmacy is checked.`)
       else toast.success(`${plural(r.posted, "shift")} posted ✓${r.skipped ? ` ${plural(r.skipped, "was", "were")} already on the board.` : ""}`)
-      setDates([]); setDate(""); setF(blank(f.staff)); onPosted()
+      setDates([]); setDate(""); setEvery("0"); setF(blank(f.staff)); onPosted()
     } catch (x) { setErr(x instanceof Error ? x.message : "That didn’t post. Try again.") } finally { setBusy(false) }
   }
 
   return (
     <Panel title={<span className="flex items-center gap-2"><CalendarPlus className="size-4" aria-hidden />Post a shift</span>}>
       <form onSubmit={post} className="grid gap-3.5">
+        {places.length > 1 && (
+          <div className="grid gap-1 sm:max-w-[24rem]"><L htmlFor="p-place">Pharmacy</L>
+            <Select value={place} onValueChange={setPlace}>
+              <SelectTrigger id="p-place" className="h-11 bg-field"><SelectValue /></SelectTrigger>
+              <SelectContent>{places.map((x) => <SelectItem key={x.pharmacyId} value={x.pharmacyId}>{x.pharmacyName}, {x.postcode}{x.status === "pending" ? " (being checked)" : ""}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+        )}
         <div className="grid gap-1 sm:max-w-[20rem]"><L htmlFor="p-staff">Who is it for?</L>
           <Select value={f.staff} onValueChange={(x) => { const st = x as Staff; setF({ ...f, staff: st, rate: blank(st).rate, rateType: blank(st).rateType }) }}>
             <SelectTrigger id="p-staff" className="h-11 bg-field"><SelectValue /></SelectTrigger>
@@ -312,6 +359,19 @@ function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
             </ul>
           )}
         </div>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="grid gap-1"><L htmlFor="p-rep"><span className="inline-flex items-center gap-1"><Repeat className="size-3.5" aria-hidden />Repeat</span></L>
+            <Select value={every} onValueChange={setEvery}>
+              <SelectTrigger id="p-rep" className="h-11 w-[11rem] bg-field"><SelectValue /></SelectTrigger>
+              <SelectContent>{REPEATS.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+            </Select></div>
+          {every !== "0" && <div className="grid gap-1"><L htmlFor="p-times">How many times</L>
+            <Select value={times} onValueChange={setTimes}>
+              <SelectTrigger id="p-times" className="h-11 w-[8rem] bg-field"><SelectValue /></SelectTrigger>
+              <SelectContent>{[2, 3, 4, 6, 8, 10, 12].map((n) => <SelectItem key={n} value={String(n)}>{n} times</SelectItem>)}</SelectContent>
+            </Select></div>}
+          {every !== "0" && count > 0 && <p className="pb-3 text-[12.5px] text-muted-foreground">{plural(count, "shift")}, the last on {fmtDate(repeatDates(picked, Number(every), Number(times), today()).at(-1))}. Up to 20 at a time, within six months.</p>}
+        </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <div className="grid gap-1"><L htmlFor="p-st">Start</L><Input id="p-st" type="time" value={f.start} onChange={set("start")} className="h-11 bg-field" /></div>
           <div className="grid gap-1"><L htmlFor="p-en">Finish</L><Input id="p-en" type="time" value={f.end} onChange={set("end")} className="h-11 bg-field" /></div>
@@ -331,8 +391,9 @@ function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
             </Select></div>
           <div className="grid gap-1"><L htmlFor="p-notes">Notes for locums (optional)</L><Input id="p-notes" maxLength={160} value={f.notes} onChange={set("notes")} placeholder="e.g. Busy Saturday, 1 dispenser, parking at the back" className="h-11 bg-field" /></div>
         </div>
+        {favs.length > 0 && <label className="flex items-center gap-2 text-[13.5px]"><Checkbox checked={invite} onCheckedChange={(v) => setInvite(v === true)} />Invite my favourite locums ({favs.length}) to {count > 1 ? "these shifts" : "this shift"}</label>}
         {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
-        <div><Button type="submit" disabled={busy}>{busy ? "Posting…" : (dates.length + (date && !dates.includes(date) ? 1 : 0)) > 1 ? `Post ${dates.length + (date && !dates.includes(date) ? 1 : 0)} shifts` : "Post shift"}</Button></div>
+        <div><Button type="submit" disabled={busy}>{busy ? "Posting…" : count > 1 ? `Post ${count} shifts` : "Post shift"}</Button></div>
       </form>
     </Panel>
   )

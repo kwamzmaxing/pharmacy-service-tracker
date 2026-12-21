@@ -217,11 +217,16 @@ export const findPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY
 /* ---------- post to the board ---------- */
 const FOLLOW = ["kasa", "contact", "poster"] as const
 type Follow = (typeof FOLLOW)[number]
-/** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
-/** A pharmacy (an employer account) whose details are waiting to be checked: its shifts are held, not refused. */
-async function pendingEmployer(uid: string) {
-  const [v, c] = await Promise.all([db().doc(`verifications/${uid}`).get(), db().doc(`companies/${uid}`).get()])
-  return v.data()?.status === "pending" && v.data()?.role === "pharmacy" && !!c.data()?.setup
+/** Where a pharmacy account may post: its own pharmacy ("main") and its branches, each with its check status. */
+export async function postingPlaces(uid: string): Promise<Map<string, string> | null> {
+  const co = (await db().doc(`companies/${uid}`).get()).data() as { setup?: { pharmacyId?: string } } | undefined
+  if (!co?.setup?.pharmacyId) return null
+  const v = (await db().doc(`verifications/${uid}`).get()).data()?.status as string | undefined
+  const out = new Map<string, string>([[co.setup.pharmacyId, v === "verified" ? "verified" : v === "rejected" ? "rejected" : "pending"]])
+  const br = await db().collection("branches").where("uid", "==", uid).get()
+  // A branch goes live once both it and the account are checked
+  for (const b of br.docs) { const st = String(b.data().status); out.set(String(b.data().pharmacyId), st === "verified" && v !== "verified" ? "pending" : st) }
+  return out
 }
 export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
@@ -231,15 +236,28 @@ export const postShifts = onCall({ region: REGION, timeoutSeconds: 60, maxInstan
   const followUpBy = FOLLOW.includes(d.followUpBy as Follow) ? (d.followUpBy as Follow) : "kasa"
   const contact = d.contact ? String(d.contact).trim().slice(0, 200) : null
   if (followUpBy !== "kasa" && !hasPhone(contact)) throw new HttpsError("invalid-argument", followUpBy === "poster" ? "Add your phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
-  try { await requireVerified(auth) } catch (e) {
-    // A pharmacy that has just signed up: keep its shifts until its details are checked, then list them
-    if (!(await pendingEmployer(auth.uid))) throw e
+  // A pharmacy account posts for its own pharmacy and its branches. Any not checked yet are held, then listed
+  // once checked; a pharmacy that was turned down can't post for it.
+  const places = await postingPlaces(auth.uid)
+  if (places) {
     for (const s of list) { const why = shiftProblem(s); if (why) throw new HttpsError("invalid-argument", why) }
-    const batch = db().batch()
-    for (const s of list) batch.set(db().collection("heldShifts").doc(), { postedBy: auth.uid, shift: tidyShift(s), contact, followUpBy, raw: String(d.raw || "").slice(0, 6000), createdAt: FieldValue.serverTimestamp() })
-    await batch.commit()
-    return { posted: 0, skipped: 0, held: list.length }
+    const now: PostShift[] = [], hold: PostShift[] = []
+    for (const s of list) {
+      const st = places.get(String(s.pharmacyId || ""))
+      if (st === "verified") now.push(s)
+      else if (st === "pending") hold.push(s)
+      else if (st === "rejected") throw new HttpsError("permission-denied", "We couldn’t check that pharmacy, so it can’t post shifts. Change its details and send them again.")
+      else throw new HttpsError("invalid-argument", "Choose one of your pharmacies for each shift.")
+    }
+    if (hold.length) {
+      const batch = db().batch()
+      for (const s of hold) batch.set(db().collection("heldShifts").doc(), { postedBy: auth.uid, shift: tidyShift(s), contact, followUpBy, raw: String(d.raw || "").slice(0, 6000), createdAt: FieldValue.serverTimestamp() })
+      await batch.commit()
+    }
+    const r = now.length ? await publishShifts(auth.uid, now, String(d.raw || ""), contact, followUpBy) : { posted: 0, skipped: 0, ids: [] as string[] }
+    return { ...r, held: hold.length }
   }
+  await requireVerified(auth)
   return publishShifts(auth.uid, list, String(d.raw || ""), contact, followUpBy)
 })
 /** Only the fields a shift is allowed to carry. */
@@ -253,6 +271,7 @@ const tidyShift = (s: PostShift): PostShift => ({
 /** List shifts on the board for a verified poster. */
 export async function publishShifts(uid: string, list: PostShift[], raw: string, contact: string | null, followUpBy: Follow) {
   let posted = 0, skipped = 0
+  const ids: string[] = []
   for (const s of list) {
     const why = shiftProblem(s)
     if (why) throw new HttpsError("invalid-argument", why)
@@ -292,17 +311,20 @@ export async function publishShifts(uid: string, list: PostShift[], raw: string,
     // The original message and the lister's contact stay private to the poster and the admin
     batch.set(db().doc(`boardShiftPrivate/${ref.id}`), { postedBy: uid, raw: raw.slice(0, 6000), contact })
     await batch.commit()
-    posted++
+    posted++; ids.push(ref.id)
   }
-  return { posted, skipped }
+  return { posted, skipped, ids }
 }
 
 /** Put a newly verified poster's held shifts on the board (any whose date has passed are dropped). */
+// For a pharmacy account, only those for a pharmacy (its own, or a branch) that's now checked.
 export async function releaseHeld(uid: string) {
   const held = await db().collection("heldShifts").where("postedBy", "==", uid).get()
+  const places = await postingPlaces(uid)
   let listed = 0
   for (const h of held.docs) {
     const x = h.data() as { shift: PostShift; contact: string | null; followUpBy: Follow; raw?: string }
+    if (places && places.get(String(x.shift.pharmacyId || "")) === "pending") continue
     try { listed += (await publishShifts(uid, [x.shift], x.raw || "", x.contact, x.followUpBy)).posted }
     catch (e) { logger.info("held shift not listed", { uid, why: e instanceof Error ? e.message : String(e) }) }
     await h.ref.delete()
@@ -405,12 +427,14 @@ export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutS
 })
 
 /* ---------- update an application ---------- */
-const STATUSES = ["pending", "contacted", "booked", "unavailable", "declined"] as const
+const STATUSES = ["pending", "contacted", "booked", "unavailable", "declined", "cancelled", "noshow"] as const
 // Who can update an application: the admin (any), the poster (their own "poster" shifts), or the locum
-// (their own "contact" applications: they booked it, or it's gone).
+// (their own "contact" applications: they booked it, or it's gone; and any booking of theirs they can't do).
+// A booking can be cancelled before the shift (by the pharmacy, the admin or the locum), and the pharmacy or
+// the admin can record that a booked locum didn't turn up, on or after the day.
 export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
-  const d = (req.data || {}) as { shiftId?: string; uid?: string; status?: string; followUp?: string; closeShift?: boolean }
+  const d = (req.data || {}) as { shiftId?: string; uid?: string; status?: string; followUp?: string; closeShift?: boolean; reopen?: boolean }
   if (!STATUSES.includes(d.status as (typeof STATUSES)[number])) throw new HttpsError("invalid-argument", "Choose a status.")
   const shiftRef = db().doc(`boardShifts/${String(d.shiftId)}`)
   const ref = db().doc(`boardInterests/${shiftRef.id}_${String(d.uid)}`)
@@ -418,9 +442,48 @@ export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSec
   if (!shiftSnap.exists || !snap.exists) throw new HttpsError("not-found", "That application wasn’t found.")
   const shift = shiftSnap.data()!, it = snap.data()!
   const mode: Follow = FOLLOW.includes(shift.followUpBy) ? shift.followUpBy : "kasa"
-  const self = mode === "contact" && it.uid === auth.uid
+  const mine = it.uid === auth.uid
+  const self = mode === "contact" && mine
   const poster = mode === "poster" && shift.postedBy === auth.uid
-  if (!self && !poster && !(await isAdmin(auth))) throw new HttpsError("permission-denied", "You can’t update this application.")
+  const admin = !mine && !poster ? await isAdmin(auth) : false
+
+  // Cancelling a booking, or a no-show
+  if (d.status === "cancelled" || d.status === "noshow") {
+    if (!mine && !poster && !admin) throw new HttpsError("permission-denied", "You can’t update this application.")
+    if (it.status !== "booked") throw new HttpsError("failed-precondition", "Only a booked shift can be cancelled or marked as a no-show.")
+    const reason = d.followUp?.trim().slice(0, 600) || null
+    if (d.status === "noshow") {
+      if (mine && !poster && !admin) throw new HttpsError("permission-denied", "You can’t update this application.")
+      if (shift.date > todayUK()) throw new HttpsError("failed-precondition", "You can mark a no-show on the day of the shift or after it.")
+      await ref.update({ status: "noshow", reason, updatedAt: FieldValue.serverTimestamp() })
+      if (it.email) await sendEmail(it.email, `Recorded as not attending: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
+        [`${shift.pharmacyName} has recorded that you didn’t attend this shift:`, "", shiftLine(shift), "", reason ? `Their note: ${reason}\n` : "",
+          "If that’s wrong, reply to this email and we’ll look into it.", "", SITE].join("\n"))
+      return { ok: true }
+    }
+    if (shift.date < todayUK()) throw new HttpsError("failed-precondition", "This shift has already happened.")
+    const reopen = d.reopen !== false
+    await ref.update({ status: "cancelled", reason, cancelledBy: mine ? "locum" : "pharmacy", updatedAt: FieldValue.serverTimestamp() })
+    await shiftRef.update({ status: reopen ? "open" : "closed" })
+    const who = String(it.name || "The locum")
+    if (mine) {
+      // The locum can't do it: tell whoever follows it up
+      const line = [`${who} can no longer do this shift:`, "", shiftLine(shift), "", reason ? `Their reason: ${reason}` : "", "",
+        reopen ? "It’s back on Find a shift for others to apply." : ""].join("\n")
+      if (mode === "poster") {
+        const p = await getAuth().getUser(shift.postedBy).catch(() => null)
+        if (p?.email) await sendEmail(p.email, `Booking cancelled: ${who}, ${ukDate(shift.date)}`, [line, "", `See your shifts: ${SITE}`].join("\n"))
+        await sendPush(shift.postedBy, "A locum cancelled", `${who} can no longer do ${ukDate(shift.date)} at ${shift.pharmacyName}. It’s back on the board.`, { shiftId: shiftRef.id })
+      } else await sendEmail(ADMIN_EMAIL, `Booking cancelled by the locum: ${who}, ${shift.pharmacyName} ${ukDate(shift.date)}`, [line, "", "Let whoever listed it know."].join("\n"))
+    } else {
+      await sendPush(it.uid, "Shift cancelled", `${shift.pharmacyName} has cancelled ${ukDate(shift.date)}, ${shift.start} to ${shift.end}.`, { shiftId: shiftRef.id })
+      if (it.email) await sendEmail(it.email, `Shift cancelled: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
+        [`Sorry, this shift has been cancelled:`, "", shiftLine(shift), "", reason ? `Their reason: ${reason}\n` : "", `Other shifts are on the board: ${SITE}`].join("\n"))
+    }
+    return { ok: true }
+  }
+
+  if (!self && !poster && !admin) throw new HttpsError("permission-denied", "You can’t update this application.")
   if (self && !["booked", "unavailable"].includes(d.status!)) throw new HttpsError("invalid-argument", "Choose a status.")
   let followUp = d.followUp?.trim().slice(0, 600) || null
   if (poster && d.status === "booked") {

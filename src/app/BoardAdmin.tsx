@@ -8,10 +8,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { LEVELS, PMRS, allInterests, allVerifications, decideVerification, type Verification, pmrGuides, savePmrGuide, shiftPrivate, updateInterest, type Interest, type InterestStatus } from "@/lib/board"
 import { fmtDate } from "@/lib/model"
+import { branchesToCheck, checkBranch, type Branch } from "@/lib/employer"
 import { Panel, Pill } from "./bits"
 import { STATUS_TEXT } from "./BoardTab"
 
-const TONE: Record<InterestStatus, "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue" }
+const TONE: Record<InterestStatus, "pending" | "done" | "overdue"> = { pending: "pending", contacted: "pending", booked: "done", unavailable: "overdue", declined: "overdue", cancelled: "overdue", noshow: "overdue" }
 const level = (i: Interest) => !i.shift.pmr ? "" : i.pmrUsed === false ? `hasn’t used ${i.shift.pmr}` : `${i.shift.pmr}: ${LEVELS.find((l) => l[0] === i.pmrLevel)?.[1] || "not answered"}`
 
 /** One application. `poster`: shown to the pharmacy or agency that posted the shift, rather than the admin. */
@@ -42,7 +43,7 @@ export function Row({ i, onDone, poster = false, after }: { i: Interest; onDone:
           <pre className="mt-1 whitespace-pre-wrap font-sans text-muted-foreground">{orig.raw || "(original message not kept)"}</pre>
         </div>
       ) : <div><Button size="sm" variant="ghost" className="h-7 px-2 text-xs text-brand-ink" onClick={async () => setOrig((await shiftPrivate(i.shiftId)) || {})}>Show who listed it</Button></div>}
-      {i.status !== "booked" && i.status !== "unavailable" && i.status !== "declined" && (
+      {(i.status === "pending" || i.status === "contacted") && (
         <>
           <Textarea aria-label={poster ? "Message for the locum" : "Who the locum should follow up with"} rows={2} value={follow} onChange={(e) => setFollow(e.target.value)}
             placeholder={poster ? "For booked (optional): e.g. arrive 8:45 and ask for Sam. Your contact details are sent with it." : "For booked: who to follow up with, e.g. Sam (manager) 07700 900123, arrive 8:45, ask for the CD keys"} className="bg-field" />
@@ -54,6 +55,7 @@ export function Row({ i, onDone, poster = false, after }: { i: Interest; onDone:
           </div>
         </>
       )}
+      {(i.status === "cancelled" || i.status === "noshow") && i.reason && <p className="text-muted-foreground">{i.status === "cancelled" ? `Cancelled by ${i.cancelledBy === "locum" ? "the locum" : "the pharmacy"}: ` : "Note: "}{i.reason}</p>}
       {i.status === "booked" && i.followUp && <p className="whitespace-pre-line text-muted-foreground">{poster ? "Sent to them: " : "Follow up with: "}{i.followUp}</p>}
       {after}
     </li>
@@ -155,7 +157,33 @@ export function BoardAdmin() {
           </>
         )}
       </Panel>
+      <Branches />
       <Guides />
     </>
+  )
+}
+
+/** Branches pharmacy accounts have added, waiting to be checked against the GPhC register. */
+function Branches() {
+  const [list, setList] = useState<Branch[] | null>(null)
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const load = () => branchesToCheck().then(setList).catch(() => setList([]))
+  useEffect(() => { load() }, [])
+  if (!list?.length) return null
+  async function decide(b: Branch, ok: boolean) {
+    try { const r = await checkBranch(b.id, ok, notes[b.id] || ""); toast.success(ok ? `Checked ✓${r.listed ? ` ${r.listed} held shift${r.listed > 1 ? "s" : ""} listed.` : ""}` : "Sent back ✓"); load() }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Couldn’t save.") }
+  }
+  return (
+    <Panel title="Branches to check" aside={`${list.length} waiting`}>
+      <ul className="divide-y text-[13.5px]">{list.map((b) => (
+        <li key={b.id} className="grid gap-2 py-3">
+          <b className="font-semibold">{b.pharmacyName}, {b.postcode} · for {b.company || "a pharmacy account"}</b>
+          <span className="text-muted-foreground">{b.address} · NHS ODS {b.odsCode} · GPhC premises <b className="font-medium text-foreground">{b.gphc}</b> · {b.contactName}, {b.whatsapp} · <a className="text-brand-ink hover:underline" href={GPHC_REGISTER} target="_blank" rel="noreferrer">GPhC register</a></span>
+          <Textarea aria-label="Note (sent if you can’t check it)" rows={1} value={notes[b.id] || ""} onChange={(e) => setNotes({ ...notes, [b.id]: e.target.value })} placeholder="Note, if you can’t check it" className="bg-field" />
+          <div className="flex gap-1.5"><Button size="sm" onClick={() => decide(b, true)}>Checked</Button><Button size="sm" variant="outline" onClick={() => decide(b, false)}>Can’t check</Button></div>
+        </li>
+      ))}</ul>
+    </Panel>
   )
 }

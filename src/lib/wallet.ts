@@ -7,11 +7,13 @@ import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, writeBatch } from 
 import { db } from "./firebase"
 import { shrinkImage } from "./images"
 
-export type ItemKey = "gphc" | "dbs" | "smartcard" | "passport"
+export type ItemKey = "gphc" | "dbs" | "smartcard" | "passport" | "training"
 export type ItemStatus = "missing" | "submitted" | "verified" | "rejected"
 export type WalletFile = { id: string; name: string; type: string; size: number; parts: number; at: string }
 export type WalletItem = {
   number?: string
+  /** Training: the course or qualification (and who ran it). */
+  course?: string
   /** DBS: date the certificate was issued. SCR: date on the certificate. */
   date?: string
   /** Passport expiry. */
@@ -33,13 +35,22 @@ export type WalletItem = {
 export type Wallet = Record<ItemKey, WalletItem>
 export type WalletSummary = { uid: string; name: string; email: string; updatedAt: string; waiting: number }
 
-export const ITEMS: { key: ItemKey; title: string; short: string; what: string }[] = [
+export const ITEMS: { key: ItemKey; title: string; short: string; what: string; optional?: boolean }[] = [
   { key: "gphc", title: "GPhC registration", short: "GPhC", what: "Your registration number. We check it against the public GPhC register." },
   { key: "dbs", title: "DBS certificate (Update Service)", short: "DBS", what: "Your enhanced DBS certificate, registered on the DBS Update Service so its status can be checked online with your permission." },
   { key: "smartcard", title: "NHS Smartcard and SCR certificate", short: "Smartcard", what: "Your NHS Smartcard number and your Summary Care Record (SCR) training certificate." },
   { key: "passport", title: "Passport", short: "Passport", what: "The photo page of your passport, for proof of identity." },
+  { key: "training", title: "Training certificates", short: "Training", optional: true,
+    what: "Courses and qualifications pharmacies may ask about: for example a dispensing or medicines counter assistant course, a pharmacy technician qualification, or vaccination training. Add what each one is and a copy of the certificate." },
 ]
 export const KEYS = ITEMS.map((i) => i.key)
+/** The documents someone needs, by what they do: dispensers and counter assistants aren't on the GPhC register, so
+ *  their training certificates take its place. For everyone else training certificates are optional. */
+export function requiredKeys(role?: string | null): ItemKey[] {
+  return role === "dispenser" ? ["training", "dbs", "smartcard", "passport"] : ["gphc", "dbs", "smartcard", "passport"]
+}
+/** The items to show: everything except the GPhC registration for dispensers. */
+export const itemsFor = (role?: string | null) => ITEMS.filter((i) => !(role === "dispenser" && i.key === "gphc"))
 export const blankItem = (): WalletItem => ({ files: [], status: "missing" })
 export const MAX_FILE = 5 * 1024 * 1024
 export const MAX_FILES = 4
@@ -60,6 +71,10 @@ export function missingFor(key: ItemKey, it: WalletItem): string[] {
     if (!it.files.length) out.push("a copy of the certificate")
   }
   if (key === "smartcard" && !it.files.length) out.push("your SCR certificate")
+  if (key === "training") {
+    if (!it.course?.trim()) out.push("what the course or qualification is")
+    if (!it.files.length) out.push("a copy of the certificate")
+  }
   if (key === "passport") {
     if (!it.expiry) out.push("the expiry date")
     else if (it.expiry < today) out.push("a passport that hasn’t expired")
@@ -69,8 +84,8 @@ export function missingFor(key: ItemKey, it: WalletItem): string[] {
 }
 /** An item that was checked but has since run out (only a passport has an expiry date). */
 export const expired = (key: ItemKey, it: WalletItem) => key === "passport" && !!it.expiry && it.expiry < new Date().toISOString().slice(0, 10)
-export const isReady = (w: Wallet) => KEYS.every((k) => w[k].status === "verified" && !expired(k, w[k]))
-export const verifiedCount = (w: Wallet) => KEYS.filter((k) => w[k].status === "verified" && !expired(k, w[k])).length
+export const isReady = (w: Wallet, role?: string | null) => requiredKeys(role).every((k) => w[k].status === "verified" && !expired(k, w[k]))
+export const verifiedCount = (w: Wallet, role?: string | null) => requiredKeys(role).filter((k) => w[k].status === "verified" && !expired(k, w[k])).length
 
 const root = (uid: string) => doc(db, "wallet", uid)
 const itemRef = (uid: string, k: ItemKey) => doc(db, "wallet", uid, "items", k)
@@ -86,6 +101,7 @@ export async function loadWallet(uid: string): Promise<Wallet> {
 function own(it: WalletItem, status: "missing" | "submitted"): Record<string, unknown> {
   const out: Record<string, unknown> = { files: it.files, status }
   for (const f of ["number", "date", "expiry", "surname", "dob"] as const) if (it[f]) out[f] = String(it[f]).trim()
+  if (it.course?.trim()) out.course = it.course.trim().slice(0, 200)
   if (it.updateService !== undefined) out.updateService = !!it.updateService
   if (it.consent !== undefined) out.consent = !!it.consent
   if (status === "submitted") out.submittedAt = new Date().toISOString()

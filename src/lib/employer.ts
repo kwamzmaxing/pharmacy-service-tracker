@@ -1,6 +1,6 @@
 // Pharmacies and other employers posting shifts from their company account: finding their pharmacy on the
 // NHS register, saving their setup (sent for checking), and the shifts and applicants they have.
-import { collection, deleteDoc, doc, getDocs, query, where } from "firebase/firestore"
+import { collection, deleteDoc, doc, getDocs, query, setDoc, where } from "firebase/firestore"
 import { db } from "./firebase"
 import { call, type BoardShift } from "./board"
 import { emulator } from "@/config"
@@ -49,3 +49,33 @@ export function waLink(phone: string | null | undefined): string | null {
 }
 /** What a booked locum is sent: who to talk to, and the WhatsApp number. */
 export const contactLine = (s: Pick<Setup, "contactName" | "whatsapp" | "pharmacyName">) => `${s.contactName}, ${s.pharmacyName}: ${s.whatsapp} (WhatsApp)`
+
+/* ---------- branches: a head office posting for several pharmacies ---------- */
+export type Branch = {
+  id: string; uid: string; pharmacyId: string; pharmacyName: string; odsCode: string | null; address: string; postcode: string
+  gphc: string; contactName: string; whatsapp: string; company?: string; status: "pending" | "verified" | "rejected"; note: string | null
+}
+export async function myBranches(uid: string): Promise<Branch[]> {
+  const s = await getDocs(query(collection(db, "branches"), where("uid", "==", uid)))
+  return s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Branch, "id">) })).sort((a, b) => a.pharmacyName.localeCompare(b.pharmacyName))
+}
+export const addBranch = (d: { odsCode: string; gphc: string; contactName: string; whatsapp: string }) => call<unknown, { id: string; status: string }>("employerBranch", d)
+export const removeBranch = (id: string) => deleteDoc(doc(db, "branches", id))
+/** Admin: branches waiting to be checked. */
+export async function branchesToCheck(): Promise<Branch[]> {
+  const s = await getDocs(query(collection(db, "branches"), where("status", "==", "pending")))
+  return s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Branch, "id">) }))
+}
+export const checkBranch = (id: string, ok: boolean, note: string) => call<unknown, { ok: boolean; listed: number }>("checkBranch", { id, ok, note })
+
+/* ---------- favourite locums and invites ---------- */
+export type Favourite = { uid: string; name: string; at: string }
+export async function favourites(uid: string): Promise<Favourite[]> {
+  const s = await getDocs(collection(db, "companies", uid, "favourites"))
+  return s.docs.map((d) => ({ uid: d.id, ...(d.data() as Omit<Favourite, "uid">) })).sort((a, b) => a.name.localeCompare(b.name))
+}
+export const addFavourite = (uid: string, locum: string, name: string, on: string) => setDoc(doc(db, "companies", uid, "favourites", locum), { name: name.slice(0, 120), at: on })
+export const removeFavourite = (uid: string, locum: string) => deleteDoc(doc(db, "companies", uid, "favourites", locum))
+export const inviteLocums = (shiftId: string, uids: string[]) => call<unknown, { sent: number; skipped: number }>("inviteLocums", { shiftId, uids })
+
+export { repeatDates } from "./repeat"
