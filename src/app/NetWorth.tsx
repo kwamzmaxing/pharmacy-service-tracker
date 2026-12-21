@@ -77,7 +77,7 @@ export function NetWorthPanel({ ask, onDebts }: { ask: (o: { title: string; mess
         <div className="grid gap-2 text-[13.5px]">
           <h3 className="text-[14px] font-semibold">What you owe</h3>
           <p className="flex items-baseline justify-between gap-3">
-            <span>Debts <button type="button" onClick={onDebts} className="text-[13px] font-medium text-brand-ink hover:underline">{(b.debts || []).length ? "edit below" : "add them below"}</button></span>
+            <span>Debts <button type="button" onClick={onDebts} className="tap text-[13px] font-medium text-brand-ink hover:underline">{(b.debts || []).length ? "edit below" : "add them below"}</button></span>
             <span className="num">{w.loans > 0 ? `−${money(w.loans)}` : money(0)}</span>
           </p>
           <div className="flex items-center justify-between gap-3">

@@ -65,9 +65,9 @@ export function TaxWorking({ d, m, shown, isCustom, onFix, go }: {
         <span>Your tax pot so far{tracked ? <span className="text-muted-foreground">, across all months</span> : null}</span>
         {tracked
           ? <span><b className="num">{money(bal)}</b> <span className={cn("text-[12.5px]", bal + 1 < target ? "text-warn" : "text-muted-foreground")}>· about {money(target)} should be there by now</span></span>
-          : <button type="button" onClick={() => go("tax")} className="text-[13px] font-medium text-brand-ink hover:underline">Track a running balance on the Tax tab →</button>}
+          : <button type="button" onClick={() => go("tax")} className="tap text-[13px] font-medium text-brand-ink hover:underline">Track a running balance on the Tax tab →</button>}
       </p>
-      {tracked && <p className="-mt-2 text-[12.5px] text-muted-foreground">Ticking the tax pot in “Move your money” adds it here. Payments to HMRC and anything you take out are recorded on the <button type="button" onClick={() => go("tax")} className="font-medium text-brand-ink hover:underline">Tax tab</button>.</p>}
+      {tracked && <p className="-mt-2 text-[12.5px] text-muted-foreground">Ticking the tax pot in “Move your money” adds it here. Payments to HMRC and anything you take out are recorded on the <button type="button" onClick={() => go("tax")} className="tap font-medium text-brand-ink hover:underline">Tax tab</button>.</p>}
 
       <details className="rounded-xl bg-secondary/50 px-4 py-3">
         <summary className="cursor-pointer font-medium">How the tax set-aside of {money(need)} is worked out</summary>

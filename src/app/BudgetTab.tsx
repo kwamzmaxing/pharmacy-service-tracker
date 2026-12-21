@@ -192,7 +192,7 @@ export function BudgetTab() {
             <SelectTrigger aria-label="Work it out from" className="h-9 w-auto gap-2 rounded-full bg-secondary px-4 text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
             <SelectContent>{BASES.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
           </Select>
-          {(b.basis === "next" || b.basis === "own" || hasPlan(data, thisYm)) && <button type="button" onClick={() => setSection("plan")} className="font-medium text-brand-ink hover:underline">{b.basis === "own" ? "Change the figure in Plan" : "Edit the month’s plan in Plan"} →</button>}
+          {(b.basis === "next" || b.basis === "own" || hasPlan(data, thisYm)) && <button type="button" onClick={() => setSection("plan")} className="tap font-medium text-brand-ink hover:underline">{b.basis === "own" ? "Change the figure in Plan" : "Edit the month’s plan in Plan"} →</button>}
         </div>
       )}
       {section === "plan" && (
@@ -200,7 +200,7 @@ export function BudgetTab() {
           <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
           {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
           {b.basis === "month" && (hasPlan(data, thisYm) || monthPlan(data, thisYm).incomes.length > 0) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
-          {b.basis === "month" && !hasPlan(data, thisYm) && monthPlan(data, thisYm).incomes.length === 0 && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
+          {b.basis === "month" && !hasPlan(data, thisYm) && monthPlan(data, thisYm).incomes.length === 0 && <p className="text-[12.5px] text-muted-foreground">Tip: plan ahead under <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.basis = "next"))}>Next month</button>. It saves as you go, and on the 1st it becomes this month’s plan.</p>}
           {b.basis === "own" && (
             <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>
           )}
@@ -253,7 +253,7 @@ export function BudgetTab() {
           )}
 
           {isCustom && b.outgoings.length > 0 && (
-            <p className="mb-5 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">“My own” uses the percentages you set below, so it doesn’t follow what you pay each month. Choose <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.active = "suggested"))}>Suggested for me</button> to build the pie from your list.</p>
+            <p className="mb-5 rounded-xl bg-secondary/70 px-4 py-3 text-[13.5px]">“My own” uses the percentages you set below, so it doesn’t follow what you pay each month. Choose <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => setB((x) => void (x.active = "suggested"))}>Suggested for me</button> to build the pie from your list.</p>
           )}
           {!isCustom && m.total > 0 && (
             <ol className="mb-6 grid gap-2 text-[13px] sm:grid-cols-4" aria-label="How the pie adds up">
@@ -486,7 +486,7 @@ function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis
   const forMonth = basis === "month" || basis === "next"
   const cell = "grid content-start gap-0.5 rounded-xl px-4 py-3"
   return (
-    <Panel title={`Your money · ${period}`} aside={<span className="text-[13px] text-muted-foreground">{count} of {pots.length} moved · <button type="button" onClick={onPlan} className="font-medium text-brand-ink hover:underline">Change split →</button></span>}>
+    <Panel title={`Your money · ${period}`} aside={<span className="text-[13px] text-muted-foreground">{count} of {pots.length} moved · <button type="button" onClick={onPlan} className="tap font-medium text-brand-ink hover:underline">Change split →</button></span>}>
       <div className="grid gap-2 sm:grid-cols-3">
         <div className={cn(cell, "bg-secondary/60")}>
           <span className="text-[13px] text-muted-foreground">Spending allowance</span>
@@ -507,8 +507,8 @@ function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis
       <p className="mt-3 text-[13px] text-muted-foreground">
         {forMonth ? `For the whole of ${period.replace(/, expected$/, "")}` : "A month’s worth"}, as the money comes in: not what you can spend today.{" "}
         {typeof startAmt === "number"
-          ? <>In your accounts today: <b className="num font-semibold text-foreground">{money(startAmt)}</b>{startDate ? ` (as of ${fmtDate(startDate)})` : ""}. <button type="button" onClick={onCashflow} className="font-medium text-brand-ink hover:underline">See your cash flow →</button></>
-          : <>KASA.Rx can’t see your bank balance. <button type="button" onClick={onCashflow} className="font-medium text-brand-ink hover:underline">Add today’s balance in Cash flow →</button></>}
+          ? <>In your accounts today: <b className="num font-semibold text-foreground">{money(startAmt)}</b>{startDate ? ` (as of ${fmtDate(startDate)})` : ""}. <button type="button" onClick={onCashflow} className="tap font-medium text-brand-ink hover:underline">See your cash flow →</button></>
+          : <>KASA.Rx can’t see your bank balance. <button type="button" onClick={onCashflow} className="tap font-medium text-brand-ink hover:underline">Add today’s balance in Cash flow →</button></>}
       </p>
       <div className="mt-5 grid items-center gap-6 border-t pt-5 md:grid-cols-[200px_1fr] md:gap-10">
         <Donut slices={slices} total={total} centreLabel={centreLabel} active={hot} onActive={setHot} />
@@ -530,7 +530,7 @@ function MoneyPanel({ allowance, committedNames, committedAmt, period, ym, basis
             })}
             <li className="grid grid-cols-[auto_12px_1fr_auto] gap-x-3 border-t px-2 pt-2 font-medium"><span className="size-4" aria-hidden /><span aria-hidden /><span>{centreLabel}{inNote && <span className="block text-[12.5px] font-normal text-muted-foreground">{inNote}</span>}</span><span className="num">{money(total)}</span></li>
           </ul>
-          {unallocated > 0 && <p className="text-[12.5px] text-muted-foreground">{money(unallocated)} isn’t in any pot yet. <button type="button" className="font-medium text-brand-ink hover:underline" onClick={onPlan}>Share it out in Plan</button>.</p>}
+          {unallocated > 0 && <p className="text-[12.5px] text-muted-foreground">{money(unallocated)} isn’t in any pot yet. <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={onPlan}>Share it out in Plan</button>.</p>}
           {goalNote}
         </div>
       </div>
@@ -649,7 +649,7 @@ function OtherIncomePanel({ incomes, setB, ask }: {
           ))}
         </ul>
       )}
-      {sorted.length > 8 && <button type="button" className="mt-3 text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sorted.length}`}</button>}
+      {sorted.length > 8 && <button type="button" className="tap mt-3 text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${sorted.length}`}</button>}
     </Panel>
   )
 }

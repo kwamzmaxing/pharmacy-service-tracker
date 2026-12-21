@@ -161,7 +161,7 @@ export function InvoicesTab() {
                 <span className="min-w-0 flex-1">
                   {n.text}{" "}
                   {n.action && (
-                    <button type="button" className="whitespace-nowrap font-semibold text-brand-ink hover:underline"
+                    <button type="button" className="tap whitespace-nowrap font-semibold text-brand-ink hover:underline"
                       onClick={() => (n.action === "followups" ? showFollowUps() : go(n.action === "summary" ? "summary" : "clients"))}>
                       {n.action === "followups" ? "Follow up" : n.action === "summary" ? "Create invoice" : `See ${L.places}`} →
                     </button>
@@ -274,10 +274,10 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
           <div className="text-[12.5px]">
             {link.paid && s !== "paid" && <>
               <span className="font-semibold text-ok-ink">{link.paid.name || "Pharmacy"} says paid {fmtDate(link.paid.date || "")}</span>
-              {" "}<button type="button" onClick={() => onPaidOn(link.paid!.date || today())} className="font-semibold text-brand-ink hover:underline">Money arrived? Mark paid</button>
+              {" "}<button type="button" onClick={() => onPaidOn(link.paid!.date || today())} className="tap font-semibold text-brand-ink hover:underline">Money arrived? Mark paid</button>
             </>}
             {link.paid && s !== "paid" && link.queries.length > 0 && " · "}
-            {link.queries.length > 0 && <><button type="button" onClick={onView} className="font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
+            {link.queries.length > 0 && <><button type="button" onClick={onView} className="tap font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
           </div>
         )}
         <div className="mt-1 flex flex-wrap gap-1">

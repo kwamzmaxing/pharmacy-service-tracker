@@ -1,13 +1,14 @@
 // The shift board: shared shifts posted by locums, applications ("interest"), pharmacy reviews and PMR tips.
 // Reading and posting go through the server functions (functions/src/board.ts); everything else is read here.
+import { serverMessage } from "./serverError"
 import { collection, deleteDoc, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc, where } from "firebase/firestore"
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions"
 import { app, db } from "./firebase"
 import { emulator } from "@/config"
 
 // The community minimum (£30 an hour) is checked here and again on the server
-export { MIN_RATE, hourlyRate, paidHours, rateProblem } from "../../functions/src/boardParse"
-import { hourlyRate, paidHours } from "../../functions/src/boardParse"
+export { CAN_WORK, LIVING_WAGE, MIN_RATE, STAFF, canWork, hourlyRate, minRate, paidHours, rateProblem, staffName, staffOf, type Staff } from "../../functions/src/boardParse"
+import { hourlyRate, paidHours, type Staff } from "../../functions/src/boardParse"
 /** Booking overview: paid hours, the rate per hour, and what the shift should pay in total. */
 export function projection(s: { start: string; end: string; breakMins?: number | null; rate: number | null; rateType?: string | null }) {
   const hours = paidHours(s), perHour = hourlyRate(s)
@@ -36,6 +37,8 @@ export type BoardShift = {
   date: string; start: string; end: string; breakMins: number; rate: number | null; rateType: "hourly" | "day"
   pmr: string | null; notes: string | null; status: "open" | "filled" | "closed"; interestCount: number; postedBy: string
   followUpBy?: FollowUpBy; lat?: number | null; lng?: number | null
+  /** Who the shift is for; missing on older posts, which are pharmacist shifts. */
+  staff?: Staff
 }
 export type InterestStatus = "pending" | "contacted" | "booked" | "unavailable" | "declined"
 export type Interest = {
@@ -60,7 +63,7 @@ export async function call<I, O>(name: string, data: I): Promise<O> {
     return (await httpsCallable<I, O>(functions(), name, { timeout: 120_000 })(data)).data
   } catch (e) {
     const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
-    const msg = (e as { message?: string })?.message
+    const msg = serverMessage(e)
     if (code === "not-found" && /function|NOT_FOUND/i.test(msg || "")) throw new Error("Find a shift isn’t switched on yet.")
     if (["invalid-argument", "failed-precondition", "resource-exhausted", "not-found", "permission-denied", "unavailable", "already-exists", "deadline-exceeded"].includes(code) && msg) throw new Error(msg)
     throw new Error("Something went wrong. Check your connection and try again.")
@@ -224,7 +227,7 @@ export async function getAlerts(uid: string) {
 export const saveAlerts = (uid: string, a: Alerts) => setDoc(doc(db, "boardAlerts", uid), { ...a, at: serverTimestamp() })
 
 /* ---------- verification (checked by the admin) ---------- */
-export type VerifyRole = "pharmacist" | "pharmacy" | "agency"
+export type VerifyRole = "pharmacist" | "technician" | "dispenser" | "pharmacy" | "agency"
 export type Verification = { uid: string; role: VerifyRole; gphc: string | null; name: string; org: string | null; phone: string; status: "pending" | "verified" | "rejected"; note?: string | null; at: Date | null }
 const asVerification = (d: { id: string; data: () => unknown }) => { const x = d.data() as Verification & { at?: unknown }; return { ...x, uid: d.id, at: toDate(x.at) } as Verification }
 export async function myVerification(uid: string): Promise<Verification | null> {

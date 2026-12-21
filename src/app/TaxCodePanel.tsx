@@ -69,7 +69,7 @@ export function TaxCodeNotes({ bill, yearLabel, onSettings }: { bill: number; ye
   const codeOut = mightCodeOut(bill, hasPaye)
   if (!hasPaye || (!warns.length && !codeOut && c)) return null
   return (
-    <Panel title="Your PAYE job and tax code" aside={<button type="button" onClick={onSettings} className="font-medium text-brand-ink hover:underline">{c ? `Tax code ${c.code}` : "Add your tax code"}</button>}>
+    <Panel title="Your PAYE job and tax code" aside={<button type="button" onClick={onSettings} className="tap font-medium text-brand-ink hover:underline">{c ? `Tax code ${c.code}` : "Add your tax code"}</button>}>
       <div className="grid gap-3 text-[13.5px]">
         {!c && <p className="text-muted-foreground">Add the tax code from your payslip in Settings to see what it means and whether anything looks worth checking.</p>}
         <Checks list={warns} />

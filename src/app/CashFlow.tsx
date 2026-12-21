@@ -84,7 +84,7 @@ function FlowChart({ weeks, start, days, others = [], reserve }: { weeks: FlowWe
           {others.map((o) => <li key={o.label} className="flex items-center gap-1.5"><svg width="16" height="4" aria-hidden><line x1="0" x2="16" y1="2" y2="2" stroke={ALT} strokeWidth="2" strokeDasharray={o.dash} /></svg>{o.label}</li>)}
           {!!reserve && <li className="flex items-center gap-1.5"><svg width="16" height="4" aria-hidden><line x1="0" x2="16" y1="2" y2="2" stroke="hsl(var(--danger-ink))" strokeWidth="1.5" strokeDasharray="5 3" /></svg>Your minimum</li>}
         </ul>
-        <button type="button" className="text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "Show chart" : "Show as table"}</button>
+        <button type="button" className="tap text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "Show chart" : "Show as table"}</button>
       </div>
       {table ? (
         <div className="max-h-[320px] overflow-auto">
@@ -304,12 +304,12 @@ export function CashFlowPanel({ setB }: { setB: (fn: (b: Budget) => void, messag
               )
             })}
           </ul>
-          {lumps.length > 8 && <button type="button" className="mt-2 text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${lumps.length}`}</button>}
+          {lumps.length > 8 && <button type="button" className="tap mt-2 text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${lumps.length}`}</button>}
         </Panel>
       )}
 
       <div className="grid gap-1.5 px-1 text-[12.5px] leading-relaxed text-muted-foreground">
-        {f.overdue.count > 0 && chosen.overdue !== "soon" && <p><b className="font-semibold text-foreground">{money(f.overdue.total)} overdue</b> ({f.overdue.count} {f.overdue.count === 1 ? "invoice" : "invoices"}) isn’t counted, because there’s no telling when it’ll arrive. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("invoices")}>Chase it →</button></p>}
+        {f.overdue.count > 0 && chosen.overdue !== "soon" && <p><b className="font-semibold text-foreground">{money(f.overdue.total)} overdue</b> ({f.overdue.count} {f.overdue.count === 1 ? "invoice" : "invoices"}) isn’t counted, because there’s no telling when it’ll arrive. <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => go("invoices")}>Chase it →</button></p>}
         <p>How it’s worked out: invoices arrive when that pharmacy usually pays (or on the due date), booked shifts and logged work are paid on your terms as if invoiced on the day, the balance is worked out for every day (so a dip between two payments shows), and what you pay each month and your recent work costs are spread evenly. HMRC payments come from your tax estimate. An estimate to help you plan, not financial advice.</p>
       </div>
     </div>

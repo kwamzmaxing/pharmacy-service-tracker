@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { MIN_RATE, PMRS, findPharmacy, postShifts, projection, rateProblem, readShift, type Draft, type FollowUpBy } from "@/lib/board"
+import { MIN_RATE, PMRS, STAFF, minRate, staffName, type Staff, findPharmacy, postShifts, projection, rateProblem, readShift, type Draft, type FollowUpBy } from "@/lib/board"
 import { enablePush } from "@/lib/push"
 import { today } from "@/lib/model"
 import { useApp } from "./ctx"
@@ -29,11 +29,12 @@ const FOLLOW_HELP: Record<FollowUpBy, string> = {
   poster: "For pharmacies and agencies posting their own shifts: you see who applies, with their phone number and PMR experience, and book one. They get your number when booked.",
 }
 const ready = (r: Row) => !!((r.pharmacy || r.area) && r.date && r.date >= today() && r.start && r.end)
-const lowPay = (r: Row) => (r.start && r.end ? rateProblem({ start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType }) : null)
+const lowPay = (r: Row, staff: Staff = "pharmacist") => (r.start && r.end ? rateProblem({ start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, staff, date: r.date }) : null)
 
 export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
   const { me, data } = useApp()
   const [follow, setFollow] = useState<FollowUpBy>("kasa")
+  const [staff, setStaff] = useState<Staff>("pharmacist")
   const [own, setOwn] = useState("")
   const [shared, setShared] = useState(false)
   const [text, setText] = useState("")
@@ -62,13 +63,13 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
     const list = rows!.filter((r) => r.keep)
     if (!list.length) return setErr("Tick at least one shift to post.")
     if (list.some((r) => !ready(r))) return setErr("Each ticked shift needs a confirmed pharmacy (or at least the first half of its postcode), a date from today, and start and end times.")
-    if (list.some(lowPay)) return setErr(`Every shift on KASA.Rx pays at least £${MIN_RATE} an hour. Fix or untick the shifts marked below.`)
+    if (list.some((r) => lowPay(r, staff))) return setErr(`${staff === "pharmacist" ? `Pharmacist shifts on KASA.Rx pay at least £${MIN_RATE} an hour` : `${staffName(staff)} shifts on KASA.Rx pay at least the National Living Wage, £${minRate(staff, list[0].date).toFixed(2)} an hour`}. Fix or untick the shifts marked below.`)
     const who = follow === "poster" ? own.trim() : follow === "contact" ? (contact || "").trim() : contact
     if (follow !== "kasa" && !hasPhone(who || "")) return setErr(follow === "poster" ? "Add your name and phone number so booked locums can reach you." : "Add the contact’s name and phone number so locums can reach them.")
     if (follow === "contact" && !shared) return setErr("Tick to confirm this contact was shared to advertise the shift, or choose “KASA.Rx checks it”.")
     setErr(""); setBusy(true)
     try {
-      const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy?.id ?? null, area: r.pharmacy ? null : r.area?.outcode ?? null, postedAs: r.pharmacyName })), text, who || null, follow)
+      const res = await postShifts(list.map((r) => ({ date: r.date, start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType, staff, pmr: r.pmr, notes: r.notes, pharmacyId: r.pharmacy?.id ?? null, area: r.pharmacy ? null : r.area?.outcode ?? null, postedAs: r.pharmacyName })), text, who || null, follow)
       void enablePush(me.uid) // iPhone app: so you hear straight away when there’s news
       toast.success(res.posted ? `${res.posted === 1 ? "Shift" : `${res.posted} shifts`} posted to the board ✓${res.skipped ? ` (${res.skipped} already there)` : ""}` : "Those shifts are already on the board")
       refreshBoard(me.uid)
@@ -82,17 +83,21 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle className="font-display">Paste a shift</DialogTitle>
           <DialogDescription>{rows ? "Check the details, then post. The pharmacy is matched to the NHS register." : "Paste the message as you received it, for example from a WhatsApp group. Claude picks out the date, times, pharmacy and pay."}</DialogDescription>
-          {!rows && <button type="button" className="mt-1 w-fit text-left text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => { setRows([{ ...BLANK }]); setFollow("poster"); setOwn([data.profile.fullName, data.profile.phone].filter(Boolean).join(" ")) }}>Posting your own pharmacy or agency shift? Fill it in yourself</button>}
+          {!rows && <button type="button" className="tap mt-1 w-fit text-left text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => { setRows([{ ...BLANK }]); setFollow("poster"); setOwn([data.profile.fullName, data.profile.phone].filter(Boolean).join(" ")) }}>Posting your own pharmacy or agency shift? Fill it in yourself</button>}
         </DialogHeader>
 
         {!rows ? (
           <>
             <Textarea aria-label="Shift message" rows={8} value={text} onChange={(e) => setText(e.target.value)} maxLength={6000} className="bg-field"
               placeholder={"e.g. Locum needed Sat 12th Dec 9-6, Silversands Pharmacy BR5 4AD, £42/hr, ProScript. Call Sam 07700 900123"} />
-            <p className="text-[12px] text-muted-foreground"><b className="text-foreground">Minimum £{MIN_RATE} an hour:</b> shifts paying less (including day rates that work out under £{MIN_RATE} an hour) can’t be listed. The message is read by Claude (Anthropic’s AI). The board only shows the shift; you’ll choose next whether the contact in it is shared with locums who register interest.</p>
+            <p className="text-[12px] text-muted-foreground"><b className="text-foreground">Minimum pay:</b> £{MIN_RATE} an hour for pharmacist shifts, and the National Living Wage (£{minRate("dispenser", today()).toFixed(2)} an hour) for technician and dispensing shifts. Shifts paying less (including day rates that work out under it) can’t be listed. The message is read by Claude (Anthropic’s AI). The board only shows the shift; you’ll choose next whether the contact in it is shared with locums who register interest.</p>
           </>
         ) : (
           <ul className="grid gap-3">
+            <li className="grid gap-1"><span className="text-[12.5px] text-muted-foreground">Who are these shifts for?</span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Who the shifts are for">
+                {STAFF.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={staff === k} onClick={() => setStaff(k)} className={`rounded-full border px-3 py-1.5 text-[13px] ${staff === k ? "border-foreground bg-foreground text-background" : "hover:bg-secondary"}`}>{l}</button>)}
+              </div></li>
             {rows.map((r, i) => (
               <li key={i} className={`grid gap-3 rounded-xl border p-3.5 ${r.keep ? "" : "opacity-60"}`}>
                 <label className="flex items-center gap-2 text-[13.5px] font-semibold"><Checkbox checked={r.keep} onCheckedChange={(v) => set(i, { keep: !!v })} /> Post this shift</label>
@@ -129,8 +134,8 @@ export function PasteShiftDialog({ onClose }: { onClose: () => void }) {
                     </Select>
                   </div>
                 </div>
-                {r.start && r.end && (lowPay(r)
-                  ? <p className="flex gap-2 rounded-lg bg-warn-tint px-3 py-2 text-[13px] text-warn"><TriangleAlert className="mt-0.5 size-4 flex-none" />{lowPay(r)}</p>
+                {r.start && r.end && (lowPay(r, staff)
+                  ? <p className="flex gap-2 rounded-lg bg-warn-tint px-3 py-2 text-[13px] text-warn"><TriangleAlert className="mt-0.5 size-4 flex-none" />{lowPay(r, staff)}</p>
                   : (() => { const p = projection({ start: r.start, end: r.end, breakMins: r.breakMins, rate: r.rate, rateType: r.rateType }); return <p className="text-[12.5px] text-muted-foreground">{p.hours.toFixed(p.hours % 1 ? 2 : 0)} paid hours · £{p.perHour?.toFixed(2)} an hour · about £{p.fee?.toFixed(2)} for the shift</p> })())}
                 <div className="grid gap-1"><L htmlFor={`ps-notes-${i}`}>Notes for locums (optional)</L><Input id={`ps-notes-${i}`} value={r.notes || ""} maxLength={160} onChange={(e) => set(i, { notes: e.target.value || null })} className="h-10 bg-field" /></div>
               </li>

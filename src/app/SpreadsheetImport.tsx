@@ -101,7 +101,7 @@ export function SpreadsheetImportDialog({ onClose, kind: startKind }: { onClose:
                   <SelectContent>{sheets.map((s, i) => <SelectItem key={i} value={String(i)}>{s.name}</SelectItem>)}</SelectContent>
                 </Select>
               )}
-              <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setSheets(null)}>Choose another file</button>
+              <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => setSheets(null)}>Choose another file</button>
             </div>
 
             <div className="grid gap-2">

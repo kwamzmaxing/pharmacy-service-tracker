@@ -111,14 +111,18 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         <h2 className="mt-1 font-display text-[clamp(24px,5vw,30px)] font-medium leading-tight">A few quick questions, then you’re ready.</h2>
       </div>
 
-      <ol className="flex gap-2" aria-label="Steps">
-        {STEPS.map((s, i) => (
-          <li key={s} aria-current={i === step ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <span className={cn("h-1 rounded-full", i <= step ? "bg-primary" : "bg-secondary")} />
-            <span className={cn("truncate text-[12px]", i === step ? "font-medium text-foreground" : "text-muted-foreground")}>{i < step && <Check className="mr-1 inline size-3" />}{s}</span>
-          </li>
-        ))}
-      </ol>
+      <div className="grid gap-1.5">
+        <ol className="flex gap-2" aria-label="Steps">
+          {STEPS.map((s, i) => (
+            <li key={s} aria-current={i === step ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className={cn("h-1 rounded-full", i <= step ? "bg-primary" : "bg-secondary")} />
+              {/* Phones: no room for every name, so only the current step is named (below) */}
+              <span className={cn("hidden truncate text-[12px] sm:block", i === step ? "font-medium text-foreground" : "text-muted-foreground")}>{i < step && <Check className="mr-1 inline size-3" />}{s}<span className="sr-only">{i < step ? " (done)" : ""}</span></span>
+            </li>
+          ))}
+        </ol>
+        <p className="text-[12.5px] text-muted-foreground sm:hidden" aria-hidden="true">Step {step + 1} of {STEPS.length}: <span className="font-medium text-foreground">{STEPS[step]}</span></p>
+      </div>
 
       <form className="grid gap-4 rounded-2xl bg-card p-5 sm:p-7" noValidate onSubmit={(e) => { e.preventDefault(); next() }}>
         {key === "role" && (
@@ -213,7 +217,7 @@ export function Welcome({ onDone }: { onDone: () => void }) {
           </div>
         </div>
       </form>
-      <button type="button" onClick={skipAll} className="justify-self-center text-[13px] text-muted-foreground hover:text-foreground">I’ll do this later</button>
+      <button type="button" onClick={skipAll} className="justify-self-center rounded-full px-4 py-3 text-[13px] text-muted-foreground hover:text-foreground">I’ll do this later</button>
     </div>
   )
 }

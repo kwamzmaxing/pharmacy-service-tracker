@@ -102,7 +102,7 @@ export function DebtsPanel({ ask }: { ask: (o: { title: string; message: string;
                   <label className="grid gap-1 text-[12.5px] text-muted-foreground">APR<AmountBox unit="%" value={d.apr} label={`${label}: APR`} onSave={(v) => update(d.id, (q) => void (q.apr = Math.min(100, v)))} /></label>
                   <label className="grid gap-1 text-[12.5px] text-muted-foreground">You pay a month<AmountBox value={d.payment} label={`${label}: monthly payment`} onSave={(v) => update(d.id, (q) => void (q.payment = v))} /></label>
                 </div>
-                <button type="button" onClick={() => setOpen(isOpen ? null : d.id)} aria-expanded={isOpen} className="flex w-fit items-center gap-1 text-[12.5px] font-medium text-brand-ink hover:underline">
+                <button type="button" onClick={() => setOpen(isOpen ? null : d.id)} aria-expanded={isOpen} className="tap flex w-fit items-center gap-1 text-[12.5px] font-medium text-brand-ink hover:underline">
                   Minimum, due day and deal rate <ChevronDown className={cn("size-3.5 transition-transform", isOpen && "rotate-180")} aria-hidden />
                 </button>
                 {isOpen && (

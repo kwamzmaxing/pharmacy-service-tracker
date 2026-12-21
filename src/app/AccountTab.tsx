@@ -258,11 +258,11 @@ export function AccountTab() {
         <LoginMethods />
         <p className="mt-2 max-w-[62ch] text-[12.5px] text-muted-foreground">Log out to switch to a different account. Your tracker is saved online: log in on any phone or computer to see it.</p>
         {!me.viaGoogle && !me.emailVerified && (
-          <p className="mt-2 text-[12.5px] text-muted-foreground">Please confirm your email so password resets reach you. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={resendVerify}>Resend the confirmation email</button></p>
+          <p className="mt-2 text-[12.5px] text-muted-foreground">Please confirm your email so password resets reach you. <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={resendVerify}>Resend the confirmation email</button></p>
         )}
         <p className="mt-2 text-[12px] text-muted-foreground">
           User ID <code className="rounded bg-secondary px-1.5 py-0.5">{me.uid}</code>{" "}
-          <button type="button" aria-label="Copy user ID" className="inline-flex translate-y-0.5 items-center text-brand-ink" onClick={copyUid}><Copy className="size-3.5" /></button>
+          <button type="button" aria-label="Copy user ID" className="tap-icon inline-flex translate-y-0.5 items-center text-brand-ink" onClick={copyUid}><Copy className="size-3.5" /></button>
         </p>
       </Panel>
 
@@ -339,7 +339,7 @@ export function AccountTab() {
             <CompanyFields />
           </fieldset>
           <p className="rounded-lg bg-secondary px-3.5 py-3 text-[13px] text-muted-foreground">
-            The {lingo(p).places} you invoice are saved on the <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("clients")}>{lingo(p).Places}</button> tab, each with its own details.
+            The {lingo(p).places} you invoice are saved on the <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => go("clients")}>{lingo(p).Places}</button> tab, each with its own details.
           </p>
           <fieldset className="grid gap-3 sm:grid-cols-2">
             <legend className="mb-2 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Getting paid</legend>

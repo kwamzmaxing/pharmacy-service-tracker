@@ -255,7 +255,7 @@ export function ShiftsTab() {
       </Panel>}
 
       <p className="px-1 text-[12.5px] text-muted-foreground max-sm:hidden">
-        Pay shown is before tax and expenses. Once a shift is in your log it’s invoiced like any other work, from the <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => go("invoices")}>Invoices</button> tab.
+        Pay shown is before tax and expenses. Once a shift is in your log it’s invoiced like any other work, from the <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => go("invoices")}>Invoices</button> tab.
       </p>
 
       <ShiftDialog draft={draft} onClose={() => setDraft(null)} />

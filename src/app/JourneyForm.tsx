@@ -140,7 +140,7 @@ export function JourneyForm() {
             Return journey (count it both ways)
           </label>
           {fromIsNewHome && (
-            <button type="button" className="flex items-center gap-1 text-[12.5px] font-semibold text-brand-ink hover:underline"
+            <button type="button" className="tap flex items-center gap-1 text-[12.5px] font-semibold text-brand-ink hover:underline"
               onClick={() => commit((d) => void (d.profile.homePostcode = tidyPostcode(from)), "Saved as your home postcode")}>
               <Home className="size-3.5" /> Use {tidyPostcode(from)} as home
             </button>

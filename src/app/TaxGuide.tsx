@@ -231,7 +231,7 @@ export function GuideNote() {
   return (
     <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground">
       A general guide from GOV.UK, not financial or tax advice, checked on {fmtDate(RATES_CHECKED)}. Your situation may differ: check with HMRC or a qualified accountant before you file.{" "}
-      <button type="button" onClick={openAccountant} className="font-medium text-brand-ink hover:underline">Talk to an accountant</button>
+      <button type="button" onClick={openAccountant} className="tap font-medium text-brand-ink hover:underline">Talk to an accountant</button>
       {" · "}
       <a href={`${import.meta.env.BASE_URL}privacy.html#disclaimer`} target="_blank" rel="noopener" className="underline underline-offset-2">Disclaimer</a>
     </p>

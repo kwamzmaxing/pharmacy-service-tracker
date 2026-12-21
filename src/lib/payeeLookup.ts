@@ -1,6 +1,7 @@
 // Looking up payees the app doesn't recognise ("PHOENIX AUTOTECH"), through KASA.Rx's server function, which asks
 // Claude (Anthropic) to search the web for what each business is. Only runs when the person taps "Look them up",
 // and only the shop names are sent: no amounts, dates, account details or anything else from the statement.
+import { serverMessage } from "./serverError"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { app } from "./firebase"
 import { emulator } from "@/config"
@@ -31,7 +32,7 @@ export async function lookupPayees(descs: string[]): Promise<Record<string, Look
       answers = (await call({ names: [...byName.keys()] })).data.results
     } catch (e) {
       const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
-      const msg = (e as { message?: string })?.message
+      const msg = serverMessage(e)
       throw new Error(MESSAGES[code] || (code === "resource-exhausted" || code === "invalid-argument" ? msg : "") || "The lookup didn’t work. Try again, or pick the categories yourself.")
     }
   }

@@ -119,7 +119,7 @@ export function ShiftWorth() {
   const custom = Math.max(0, parseFloat(pay) || 0)
   const amounts = [350, 400, ...(custom && custom !== 350 && custom !== 400 ? [custom] : [])]
   return (
-    <Panel title="What a shift is really worth" aside="After tax, NI and student loan">
+    <Panel title={data.profile.role === "employed" ? "What an extra locum shift is really worth" : "What a shift is really worth"} aside={data.profile.role === "employed" ? "After tax, NI and student loan, on top of your salary" : "After tax, NI and student loan"}>
       <ul className="grid gap-2 sm:grid-cols-3">
         {amounts.map((a) => {
           const s = shiftTakeHome(data, a)

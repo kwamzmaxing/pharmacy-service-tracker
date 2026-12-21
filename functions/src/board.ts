@@ -13,7 +13,7 @@ import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/
 import { onDocumentCreated, onDocumentWritten } from "firebase-functions/v2/firestore"
 import { logger } from "firebase-functions"
 import nodemailer from "nodemailer"
-import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, cleanParse, hasPhone, shiftProblem, type PostShift } from "./boardParse.js"
+import { PARSE_SCHEMA, PARSE_SYSTEM, PMRS, canWork, cleanParse, hasPhone, shiftProblem, staffName, staffOf, type PostShift } from "./boardParse.js"
 export { hasPhone, shiftProblem, type PostShift } from "./boardParse.js"
 import { districtOf, km, nameScore, odsRecord, outcodeGeo, pharmaciesAt, pharmaciesIn, postcodeGeo, tidyOutcode, tidyPostcode, type Pharmacy } from "./pharmacies.js"
 
@@ -48,11 +48,11 @@ async function isAdmin(auth: NonNullable<CallableRequest["auth"]>) {
   return (await db().doc(`admins/${auth.uid}`).get()).exists
 }
 /** The shift board is only for verified accounts (see firestore.rules, verified()). Returns their role. */
-async function requireVerified(auth: NonNullable<CallableRequest["auth"]>): Promise<"pharmacist" | "pharmacy" | "agency" | "admin"> {
+async function requireVerified(auth: NonNullable<CallableRequest["auth"]>): Promise<"pharmacist" | "technician" | "dispenser" | "pharmacy" | "agency" | "admin"> {
   const v = (await db().doc(`verifications/${auth.uid}`).get()).data() as { status?: string; role?: string } | undefined
-  if (v?.status === "verified") return (v.role as "pharmacist" | "pharmacy" | "agency") || "pharmacist"
+  if (v?.status === "verified") return (v.role as "pharmacist" | "technician" | "dispenser" | "pharmacy" | "agency") || "pharmacist"
   if (await isAdmin(auth)) return "admin"
-  throw new HttpsError("permission-denied", "Find a shift is for verified accounts. Add your GPhC number in Find a shift and we’ll check it against the register.")
+  throw new HttpsError("permission-denied", "Find a shift is for verified accounts. Send your details in Find a shift and we’ll check them.")
 }
 /** A daily allowance per person for anything that calls Claude. */
 export async function allowance(name: string, uid: string, limit: number, what = "shift messages") {
@@ -248,6 +248,7 @@ const tidyShift = (s: PostShift): PostShift => ({
   rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType === "day" ? "day" : "hourly",
   pmr: typeof s.pmr === "string" ? s.pmr : null, notes: s.notes ? String(s.notes).slice(0, 160) : null,
   pharmacyId: s.pharmacyId ? String(s.pharmacyId) : null, area: s.area ? String(s.area) : null, postedAs: s.postedAs ? String(s.postedAs).slice(0, 80) : null,
+  staff: staffOf(s.staff),
 })
 /** List shifts on the board for a verified poster. */
 export async function publishShifts(uid: string, list: PostShift[], raw: string, contact: string | null, followUpBy: Follow) {
@@ -283,7 +284,7 @@ export async function publishShifts(uid: string, list: PostShift[], raw: string,
     batch.set(ref, {
       ...where,
       date: s.date, start: s.start, end: s.end, breakMins: Math.max(0, Math.min(180, Number(s.breakMins) || 0)),
-      rate, rateType: s.rateType === "day" ? "day" : "hourly",
+      rate, rateType: s.rateType === "day" ? "day" : "hourly", staff: staffOf(s.staff),
       pmr: s.pmr && (PMRS as readonly string[]).includes(s.pmr) ? s.pmr : null,
       notes: s.notes ? String(s.notes).slice(0, 160) : null,
       followUpBy, status: "open", interestCount: 0, postedBy: uid, createdAt: FieldValue.serverTimestamp(),
@@ -352,13 +353,14 @@ const LEVELS: Record<string, string> = { new: "New to it", basic: "Used it a lit
 export const registerInterest = onCall({ region: REGION, secrets: MAIL, timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
   const role = await requireVerified(auth)
-  if (role === "pharmacy" || role === "agency") throw new HttpsError("permission-denied", "Only verified pharmacists can apply for shifts.")
+  if (role === "pharmacy" || role === "agency") throw new HttpsError("permission-denied", "Only verified pharmacists, technicians and dispensers can apply for shifts.")
   const d = (req.data || {}) as { shiftId?: string; pmrUsed?: boolean | null; pmrLevel?: string | null; message?: string; phone?: string }
   const shiftRef = db().doc(`boardShifts/${String(d.shiftId)}`)
   const shift = (await shiftRef.get()).data()
   if (!shift) throw new HttpsError("not-found", "That shift is no longer on the board.")
   if (shift.status !== "open" || shift.date < todayUK()) throw new HttpsError("failed-precondition", "That shift is no longer available.")
   if (shift.postedBy === auth.uid) throw new HttpsError("failed-precondition", "That’s your own post.")
+  if (role !== "admin" && !canWork(role, shift.staff)) throw new HttpsError("permission-denied", `This shift is for a ${staffName(shift.staff).toLowerCase()}, so you can’t apply for it with your account.`)
   const ref = db().doc(`boardInterests/${shiftRef.id}_${auth.uid}`)
   const existing = (await ref.get()).data()
   if (existing) return { status: existing.status, contact: existing.contact ?? null }
@@ -540,10 +542,13 @@ export const shiftAlerts = onDocumentCreated({ document: "boardShifts/{id}", reg
   const near = await whoIsNear({ lat: shift.lat, lng: shift.lng }, subs)
   let sent = 0, pushed = 0
   for (const n of near) {
-    if ((await db().doc(`verifications/${n.id}`).get()).data()?.status !== "verified") continue
+    const v = (await db().doc(`verifications/${n.id}`).get()).data()
+    if (v?.status !== "verified") continue
+    // Only people who can take it: a dispensing shift isn't sent to pharmacists, nor a pharmacist shift to dispensers
+    if ((v.role === "pharmacist" || v.role === "technician" || v.role === "dispenser" || !v.role) && !canWork(v.role || "pharmacist", shift.staff)) continue
     const away = n.secs !== null ? `about ${Math.max(1, Math.round(n.secs / 60))} min drive` : `${n.km.toFixed(1)} km`
     const range = n.sub.by === "drive" ? `a ${n.sub.maxMins} minute drive` : `${n.sub.radiusKm} km`
-    if (await sendPush(n.id, `New shift ${away} away`, `${shift.pharmacyName}, ${ukDate(shift.date)}, ${shift.start} to ${shift.end}${shift.rate ? `, £${shift.rate}${shift.rateType === "day" ? " for the day" : "/hour"}` : ""}`, { shiftId: ev.params.id })) pushed++
+    if (await sendPush(n.id, `New ${staffName(shift.staff).toLowerCase()} shift ${away} away`, `${shift.pharmacyName}, ${ukDate(shift.date)}, ${shift.start} to ${shift.end}${shift.rate ? `, £${shift.rate}${shift.rateType === "day" ? " for the day" : "/hour"}` : ""}`, { shiftId: ev.params.id })) pushed++
     const user = await getAuth().getUser(n.id).catch(() => null)
     if (!user?.email) continue
     if (await sendEmail(user.email, `New shift ${away} away: ${shift.pharmacyName}, ${ukDate(shift.date)}`,
@@ -560,7 +565,7 @@ export const verificationEmails = onDocumentWritten({ document: "verifications/{
   if (after?.status === "pending" && (before?.status !== "pending" || before?.gphc !== after.gphc || before?.org !== after.org)) {
     await sendEmail(ADMIN_EMAIL, `Find a shift verification: ${after.name} (${after.role})`,
       [`${after.name} asked to use Find a shift as a ${after.role}.`, after.gphc ? `GPhC number: ${after.gphc}` : "", after.org ? `Details: ${after.org}` : "", `Phone: ${after.phone}`, "",
-        "Check them on the GPhC register (https://www.pharmacyregulation.org/registers), then verify them in KASA.Rx → Admin.", SITE].filter(Boolean).join("\n"))
+        after.role === "dispenser" ? "There’s no register for dispensers and counter assistants: check their training details (and ID or references if needed), then verify them in KASA.Rx → Admin." : "Check them on the GPhC register (https://www.pharmacyregulation.org/registers), then verify them in KASA.Rx → Admin.", SITE].filter(Boolean).join("\n"))
     return
   }
   if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
@@ -577,7 +582,7 @@ export const verificationEmails = onDocumentWritten({ document: "verifications/{
       listed ? `\n${listed} shift${listed === 1 ? "" : "s"} you posted while we checked ${listed === 1 ? "is" : "are"} now on the board.` : "",
       "", `Post a shift: ${SITE}`].join("\n"))
   else if (after.status === "verified") await sendEmail(user.email, "You’re verified to find shifts on KASA.Rx",
-    [`Thanks, ${after.role === "pharmacist" ? "your GPhC registration has been checked" : "your details have been checked"} and Find a shift is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
+    [`Thanks, ${after.role === "pharmacist" || after.role === "technician" ? "your GPhC registration has been checked" : "your details have been checked"} and Find a shift is now open to you.`, "", `See shifts near you: ${SITE}`].join("\n"))
   else await sendEmail(user.email, "We couldn’t verify your KASA.Rx details",
-    [`We couldn’t match your details${after.role === "pharmacist" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them in Find a shift and send them again, or reply to this email."].join("\n"))
+    [`We couldn’t match your details${after.role === "pharmacist" || after.role === "technician" ? " to the GPhC register" : ""}.`, after.note ? `\n${after.note}\n` : "", "Check them in Find a shift and send them again, or reply to this email."].join("\n"))
 })

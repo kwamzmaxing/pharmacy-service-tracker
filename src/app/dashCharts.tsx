@@ -106,7 +106,7 @@ export function LineChart({ points, series, format, axis, ariaLabel, empty }: {
             {series.map((s) => <li key={s.key} className="flex items-center gap-1.5"><span className="h-[3px] w-3.5 rounded-full" style={{ background: s.color }} />{s.label}</li>)}
           </ul>
         ) : <span />}
-        <button type="button" className="text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "Show chart" : "Show as table"}</button>
+        <button type="button" className="tap text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "Show chart" : "Show as table"}</button>
       </div>
       {table ? (
         <div className="max-h-[260px] overflow-auto">
@@ -200,7 +200,7 @@ export function ColumnChart({ points, format, axis, ariaLabel, empty, avgLabel =
         <span className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
           {!isEmpty && <><span className="w-3.5 border-t-2 border-dashed border-muted-foreground" aria-hidden />{avgLabel}: <span className="num font-medium text-foreground">{format(avg)}</span></>}
         </span>
-        <button type="button" className="text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "Show chart" : "Show as table"}</button>
+        <button type="button" className="tap text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>{table ? "Show chart" : "Show as table"}</button>
       </div>
       {table ? (
         <div className="max-h-[280px] overflow-auto">

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
-import { pinPharmacy, DRIVE_MINS, MIN_RATE, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
+import { pinPharmacy, DRIVE_MINS, MIN_RATE, LIVING_WAGE, canWork, minRate, staffName, RADII, directionsUrl, distanceTo, hourlyRate, inReach, minsText, projection, reachOf, reachText, type Reach, type ReachBy, geocode, getAlerts, saveAlerts, summary, updateInterest, withdrawInterest, removeShift, type BoardShift, type Interest } from "@/lib/board"
 import { enablePush, refreshPush } from "@/lib/push"
 import { isNative } from "@/lib/native"
 import { useOnline } from "@/lib/online"
@@ -67,8 +67,12 @@ export function BoardTab() {
   useEffect(() => { if (reach.by === "drive" && home) void loadDriveTimes(home) }, [reach.by, home?.lat, home?.lng, board.loadedAt]) // eslint-disable-line react-hooks/exhaustive-deps
   const t0 = today()
   const byShift = useMemo(() => Object.fromEntries(board.interests.map((i) => [i.shiftId, i])), [board.interests])
-  const fair = (s: BoardShift) => (hourlyRate(s) ?? 0) >= MIN_RATE
-  const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid) && (fair(s) || byShift[s.id] || s.postedBy === me.uid))
+  const fair = (s: BoardShift) => (hourlyRate(s) ?? 0) >= minRate(s.staff, s.date)
+  // Pharmacists see pharmacist shifts; technicians see technician and dispensing shifts; dispensers see dispensing shifts. Posters see them all.
+  const who = board.verification?.role ?? "pharmacist"
+  const worker = who === "pharmacist" || who === "technician" || who === "dispenser"
+  const forMe = (s: BoardShift) => !worker || canWork(who, s.staff)
+  const open = board.shifts.filter((s) => s.date >= t0 && (s.status === "open" || byShift[s.id] || s.postedBy === me.uid) && (fair(s) || byShift[s.id] || s.postedBy === me.uid) && (forMe(s) || byShift[s.id] || s.postedBy === me.uid))
   const near = (s: BoardShift) => inReach(home, reach, s, board.drive[s.id])
   const shown = mine && home ? open.filter((s) => near(s) || byShift[s.id] || s.postedBy === me.uid) : open
   const groups: { date: string; items: BoardShift[] }[] = []
@@ -121,7 +125,7 @@ export function BoardTab() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="font-display text-[20px] font-medium">Find a shift</h2>
-          <p className="text-[13.5px] text-muted-foreground">Shifts from locums, pharmacies and agencies. Register interest in one tap.</p>
+          <p className="text-[13.5px] text-muted-foreground">{who === "technician" ? "Technician and dispensing shifts" : who === "dispenser" ? "Dispensing and counter shifts" : who === "pharmacist" ? "Pharmacist shifts" : "Shifts"} from pharmacies, agencies and locums. Register interest in one tap.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => setInsights(true)}><ChartNoAxesColumn /> Pharmacy insights</Button>
@@ -129,8 +133,8 @@ export function BoardTab() {
         </div>
       </div>
       <div className="grid gap-1 rounded-xl border bg-secondary px-4 py-3 text-[13.5px]">
-        <p><b>For the pharmacy community.</b> It’s here to help improve the profession: fair pay, verified pharmacists, and honest reviews of where you work.</p>
-        <p className="text-muted-foreground">Every shift listed pays at least <b className="text-foreground">£{MIN_RATE} an hour</b>. Anything less isn’t accepted on the board.</p>
+        <p><b>For the pharmacy community.</b> It’s here to help improve the profession: fair pay, verified pharmacy teams, and honest reviews of where you work.</p>
+        <p className="text-muted-foreground">{who === "pharmacist" ? <>Every pharmacist shift listed pays at least <b className="text-foreground">£{MIN_RATE} an hour</b>.</> : who === "technician" || who === "dispenser" ? <>Every shift listed pays at least the <b className="text-foreground">National Living Wage (£{minRate("dispenser", t0).toFixed(2)} an hour)</b>.</> : <>Pharmacist shifts pay at least <b className="text-foreground">£{MIN_RATE} an hour</b>; technician and dispensing shifts at least the <b className="text-foreground">National Living Wage (£{minRate("dispenser", t0).toFixed(2)} an hour{LIVING_WAGE[0][0] > t0 ? `, £${LIVING_WAGE[0][1].toFixed(2)} from ${new Date(LIVING_WAGE[0][0] + "T12:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : ""})</b>.</>} Anything less isn’t accepted on the board.</p>
       </div>
 
       <Panel title="Near you" aside={home ? <label className="flex items-center gap-2 text-[13px]">Only near me <Switch checked={mine} onCheckedChange={setMine} /></label> : undefined}>
@@ -206,7 +210,7 @@ export function BoardTab() {
         {board.error ? <p className="text-[13.5px] text-danger-ink">{board.error}</p>
           : !shown.length ? (
             <Empty title={board.loading ? "Loading the board…" : mine && home ? `No shifts within ${radius} km yet` : "No shifts on the board yet"}>
-              {!board.loading && <>Paste a shift you’ve seen (for example in a WhatsApp group) and it’ll appear here for everyone.{mine && !!home && open.length > 0 && <> <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setMine(false)}>Show all {plural(open.length, "shift")}</button></>}</>}
+              {!board.loading && <>Paste a shift you’ve seen (for example in a WhatsApp group) and it’ll appear here for everyone.{mine && !!home && open.length > 0 && <> <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => setMine(false)}>Show all {plural(open.length, "shift")}</button></>}</>}
             </Empty>
           ) : (
             <div className="grid gap-1">
@@ -230,6 +234,7 @@ export function BoardTab() {
                             </span>
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                            <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[12px] font-medium text-brand-ink">{staffName(s.staff)}</span>
                             <span className="num font-medium">{s.start}–{s.end}</span>
                             {s.pmr && <span className="rounded-md bg-secondary px-2 py-0.5 text-[12px]">PMR: {s.pmr}</span>}
                             {!s.pharmacyId ? <span className="text-muted-foreground">Reviews once the full postcode is added</span>
@@ -243,7 +248,7 @@ export function BoardTab() {
                           <div className="flex flex-wrap items-center gap-2 pt-0.5">
                             {mineApp ? <Pill tone={TONE[mineApp.status]}>{statusOf(mineApp)}</Pill>
                               : s.postedBy === me.uid ? <Pill tone="pending">{s.status === "open" ? `Your post · ${plural(s.interestCount || 0, "applicant")}` : s.status === "filled" ? "Your post · booked" : "Your post · closed"}</Pill>
-                              : s.status === "open" && (board.verification?.role ?? "pharmacist") === "pharmacist" ? <Button size="sm" onClick={() => setApplying(s)}>I’m interested</Button>
+                              : s.status === "open" && worker && canWork(who, s.staff) ? <Button size="sm" onClick={() => setApplying(s)}>I’m interested</Button>
                               : s.status === "open" ? null
                               : <Pill tone="overdue">No longer available</Pill>}
                             <a className="text-[12.5px] font-semibold text-brand-ink hover:underline" target="_blank" rel="noreferrer" href={directionsUrl(home?.postcode, s, reach.by === "transit")}>{reach.by === "transit" ? "Public transport directions" : "Directions"}</a>

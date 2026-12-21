@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { ArrowLeft, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { STD_SERVICES, uid, unitOf, UNITS, type Unit } from "@/lib/model"
+import { exampleFee, STD_SERVICES, uid, unitOf, UNITS, type Unit } from "@/lib/model"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useApp } from "./ctx"
@@ -24,8 +24,8 @@ export function ServicesTab() {
     setUnit("each")
   }
   async function loadStd() {
-    if (data.entries.length && !(await ask({ title: "Load D’s standard rates?", message: "This replaces the whole service list. Entries you’ve already logged keep their recorded amounts, but may show under a dash in the breakdown.", ok: "Replace list" }))) return
-    commit((d) => { d.services = STD_SERVICES(); d.meta.ratesV = "d1" }, "D’s rates loaded ✓")
+    if (data.entries.length && !(await ask({ title: "Load the example services?", message: "This replaces the whole service list. Entries you’ve already logged keep their recorded amounts, but may show under a dash in the breakdown.", ok: "Replace list" }))) return
+    commit((d) => { d.services = STD_SERVICES(); d.meta.ratesV = "d1" }, "Example services loaded ✓")
   }
   async function remove(id: string) {
     const s = data.services.find((x) => x.id === id)
@@ -76,6 +76,7 @@ export function ServicesTab() {
                       if (v !== s.fee) commit((d) => void (d.services.find((x) => x.id === s.id)!.fee = v), "Saved ✓")
                     }}
                   />
+                  {exampleFee(s) && <span className="pointer-events-none absolute right-8 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">example</span>}
                 </div>
                 <div className="w-[118px] flex-none">
                   <UnitSelect id={"u-" + s.id} value={unitOf(s)} onChange={(v) => commit((d) => void (d.services.find((x) => x.id === s.id)!.unit = v), "Saved ✓")} />
@@ -88,8 +89,8 @@ export function ServicesTab() {
           </ul>
         )}
         <div className="mt-3 grid gap-2">
-          <div><Button variant="outline" size="sm" onClick={loadStd}>Load D’s standard rates</Button></div>
-          <p className="text-[12.5px] text-muted-foreground">Rates here are the defaults when you log a service; you can still change the rate on any single entry. Services charged per mile or per hour let you log decimals, such as 12.5 miles.</p>
+          <div><Button variant="outline" size="sm" onClick={loadStd}>Load the example services</Button></div>
+          <p className="text-[12.5px] text-muted-foreground">{data.services.some(exampleFee) && "Prices marked “example” are starting prices to show how logging works, not what pharmacies pay: change them to what you’re paid. "}Rates here are the defaults when you log a service; you can still change the rate on any single entry. Services charged per mile or per hour let you log decimals, such as 12.5 miles.</p>
         </div>
       </Panel>
     </div>

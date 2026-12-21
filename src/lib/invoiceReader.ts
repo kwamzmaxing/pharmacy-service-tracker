@@ -1,5 +1,6 @@
 // Reading a past invoice (PDF or photo) with Claude (Anthropic), through KASA.Rx's server function,
 // so the form can be filled in. The person checks and confirms every figure before it's saved.
+import { serverMessage } from "./serverError"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { app } from "./firebase"
 import { emulator } from "@/config"
@@ -50,7 +51,7 @@ export async function readInvoice(file: string): Promise<InvoiceReading> {
     return (await call({ file })).data
   } catch (e) {
     const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
-    const msg = (e as { message?: string })?.message
+    const msg = serverMessage(e)
     throw new Error(MESSAGES[code] || (code === "resource-exhausted" || code === "invalid-argument" || code === "failed-precondition" ? msg : "") || "The invoice couldn’t be read. Fill it in yourself, or try again.")
   }
 }

@@ -81,11 +81,11 @@ function Splash({ message, children }: { message: string; children?: React.React
 }
 
 function SiteFooter({ onFeedback, onHome }: { onFeedback: () => void; onHome: () => void }) {
-  const link = "rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  const link = "inline-flex min-h-11 items-center rounded hover:text-foreground sm:min-h-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
   return (
     <footer className="app-wrap mt-14 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-border/60 pt-6 text-[12.5px] text-muted-foreground">
       <span>{BRAND} · {TAGLINE}</span>
-      <nav aria-label="Site" className="flex flex-wrap gap-x-5 gap-y-1">
+      <nav aria-label="Site" className="flex flex-wrap gap-x-5 sm:gap-y-1">
         <button type="button" className={link} onClick={onHome}>Home</button>
         <a className={link} href={PRIVACY_URL} target="_blank" rel="noopener">Privacy & disclaimer</a>
         <a className={link} href={TERMS_URL} target="_blank" rel="noopener">Terms</a>

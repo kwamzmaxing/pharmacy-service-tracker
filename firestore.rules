@@ -204,7 +204,7 @@ service cloud.firestore {
       allow read: if me(uid) || isAdmin();
       allow create, update: if me(uid)
         && request.resource.data.keys().hasOnly(['role', 'gphc', 'name', 'org', 'phone', 'status', 'at'])
-        && request.resource.data.role in ['pharmacist', 'pharmacy', 'agency']
+        && request.resource.data.role in ['pharmacist', 'technician', 'dispenser', 'pharmacy', 'agency']
         && request.resource.data.status == 'pending'
         && (request.resource.data.gphc == null || (request.resource.data.gphc is string && request.resource.data.gphc.matches('^[0-9]{5,10}$')))
         && str(request.resource.data.name, 120) && (request.resource.data.org == null || str(request.resource.data.org, 160))

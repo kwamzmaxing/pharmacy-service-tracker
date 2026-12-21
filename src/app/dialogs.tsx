@@ -162,7 +162,7 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
             </div>
             <DepositTracker inv={inv} />
             {!depositOf(inv) && st !== "paid" && !lingo(data.profile).pharma && !(justCreated && !emailed) && (
-              <p className="text-[13px] text-muted-foreground">Want part of it up front? <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setEditing(true)}>Ask for a deposit</button></p>
+              <p className="text-[13px] text-muted-foreground">Want part of it up front? <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => setEditing(true)}>Ask for a deposit</button></p>
             )}
             <InvoiceLinkPanel inv={inv} />
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted-foreground">
@@ -349,9 +349,9 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
             {!mine && google.gmail !== "unavailable" && (
               <p className="flex flex-wrap items-center gap-2 rounded-xl bg-secondary px-3 py-2.5 text-[12.5px] text-muted-foreground">
                 Connect your Gmail to send straight from here.
-                <button type="button" className="font-semibold text-brand-ink underline-offset-2 hover:underline" onClick={() => connect("gmail")}>Connect Gmail</button>
+                <button type="button" className="tap font-semibold text-brand-ink underline-offset-2 hover:underline" onClick={() => connect("gmail")}>Connect Gmail</button>
                 <span aria-hidden>·</span>
-                <button type="button" className="font-semibold text-brand-ink underline-offset-2 hover:underline" onClick={() => { onClose(); go("account") }}>Email settings</button>
+                <button type="button" className="tap font-semibold text-brand-ink underline-offset-2 hover:underline" onClick={() => { onClose(); go("account") }}>Email settings</button>
               </p>
             )}
             {note && <p role="alert" className="rounded-xl bg-warn-tint px-3 py-2.5 text-[12.5px] text-warn">{note}</p>}

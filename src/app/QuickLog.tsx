@@ -6,13 +6,13 @@ import { ClipboardList, Minus, Pencil, Plus, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { addDays, fmtDate, money, today } from "@/lib/model"
+import { addDays, exampleFee, fmtDate, money, today } from "@/lib/model"
 import { addPrice, removePrice, servicePrices, tallyAdd, tallyByFee, tallyCount, tallyFee, tallyRemove, tallyServices } from "@/lib/quickLog"
 import { cn } from "@/lib/utils"
 import { useApp } from "./ctx"
 
 export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
-  const { data, commit } = useApp()
+  const { data, commit, go } = useApp()
   const [date, setDate] = useState(today())
   // The pharmacy: today's shift if there is one, otherwise the last one used
   const shiftClient = data.shifts.find((s) => s.date === date && !s.cancelled && s.clientId)?.clientId
@@ -102,6 +102,12 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
         </div>
       </div>
 
+      {services.some(exampleFee) && (
+        <p className="rounded-xl bg-secondary px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
+          <b className="font-semibold text-foreground">Prices marked “example” are just to show how it works,</b> not what pharmacies pay. Tap the pencil on a service to set what you’re paid, or change them all in <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("services")}>your services</button>.
+        </p>
+      )}
+
       {/* One tile per service */}
       <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3" aria-label="Services">
         {rows.map(({ s, count, fee, byFee, prices }) => (
@@ -121,6 +127,7 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
                     </span>
                   )
                 })}
+                {exampleFee(s) && (Number(s.fee) || 0) === fee && <span className="self-center text-[11px] text-muted-foreground">example</span>}
                 {editFee !== s.id && (
                   <button type="button" onClick={() => { setEditFee(s.id); setFeeText("") }} className="inline-flex items-center gap-1 rounded-full border border-dashed px-2 py-1 text-[12px] text-muted-foreground hover:text-foreground" aria-label={`${s.name}: a different price`}>
                     <Pencil className="size-3" aria-hidden />{prices.length > 1 ? "" : " Other"}
@@ -157,7 +164,7 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
         ))}
       </ul>
 
-      <p className="text-[12px] text-muted-foreground">Each tap is saved to your log straight away, ready to invoice, at the price that’s picked. Charge different amounts for the same service? Tap the pencil to save each price. {data.profile.role !== "money" && "Nothing about patients is recorded here. "}Need a note or a different date? <button type="button" className="font-medium text-brand-ink hover:underline" onClick={onFullForm}>Use the full form</button>.</p>
+      <p className="text-[12px] text-muted-foreground">Each tap is saved to your log straight away, ready to invoice, at the price that’s picked. Charge different amounts for the same service? Tap the pencil to save each price. {data.profile.role !== "money" && "Nothing about patients is recorded here. "}Need a note or a different date? <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={onFullForm}>Use the full form</button>.</p>
     </div>
   )
 }

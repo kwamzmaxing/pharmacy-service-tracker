@@ -111,7 +111,7 @@ export function Reports() {
         </Panel>
         </div>
       </div>
-      <p className="text-[12.5px] text-muted-foreground">All figures are before expenses and tax. For tax, see the <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("tax")}>Tax</button> page.</p>
+      <p className="text-[12.5px] text-muted-foreground">All figures are before expenses and tax. For tax, see the <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("tax")}>Tax</button> page.</p>
     </div>
   )
 }

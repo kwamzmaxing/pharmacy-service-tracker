@@ -4,7 +4,7 @@
 import { FieldValue, getFirestore } from "firebase-admin/firestore"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { ANTHROPIC_API_KEY, allowance, matchPharmacy, withGeo } from "./board.js"
-import { setupProblem, time } from "./employerParse.js"
+import { setupProblem, time, ukMobile } from "./employerParse.js"
 import { odsRecord, pharmaciesNear, tidyPostcode, type Pharmacy } from "./pharmacies.js"
 
 const REGION = "europe-west2"
@@ -63,7 +63,7 @@ export const employerSetup = onCall({ region: REGION, secrets: [ANTHROPIC_API_KE
 
   const setup: Setup = {
     pharmacyId: ph.id, pharmacyName: ph.name, odsCode: ph.odsCode, address: ph.address, postcode: ph.postcode,
-    contactName: String(d.contactName).trim().slice(0, 80), whatsapp: String(d.whatsapp).trim().slice(0, 30),
+    contactName: String(d.contactName).trim().slice(0, 80), whatsapp: ukMobile(d.whatsapp)!,
     rate: typeof d.rate === "number" ? Math.round(d.rate * 100) / 100 : null, rateType: d.rateType === "day" ? "day" : "hourly",
     start: time(d.start), end: time(d.end), breakMins: Math.max(0, Math.min(180, Number(d.breakMins) || 0)),
   }

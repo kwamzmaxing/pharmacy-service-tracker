@@ -328,7 +328,7 @@ function ReceiptDialog({ expense, onClose }: { expense: Expense | null; onClose:
             {img === undefined ? <div className="h-64 animate-pulse rounded-lg bg-secondary" /> : img ? (
               <>
                 <img src={img} alt={`Receipt for ${expense.desc || categoryName(expense.category)}`} className="w-full rounded-lg border" />
-                <button type="button" className="justify-self-start text-[13px] font-semibold text-brand-ink hover:underline"
+                <button type="button" className="tap justify-self-start text-[13px] font-semibold text-brand-ink hover:underline"
                   onClick={() => fetch(img).then((r) => r.blob()).then((b) => saveFile(`receipt-${expense.date}.jpg`, b)).catch(() => toast.error("The photo couldn’t be saved. Try again."))}>
                   {isNative() ? "Save or share photo" : "Download photo"}
                 </button>

@@ -218,7 +218,7 @@ function GoalCard({ g, i, count, d, ym, setB, ask, fits }: {
 
       {left > 0 && need > 0 && target > 0 && (
         <div>
-          <button type="button" onClick={() => setShowShifts((v) => !v)} aria-expanded={showShifts} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-ink hover:underline">
+          <button type="button" onClick={() => setShowShifts((v) => !v)} aria-expanded={showShifts} className="tap inline-flex items-center gap-1.5 text-[13px] font-medium text-brand-ink hover:underline">
             <Briefcase className="size-4" aria-hidden /> Turn it into shifts
           </button>
           {showShifts && <GoalShifts d={d} monthly={need} />}

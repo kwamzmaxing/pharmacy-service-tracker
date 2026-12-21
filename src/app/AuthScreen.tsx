@@ -180,7 +180,7 @@ export function AuthScreen({ notice, startMode = "in", onHome, company = false }
                 <Button type="submit" className="h-11" disabled={busy || !joinPw}>Log in and add {newWay}</Button>
               </form>
               {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
-              <button type="button" className="justify-self-start text-[13px] font-medium text-brand-ink hover:underline" onClick={() => { setExists(null); setErr("") }}>Cancel</button>
+              <button type="button" className="tap justify-self-start text-[13px] font-medium text-brand-ink hover:underline" onClick={() => { setExists(null); setErr("") }}>Cancel</button>
             </div>
           ) : <>
           {mode !== "forgot" && (
@@ -218,8 +218,8 @@ export function AuthScreen({ notice, startMode = "in", onHome, company = false }
             <Button type="submit" disabled={busy} className="h-11 text-[14.5px]">{busy ? label[mode][1] : label[mode][0]}</Button>
           </form>
           <div className="mt-3 text-[13px]">
-            {mode === "in" && <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => { setMode("forgot"); setInfo("") }}>Forgot password?</button>}
-            {mode === "forgot" && <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => setMode("in")}>Back to log in</button>}
+            {mode === "in" && <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => { setMode("forgot"); setInfo("") }}>Forgot password?</button>}
+            {mode === "forgot" && <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => setMode("in")}>Back to log in</button>}
           </div>
           </>}
           <p className="mt-4 text-[12px] leading-relaxed text-muted-foreground">{company ? "Only you can see your saved invoices and your notes on locums." : "Your account works on any phone or computer. Only you can see your entries and invoices."} <a href={`${import.meta.env.BASE_URL}privacy.html`} className="font-medium text-brand-ink hover:underline">Privacy policy and disclaimer</a></p>

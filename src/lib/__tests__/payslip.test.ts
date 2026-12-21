@@ -23,6 +23,8 @@ describe("pay periods", () => {
     expect(looksOff(45000, "monthly")).toMatch(/choose “a year”/)
     expect(looksOff(150, "yearly")).toMatch(/choose “a month”/)
     expect(looksOff(3200, "monthly")).toBe("")
+    expect(looksOff(99999999, "yearly")).toMatch(/extra digit/)
+    expect(looksOff(85000, "yearly")).toBe("")
   })
 })
 

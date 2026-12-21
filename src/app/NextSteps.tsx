@@ -56,7 +56,7 @@ export function NextSteps({ extras }: { extras: Extra[] }) {
   return (
     <Panel title="What to do next" aside="The quickest way to get paid">
       {empty ? (
-        <p className="text-[14px] text-muted-foreground">You’re all caught up: all your work is invoiced and nothing is overdue.</p>
+        <p className="text-[14px] text-muted-foreground">{!data.entries.length && !data.invoices.length ? "Nothing to invoice yet. Once you log some work, it shows here when it’s ready to invoice." : "You’re all caught up: all your work is invoiced and nothing is overdue."}</p>
       ) : (
         <div className="grid gap-6">
           {overdue.length > 0 && (

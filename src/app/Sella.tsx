@@ -11,6 +11,7 @@ import { compactUI } from "@/lib/compact"
 import { checkIn, MILESTONES, shiftToConfirm, streakOf, tipFor, weekWrap } from "@/lib/sella"
 import { CheckHours } from "./CheckHours"
 import { AfterShift, NotWorked } from "./ShiftCheckIn"
+import { shows } from "@/lib/loadout"
 import { useApp } from "./ctx"
 import type { Extra } from "./NextSteps"
 import { useCreateInvoice } from "./useCreateInvoice"
@@ -136,6 +137,8 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
     if (MILESTONES.includes(now)) toast(`Sella: that’s a ${now}-day streak. Brilliant! 🦉`)
   }, [t]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const fresh = !data.entries.length && !data.shifts.length && !data.invoices.length && !data.expenses.length && !data.journeys.length
+  const invoicing = shows(data.profile, "invoices")
   // What Sella would mention, most useful first. Worked out from their own invoices, log and shifts.
   const all = useMemo<Say[]>(() => {
     const out: Say[] = []
@@ -172,8 +175,15 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
       out.push({ id: "ready-" + ready.map((x) => x.key).join(), text: `You’ve done ${money(total)} of work that isn’t invoiced yet${ready.length === 1 ? ` (${g.name}, ${g.period})` : ""}. The sooner it’s sent, the sooner you’re paid.`, cta: ready.length === 1 && g.clientId ? "Create invoice" : "Create invoices", act: () => (ready.length === 1 && g.clientId ? void createInvoice(g.clientId, { mode: "custom", from: g.from, to: g.to }, { strict: true, period: g.period }) : go("summary")) })
     }
     if (todos) for (const x of extras) out.push({ id: "x-" + x.text, text: x.text, cta: x.cta, act: x.act })
+    // Nothing recorded yet: a first step that fits who they are, rather than "all caught up"
+    if (!out.length && fresh) {
+      const p = data.profile, can = (k: Parameters<typeof shows>[1]) => shows(p, k)
+      if (p.role === "employed") out.push({ id: "welcome", text: `Welcome! ${p.otherIncome ? "Your salary is saved, and tax on it comes off through PAYE. " : ""}If you do locum shifts or other paid work on the side, log it and I’ll show the extra tax on it. Otherwise, start by planning your month.`, ...(can("budget") ? { cta: "Plan this month", act: () => go("budget") } : can("tax") ? { cta: "See your tax", act: () => go("tax") } : {}) })
+      else if (p.role === "student" || p.role === "money") out.push({ id: "welcome", text: "Welcome! Start by planning this month: what comes in, your bills, and what you can save.", ...(can("budget") ? { cta: "Plan this month", act: () => go("budget") } : {}) })
+      else if (can("log")) out.push({ id: "welcome", text: "Welcome! Start by logging a service or adding a shift you’ve booked. I’ll keep track of what you’re owed and what to put aside for tax.", cta: "Log a service", act: () => go("log"), ...(can("shifts") ? { alt: "Add a shift", altAct: () => go("shifts") } : {}) })
+    }
     return out
-  }, [data, t, extras, todos]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, t, extras, todos, fresh]) // eslint-disable-line react-hooks/exhaustive-deps
   const says = all.filter((s) => !snoozed(s.id, s.scope || t))
   const cur = says.length ? says[Math.min(at, says.length - 1)] : null
   const later = (s: Say) => { try { localStorage.setItem(SNOOZE(s.id, s.scope || t), "1") } catch { /* ignore */ } bump((n) => n + 1) }
@@ -207,7 +217,7 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
               </div>
             </>
           ) : (
-            <p className="text-[15px] leading-relaxed">{all.length ? "That’s everything for today. I’ll keep an eye on things for you." : "You’re all caught up: everything’s invoiced and nothing is overdue. Nice work."}</p>
+            <p className="text-[15px] leading-relaxed">{all.length || !invoicing ? "That’s everything for today. I’ll keep an eye on things for you." : "You’re all caught up: everything’s invoiced and nothing is overdue. Nice work."}</p>
           )}
         </div>
         {/* Streak and the money minute (not in the simpler iPhone app) */}
@@ -215,13 +225,18 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
           <div className="flex items-center gap-3">
             <ol className="flex gap-1" aria-label="Check-ins this week">
               {streak.week.map((d, i) => (
-                <li key={i} className={cn("flex size-7 items-center justify-center rounded-full text-[11px] font-semibold", d.on ? "bg-brand-teal text-white" : d.future ? "bg-secondary/50 text-muted-foreground/60" : "bg-secondary text-muted-foreground", d.today && "ring-2 ring-brand-teal ring-offset-2 ring-offset-background")}
+                <li key={i} className={cn("flex size-7 items-center justify-center rounded-full text-[11px] font-semibold", d.on ? "bg-brand-teal text-background" : d.future ? "bg-secondary/50 text-muted-foreground" : "bg-secondary text-muted-foreground", d.today && "ring-2 ring-brand-teal ring-offset-2 ring-offset-background")}
                   aria-label={`${["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i]}: ${d.on ? "checked in" : d.future ? "to come" : "missed"}`}>{d.day}</li>
               ))}
             </ol>
             <p className="text-[13px] leading-tight">
-              <b className="num font-semibold">{plural(streak.current, "day")}</b> in a row
-              <span className="block text-[12px] text-muted-foreground">{streak.best > streak.current ? `Best: ${plural(streak.best, "day")} · ` : ""}a day off won’t break it</span>
+              {streak.best <= 1 ? <>
+                <b className="font-semibold">First check-in</b>
+                <span className="block text-[12px] text-muted-foreground">Come back tomorrow to start a streak</span>
+              </> : <>
+                <b className="num font-semibold">{plural(streak.current, "day")}</b> in a row
+                <span className="block text-[12px] text-muted-foreground">{streak.best > streak.current ? `Best: ${plural(streak.best, "day")} · ` : ""}a day off won’t break it</span>
+              </>}
             </p>
           </div>
           <button type="button" onClick={() => setTipOpen(!tipOpen)} aria-expanded={tipOpen}
@@ -234,7 +249,7 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
             <button type="button" onClick={() => setTipOpen(false)} className="absolute right-2 top-2 rounded-full p-1.5 text-muted-foreground hover:bg-secondary" aria-label="Close the money minute"><X className="size-4" /></button>
             <p>{tip.text}</p>
             <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-              {tip.tab && <button type="button" onClick={() => go(tip.tab!)} className="font-semibold text-brand-ink hover:underline">Have a look</button>}
+              {tip.tab && <button type="button" onClick={() => go(tip.tab!)} className="tap font-semibold text-brand-ink hover:underline">Have a look</button>}
               {tip.link && <a href={tip.link[1]} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-ink hover:underline">{tip.link[0]} ↗</a>}
               <span className="text-muted-foreground">A new one every day. A guide, not financial advice.</span>
             </p>

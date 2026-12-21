@@ -86,7 +86,7 @@ function Guides() {
 
 // The GPhC's public register. Search there by registration number and compare the name.
 const GPHC_REGISTER = "https://www.pharmacyregulation.org/registers"
-const ROLE_TEXT = { pharmacist: "Pharmacist", pharmacy: "Pharmacy", agency: "Locum agency" } as const
+const ROLE_TEXT = { pharmacist: "Pharmacist", technician: "Pharmacy technician", dispenser: "Dispenser or counter assistant", pharmacy: "Pharmacy", agency: "Locum agency" } as const
 
 function Verifications() {
   const [list, setList] = useState<Verification[] | null>(null)

@@ -1,6 +1,7 @@
 // Making Tax Digital: the app's side of the HMRC connection (the server side is functions/src/hmrc.ts).
 // HMRC requires fraud prevention data with every call. The browser collects the parts only it knows
 // (WEB_APP_VIA_SERVER connection method, per HMRC's developer guide) and the server adds the rest.
+import { serverMessage } from "./serverError"
 import { connectFunctionsEmulator, getFunctions, httpsCallable } from "firebase/functions"
 import { collection, getDocs, limit, orderBy, query, type Timestamp } from "firebase/firestore"
 import { app, db } from "./firebase"
@@ -41,7 +42,7 @@ async function call<I, O>(name: string, data: I): Promise<O> {
     return (await httpsCallable<I, O>(fns, name, { timeout: 30_000 })(data)).data
   } catch (e) {
     const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
-    const msg = (e as { message?: string })?.message
+    const msg = serverMessage(e)
     if (code === "not-found" && /function|NOT_FOUND/i.test(msg || "")) throw new Error("The HMRC connection isn’t switched on yet.")
     if (msg && code !== "internal") throw new Error(msg)
     throw new Error("Something went wrong talking to HMRC. Try again.")
@@ -60,7 +61,7 @@ export async function finishHmrc(params: URLSearchParams): Promise<string | null
   if (err) return err === "access_denied" ? "You didn’t allow KASA.Rx to connect to HMRC." : `HMRC said: ${params.get("error_description") || err}`
   const code = params.get("code"), state = params.get("state")
   if (!code || !state) return "The HMRC sign-in didn’t come back properly. Try again."
-  try { await call("hmrcFinish", { code, state }); return null } catch (e) { return (e as Error).message }
+  try { await call("hmrcFinish", { code, state }); return null } catch (e) { return serverMessage(e) || "That didn’t work. Try again." }
 }
 export const hmrcStatus = () => call<unknown, { connected: boolean; nino: string | null }>("hmrcStatus", {})
 export const disconnectHmrc = () => call("hmrcDisconnect", {})

@@ -11,7 +11,7 @@ export function BlogTab() {
   if (post) return (
     <div className="mx-auto grid max-w-3xl gap-8 pb-4">
       <PostArticle post={post} back={
-        <button type="button" onClick={() => open(null)} className="flex items-center gap-1.5 justify-self-start rounded text-[14px] font-semibold text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <button type="button" onClick={() => open(null)} className="tap flex items-center gap-1.5 justify-self-start rounded text-[14px] font-semibold text-brand-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <ArrowLeft className="size-4" aria-hidden /> All guides
         </button>} />
     </div>

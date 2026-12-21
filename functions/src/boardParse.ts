@@ -91,26 +91,49 @@ export function hourlyRate(s: { start: string; end: string; breakMins?: number |
   const h = paidHours(s)
   return h > 0 ? Math.round((s.rate / h) * 100) / 100 : null
 }
+/* ---------- who a shift is for ---------- */
+export type Staff = "pharmacist" | "technician" | "dispenser"
+export const STAFF: [Staff, string][] = [["pharmacist", "Pharmacist"], ["technician", "Pharmacy technician"], ["dispenser", "Dispenser or counter assistant"]]
+/** Shifts posted before shift types existed are pharmacist shifts. */
+export const staffOf = (v: unknown): Staff => (v === "technician" || v === "dispenser" ? v : "pharmacist")
+export const staffName = (v: unknown) => STAFF.find(([k]) => k === staffOf(v))![1]
+/** Which shifts each verified person can apply for: technicians can also take dispensing shifts. */
+export const CAN_WORK: Record<Staff, Staff[]> = { pharmacist: ["pharmacist"], technician: ["technician", "dispenser"], dispenser: ["dispenser"] }
+export const canWork = (who: unknown, shift: unknown) => (who === "pharmacist" || who === "technician" || who === "dispenser") && CAN_WORK[who].includes(staffOf(shift))
+/**
+ * The National Living Wage (age 21 and over), the minimum for technician and dispenser shifts.
+ * From GOV.UK "National Minimum Wage and National Living Wage rates", checked 21 December 2026.
+ */
+export const LIVING_WAGE: [string, number][] = [["2027-04-01", 13.21], ["2026-04-01", 12.71]]
+/** The lowest hourly rate a shift can be listed at: £30 for pharmacists, the National Living Wage on the shift's date for everyone else. */
+export function minRate(staff: unknown, date?: string | null) {
+  if (staffOf(staff) === "pharmacist") return MIN_RATE
+  const d = date || new Date().toISOString().slice(0, 10)
+  return (LIVING_WAGE.find(([from]) => d >= from) ?? LIVING_WAGE[LIVING_WAGE.length - 1])[1]
+}
+const minText = (staff: unknown, date?: string | null) => staffOf(staff) === "pharmacist"
+  ? `Pharmacist shifts on KASA.Rx pay at least £${MIN_RATE} an hour`
+  : `${staffName(staff)} shifts on KASA.Rx pay at least the National Living Wage, £${minRate(staff, date).toFixed(2)} an hour`
 /** Why a shift can't be listed for its pay, or null if it's fine. */
-export function rateProblem(s: { start: string; end: string; breakMins?: number | null; rate: number | null; rateType?: string | null }) {
-  const r = hourlyRate(s)
-  if (r === null) return `Add the pay. Shifts on KASA.Rx pay at least £${MIN_RATE} an hour.`
-  if (r < MIN_RATE) return `This works out at £${r.toFixed(2)} an hour. Shifts on KASA.Rx must pay at least £${MIN_RATE} an hour, so it can’t be listed.`
+export function rateProblem(s: { start: string; end: string; breakMins?: number | null; rate: number | null; rateType?: string | null; staff?: unknown; date?: string | null }) {
+  const r = hourlyRate(s), min = minRate(s.staff, s.date)
+  if (r === null) return `Add the pay. ${minText(s.staff, s.date)}.`
+  if (r < min) return `This works out at £${r.toFixed(2)} an hour. ${minText(s.staff, s.date)}, so it can’t be listed.`
   return null
 }
 
 /** A UK phone number somewhere in the text (10 or 11 digits, or +44). */
 export const hasPhone = (v: string | null | undefined) => /(\+44\s?|0)(\d[\s-]?){9,10}\b/.test(v || "")
-export type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null }
+export type PostShift = Pick<ShiftDraft, "date" | "start" | "end" | "breakMins" | "rate" | "rateType" | "pmr" | "notes"> & { pharmacyId?: string | null; area?: string | null; postedAs?: string | null; staff?: Staff }
 const todayUK = () => new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" })
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 const ukDate = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
-/** The checks every shift must pass (date, times, the £30-an-hour minimum), before anything is looked up. */
+/** The checks every shift must pass (date, times, the minimum rate), before anything is looked up. */
 export function shiftProblem(s: PostShift, today = todayUK()) {
   const last = addDays(today, 180)
   if (!s.date || s.date < today || s.date > last) return "Each shift needs a date from today to six months ahead."
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(s.start || "") || !/^([01]\d|2[0-3]):[0-5]\d$/.test(s.end || "")) return "Each shift needs a start and end time."
-  // The community minimum: nothing under £30 an hour is listed
-  const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType })
+  // The community minimum: nothing under £30 an hour for pharmacists, or the National Living Wage for other shifts
+  const low = rateProblem({ start: s.start!, end: s.end!, breakMins: s.breakMins, rate: typeof s.rate === "number" ? s.rate : null, rateType: s.rateType, staff: s.staff, date: s.date })
   return low ? `${ukDate(s.date)}: ${low}` : null
 }

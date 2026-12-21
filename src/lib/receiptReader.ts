@@ -1,5 +1,6 @@
 // Reading a receipt photo with Claude (Anthropic), through KASA.Rx's server function, so the
 // amount, date, shop and category can be filled in. Only runs when the person taps "Read receipt".
+import { serverMessage } from "./serverError"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { app } from "./firebase"
 import { emulator } from "@/config"
@@ -33,7 +34,7 @@ export async function readReceipt(image: string): Promise<ReceiptReading> {
     return (await call({ image })).data
   } catch (e) {
     const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
-    const msg = (e as { message?: string })?.message
+    const msg = serverMessage(e)
     throw new Error(MESSAGES[code] || (code === "resource-exhausted" || code === "invalid-argument" || code === "failed-precondition" ? msg : "") || "The receipt couldn’t be read. Fill it in yourself, or try again.")
   }
 }

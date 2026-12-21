@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, today } from "@/lib/model"
-import { MIN_RATE, PMRS, myVerification, posterInterests, postShifts, removeShift, type BoardShift, type Interest, type Verification } from "@/lib/board"
+import { MIN_RATE, PMRS, STAFF, minRate, staffName, type Staff, myVerification, posterInterests, postShifts, removeShift, type BoardShift, type Interest, type Verification } from "@/lib/board"
 import { RADII, contactLine, findPharmacies, heldShifts, myPosts, removeHeld, saveSetup, waLink, type Candidate, type Held, type Setup } from "@/lib/employer"
 import type { Company } from "@/lib/company"
 import type { Me } from "../ctx"
@@ -97,7 +97,7 @@ export function CompanyShifts({ me, company, onCompany }: { me: Me; company: Com
         {posts?.length ? (
           <ul className="divide-y text-[13.5px]">{posts.map((p) => (
             <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <span>{fmtDate(p.date)}, {p.start}–{p.end} · {pay(p.rate, p.rateType)}</span>
+              <span>{fmtDate(p.date)}, {p.start}–{p.end} · {staffName(p.staff)} · {pay(p.rate, p.rateType)}</span>
               <span className="flex items-center gap-2">
                 <Pill tone={p.status === "open" ? "pending" : p.status === "filled" ? "done" : "overdue"}>{p.status === "open" ? plural(p.interestCount || 0, "applicant") : p.status === "filled" ? "Booked" : "Closed"}</Pill>
                 {p.status === "open" && <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={async () => { await removeShift(p.id).catch(() => toast.error("Couldn’t remove it.")); load() }}>Remove</Button>}
@@ -207,7 +207,7 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
           </div>
         )}
         <div className="mt-4 grid gap-3">
-          <button type="button" onClick={() => { setManual(!manual); setErr("") }} className="justify-self-start text-[13.5px] font-medium text-brand-ink hover:underline">
+          <button type="button" onClick={() => { setManual(!manual); setErr("") }} className="tap justify-self-start text-[13.5px] font-medium text-brand-ink hover:underline">
             {manual ? "Search the NHS register instead" : "Not listed? Type it in"}
           </button>
           {manual && (
@@ -232,7 +232,7 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
           <p className="mt-3 text-[12.5px] text-muted-foreground">Locums you book are sent your name and WhatsApp number, so they can message you or you can add them to your locum group. Locums who haven’t been booked don’t see it.</p>
         </Panel>
 
-        <Panel title="3. Your usual shift">
+        <Panel title="3. Your usual pharmacist shift">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <div className="grid gap-1"><L htmlFor="e-rate">Usual rate (£)</L><Input id="e-rate" inputMode="decimal" value={f.rate} onChange={set("rate")} placeholder={f.rateType === "day" ? "e.g. 320" : "e.g. 40"} className="h-11 bg-field" /></div>
             <div className="grid gap-1"><L htmlFor="e-rt">Paid</L>
@@ -244,7 +244,7 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
             <div className="grid gap-1"><L htmlFor="e-en">Finish</L><Input id="e-en" type="time" value={f.end} onChange={set("end")} className="h-11 bg-field" /></div>
             <div className="grid gap-1"><L htmlFor="e-br">Break (mins)</L><Input id="e-br" inputMode="numeric" value={f.breakMins} onChange={set("breakMins")} className="h-11 bg-field" /></div>
           </div>
-          <p className="mt-3 text-[12.5px] text-muted-foreground">Filled in for each new shift, and you can change them for any one shift. Shifts on KASA.Rx pay at least £{MIN_RATE} an hour.</p>
+          <p className="mt-3 text-[12.5px] text-muted-foreground">Filled in for each new shift, and you can change them for any one shift. Pharmacist shifts on KASA.Rx pay at least £{MIN_RATE} an hour. Shifts for technicians and dispensers are set when you post them.</p>
         </Panel>
 
         {err && <p role="alert" className="text-[13px] text-danger-ink">{err}</p>}
@@ -259,7 +259,7 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
 
 /* ---------- posting ---------- */
 function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
-  const blank = () => ({ start: setup.start || "09:00", end: setup.end || "18:00", breakMins: String(setup.breakMins || 0), rate: setup.rate ? String(setup.rate) : "", rateType: setup.rateType, pmr: "", notes: "" })
+  const blank = (staff: Staff = "pharmacist") => ({ staff, start: setup.start || "09:00", end: setup.end || "18:00", breakMins: String(setup.breakMins || 0), rate: staff === "pharmacist" && setup.rate ? String(setup.rate) : "", rateType: staff === "pharmacist" ? setup.rateType : "hourly" as "hourly" | "day", pmr: "", notes: "" })
   const [dates, setDates] = useState<string[]>([])
   const [date, setDate] = useState("")
   const [f, setF] = useState(blank)
@@ -276,18 +276,25 @@ function PostForm({ setup, onPosted }: { setup: Setup; onPosted: () => void }) {
     setBusy(true)
     try {
       const r = await postShifts(all.map((d) => ({
-        date: d, start: f.start, end: f.end, breakMins: Number(f.breakMins) || 0, rate, rateType: f.rateType,
+        date: d, start: f.start, end: f.end, breakMins: Number(f.breakMins) || 0, rate, rateType: f.rateType, staff: f.staff,
         pmr: f.pmr || null, notes: f.notes.trim() || null, pharmacyId: setup.pharmacyId, area: null, postedAs: null,
       })), "", contactLine(setup), "poster")
       if (r.held) toast.success(`${plural(r.held, "shift")} saved ✓ ${r.held === 1 ? "It goes" : "They go"} on Find a shift once your pharmacy is checked.`)
       else toast.success(`${plural(r.posted, "shift")} posted ✓${r.skipped ? ` ${plural(r.skipped, "was", "were")} already on the board.` : ""}`)
-      setDates([]); setDate(""); setF(blank()); onPosted()
+      setDates([]); setDate(""); setF(blank(f.staff)); onPosted()
     } catch (x) { setErr(x instanceof Error ? x.message : "That didn’t post. Try again.") } finally { setBusy(false) }
   }
 
   return (
     <Panel title={<span className="flex items-center gap-2"><CalendarPlus className="size-4" aria-hidden />Post a shift</span>}>
       <form onSubmit={post} className="grid gap-3.5">
+        <div className="grid gap-1 sm:max-w-[20rem]"><L htmlFor="p-staff">Who is it for?</L>
+          <Select value={f.staff} onValueChange={(x) => { const st = x as Staff; setF({ ...f, staff: st, rate: blank(st).rate, rateType: blank(st).rateType }) }}>
+            <SelectTrigger id="p-staff" className="h-11 bg-field"><SelectValue /></SelectTrigger>
+            <SelectContent>{STAFF.map(([k, l]) => <SelectItem key={k} value={k}>{l}</SelectItem>)}</SelectContent>
+          </Select>
+          <span className="text-[12px] text-muted-foreground">{f.staff === "pharmacist" ? `Pharmacist shifts pay at least £${MIN_RATE} an hour.` : `${staffName(f.staff)} shifts pay at least the National Living Wage, £${minRate(f.staff, date || dates[0] || today()).toFixed(2)} an hour (GOV.UK).`}{f.staff === "dispenser" ? " Pharmacy technicians can apply too." : ""}</span>
+        </div>
         <div className="grid gap-1.5">
           <L htmlFor="p-date">Date</L>
           <div className="flex flex-wrap items-center gap-2">

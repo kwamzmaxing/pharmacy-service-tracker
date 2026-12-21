@@ -23,7 +23,7 @@ export function MonthTarget() {
   const sugNote = sug && (
     <p className="text-[12.5px] text-muted-foreground">
       From the Financial hub: {sugParts}{sug.taxShare ? `, plus about ${Math.round(sug.taxShare * 100)}% for tax` : ""} comes to <b className="num font-medium text-foreground">{money(sug.target)}</b> a month before any spending money.{!sug.taxShare ? " Tax isn’t included yet, as nothing’s been paid this tax year." : ""}{" "}
-      {sug.target !== target && <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => use(sug.target)}>Use {money(sug.target)}</button>}
+      {sug.target !== target && <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => use(sug.target)}>Use {money(sug.target)}</button>}
     </p>
   )
 
@@ -49,7 +49,7 @@ export function MonthTarget() {
       <div className="grid gap-3">
         <p className="flex items-center gap-2 text-[14px]"><Target className="size-4 text-brand-ink" aria-hidden /> Set a monthly earnings target to see how close {month}’s shifts get you.</p>
         {editing ? editor : <Button size="sm" variant="outline" className="justify-self-start" onClick={() => { setText(""); setEditing(true) }}>Set a target</Button>}
-        {sugNote || <p className="text-[12.5px] text-muted-foreground">Add what you pay each month in the <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("budget")}>Financial hub</button> and KASA.Rx can suggest one.</p>}
+        {sugNote || <p className="text-[12.5px] text-muted-foreground">Add what you pay each month in the <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("budget")}>Financial hub</button> and KASA.Rx can suggest one.</p>}
       </div>
     </Panel>
   )

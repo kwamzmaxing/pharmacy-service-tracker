@@ -8,8 +8,11 @@ type Seg = { id: string; label: string; value: number; color: string }
 
 export function TaxReserve({ t, current, projected, perMonth, perMonthNote, monthsLeft, situation, onEdit }: {
   t: TaxSummary; current: boolean; projected: number | null; perMonth: number; perMonthNote?: string; monthsLeft: number
-  situation: { salary: number; plans: string[]; scotland: boolean; basis: "cash" | "earned" }; onEdit: () => void
+  situation: { salary: number; plans: string[]; scotland: boolean; basis: "cash" | "earned"; role?: string }; onEdit: () => void
 }) {
+  // An employed pharmacist with no side income yet: their tax comes off through PAYE, so there's nothing to put aside
+  const salaryOnly = situation.role === "employed" && situation.salary > 0 && t.income + t.property.income <= 0
+  const side = situation.role === "employed" ? "side income" : situation.role === "locum" || !situation.role ? "locum income" : "self-employed income"
   const [hot, setHot] = useState<string | null>(null)
   const gross = t.income + t.property.income
   const pct = Math.ceil(t.nextRate * 100)
@@ -28,17 +31,25 @@ export function TaxReserve({ t, current, projected, perMonth, perMonthNote, mont
   return (
     <section aria-labelledby="h-reserve" className="grid gap-5 rounded-xl bg-card p-5 sm:p-7">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:items-center">
-        <div>
+        {salaryOnly ? (
+          <div>
+            <h2 id="h-reserve" className="text-[13px] text-muted-foreground">Tax on your salary, {t.year.label}</h2>
+            <p className="mt-1 font-display text-[clamp(26px,6vw,34px)] font-medium leading-tight">Taken through PAYE</p>
+            <p className="mt-2 text-[13px] text-muted-foreground">Your employer takes income tax and National Insurance off your {money(situation.salary)} a year salary before you’re paid, so there’s nothing to put aside for it. Check your payslips to see what’s taken.</p>
+          </div>
+        ) : <div>
           <h2 id="h-reserve" className="text-[13px] text-muted-foreground">Put aside for tax{current ? `, ${t.year.label} so far` : `, ${t.year.label}`}</h2>
           <p className="num mt-1 font-display text-[clamp(32px,8vw,44px)] font-medium leading-none">{money(t.reserve)}</p>
           <p className="mt-2 text-[13px] text-muted-foreground">{parts.join(" · ")}</p>
           <p className="mt-1 text-[13px] text-muted-foreground">Pay it with your Self Assessment by <b className="font-medium text-foreground">{due}</b>.</p>
-        </div>
+        </div>}
         <div className="rounded-xl bg-primary/10 p-4 sm:p-5">
-          <p className="text-[12.5px] font-medium text-brand-ink">Simple rule</p>
-          <p className="mt-1 font-display text-[clamp(20px,5vw,24px)] font-medium leading-tight">{pct > 0 ? `Put aside ${pct}% of every payment` : "Nothing to put aside yet"}</p>
+          <p className="text-[12.5px] font-medium text-brand-ink">{salaryOnly ? "If you earn on the side" : "Simple rule"}</p>
+          <p className="mt-1 font-display text-[clamp(20px,5vw,24px)] font-medium leading-tight">{pct > 0 ? `Put aside ${pct}% of every ${salaryOnly ? "side payment" : "payment"}` : "Nothing to put aside yet"}</p>
           <p className="mt-1.5 text-[12.5px] leading-snug text-muted-foreground">
-            {pct > 0
+            {salaryOnly && pct > 0
+              ? <>That’s what each extra £100 from locum shifts or other work outside your job would add to your tax bill, on top of your salary{situation.plans.length ? ", student loan included" : ""}. Tax on side income isn’t taken through PAYE: you’d pay it with a Self Assessment return.</>
+              : pct > 0
               ? <>That’s what each extra £100 you’re paid adds to your bill right now{situation.plans.length ? ", student loan included" : ""}. It goes up as you earn more, so check back now and then.</>
               : <>Your income so far is under the tax-free amounts. This changes as you earn more, so check back after your next few payments.</>}
           </p>
@@ -47,7 +58,7 @@ export function TaxReserve({ t, current, projected, perMonth, perMonthNote, mont
 
       <div className="grid gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-[14px] font-medium">Where your locum income goes</h3>
+          <h3 className="text-[14px] font-medium">Where your {side} goes</h3>
           <span className="num text-[12.5px] text-muted-foreground">{money(gross)} {(situation.basis === "cash" ? "paid to you" : "earned")}{current ? " so far" : ""}</span>
         </div>
         {barTotal > 0 ? (
@@ -70,7 +81,7 @@ export function TaxReserve({ t, current, projected, perMonth, perMonthNote, mont
               ))}
             </ul>
           </>
-        ) : <p className="text-[13px] text-muted-foreground">Once you’re paid for some work, you’ll see how it splits between tax and what you keep.</p>}
+        ) : <p className="text-[13px] text-muted-foreground">{salaryOnly ? "Your salary isn’t counted here. If you’re paid for work on the side, you’ll see how it splits between tax and what you keep." : "Once you’re paid for some work, you’ll see how it splits between tax and what you keep."}</p>}
       </div>
 
       <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -95,7 +106,7 @@ export function TaxReserve({ t, current, projected, perMonth, perMonthNote, mont
           situation.scotland ? "Scottish tax rates" : "England, Wales and NI tax rates",
           situation.basis === "cash" ? "Income counted when paid" : "Income counted when earned",
         ].map((x) => <span key={x} className="rounded-full bg-secondary px-2.5 py-0.5 text-foreground">{x}</span>)}
-        <button type="button" onClick={onEdit} className="font-medium text-brand-ink hover:underline">Change</button>
+        <button type="button" onClick={onEdit} className="tap font-medium text-brand-ink hover:underline">Change</button>
       </div>
     </section>
   )

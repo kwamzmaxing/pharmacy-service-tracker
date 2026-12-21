@@ -159,14 +159,14 @@ export function BalancePanel({ sug, emergencyDone, tips, setB, onSection }: { su
                 {c.action && (c.action.href
                   ? <a href={c.action.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 justify-self-start text-[13px] font-medium text-brand-ink hover:underline">{c.action.text}<ExternalLink className="size-3" aria-hidden /></a>
                   : c.action.go || (c.action.section && onSection)
-                    ? <button type="button" onClick={() => (c.action!.go ? go(c.action!.go) : onSection!(c.action!.section!))} className="justify-self-start text-left text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
+                    ? <button type="button" onClick={() => (c.action!.go ? go(c.action!.go) : onSection!(c.action!.section!))} className="tap justify-self-start text-left text-[13px] font-medium text-brand-ink hover:underline">{c.action.text} →</button>
                     : <p className="text-[13px] font-medium">{c.action.text}</p>)}
               </div>
             </li>
           )
         })}
       </ul>
-      {count("good") > 0 && <button type="button" onClick={() => setShowGood(!showGood)} aria-expanded={showGood} className="mt-2.5 text-[13px] font-medium text-brand-ink hover:underline">{showGood ? "Hide the ones that look good" : `Show the ${count("good")} that look good`}</button>}
+      {count("good") > 0 && <button type="button" onClick={() => setShowGood(!showGood)} aria-expanded={showGood} className="tap mt-2.5 text-[13px] font-medium text-brand-ink hover:underline">{showGood ? "Hide the ones that look good" : `Show the ${count("good")} that look good`}</button>}
       <label className="mt-5 flex items-center justify-between gap-4 border-t pt-4 text-[14px]">
         <span>Suggest where I could cut back<span className="block text-[12.5px] text-muted-foreground">Ideas worked out from your own figures.</span></span>
         <Switch checked={tips} onCheckedChange={(v) => setB((x) => void (x.tips = v))} />

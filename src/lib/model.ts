@@ -532,6 +532,9 @@ export const STD_SERVICES = (): Service[] => [
   { id: uid(), name: "Hours Worked (£25/hr)", fee: 25, unit: "hour" },
   { id: uid(), name: "Mileage", fee: 0.5, unit: "mile" },
 ]
+/** A service still on its starting price: an example to show how logging works, not what pharmacies pay. */
+const EXAMPLE_FEES = new Map(STD_SERVICES().map((x) => [x.name, x.fee]))
+export const exampleFee = (s: Pick<Service, "name" | "fee">) => EXAMPLE_FEES.get(s.name) === s.fee
 export const UNITS: [Unit, string, string][] = [["each", "each", "Quantity"], ["mile", "per mile", "Miles"], ["hour", "per hour", "Hours"]]
 export const unitOf = (s?: Pick<Service, "unit" | "name">): Unit => s?.unit || (s && /hour/i.test(s.name) ? "hour" : s && /mile/i.test(s.name) ? "mile" : "each")
 /** "12.5 miles", "7.5 hours", "3" */

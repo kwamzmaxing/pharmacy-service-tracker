@@ -49,7 +49,7 @@ export function MonthlyBars({ points, prev }: { points: MonthPoint[]; prev?: Mon
           ))}
           {prev?.some((q) => q.logged > 0) && <li className="flex items-center gap-1.5"><span className="h-0.5 w-3 rounded-full bg-foreground/70" />Logged, previous period</li>}
         </ul>
-        <button type="button" className="text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>
+        <button type="button" className="tap text-[12.5px] font-semibold text-brand-ink hover:underline" onClick={() => setTable(!table)} aria-pressed={table}>
           {table ? "Show chart" : "Show as table"}
         </button>
       </div>

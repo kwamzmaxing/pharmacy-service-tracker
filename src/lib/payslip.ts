@@ -1,5 +1,6 @@
 // A PAYE job at sign-up (and in Settings): reading a payslip with Claude through KASA.Rx's server function, and
 // turning one period's pay into the yearly and monthly figures the app keeps. The person checks every figure.
+import { serverMessage } from "./serverError"
 import { getFunctions, httpsCallable } from "firebase/functions"
 import { app } from "./firebase"
 import { emulator } from "@/config"
@@ -44,6 +45,8 @@ export function looksOff(amount: number, per: PayFrequency | "yearly"): string {
   const y = Math.round(yearly(amount, per)).toLocaleString("en-GB")
   if (per !== "yearly" && amount >= LIKELY_YEARLY[per]) return `That would be about £${y} a year. Is £${amount.toLocaleString("en-GB")} your yearly pay? If so, choose “a year”.`
   if (per === "yearly" && amount < 2_000) return `That’s £${y} a year. Is it your monthly pay? If so, choose “a month”.`
+  // Far above any pharmacy salary: most likely an extra digit
+  if (yearly(amount, per) > 250_000) return `That’s £${y} a year before tax, which is very high. Check you haven’t typed an extra digit.`
   return ""
 }
 
@@ -68,7 +71,7 @@ export async function readPayslip(file: string): Promise<PayslipReading> {
     return (await call({ file })).data
   } catch (e) {
     const code = String((e as { code?: string })?.code || "").replace(/^functions\//, "")
-    const msg = (e as { message?: string })?.message
+    const msg = serverMessage(e)
     throw new Error(MESSAGES[code] || (code === "resource-exhausted" || code === "invalid-argument" || code === "failed-precondition" ? msg : "") || "The payslip couldn’t be read. Type the figures in yourself, or try again.")
   }
 }

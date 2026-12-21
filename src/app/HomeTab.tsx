@@ -207,7 +207,7 @@ export function HomeTab() {
     { tab: "log", icon: <PillIcon />, title: "Log", text: "Services, hours and journeys as you do them.", stat: `${plural(data.entries.filter((e) => e.date.startsWith(thisMonth.ym)).length, "entry", "entries")} this month` },
     { tab: "invoices", icon: <FileText />, title: "Invoices", text: `Create, send, chase and mark as paid. Reports show which ${L.places} are worth it.`, stat: open.length ? `${plural(open.length, "unpaid invoice")}` : "Nothing outstanding" },
     { tab: "expenses", icon: <Receipt />, title: "Expenses", text: "Costs and receipt photos, ready for your tax return.", stat: `${money(tax.expenses)} in ${tax.year.label}` },
-    { tab: "tax", icon: <Calculator />, title: "Tax", text: "Income tax and National Insurance, estimated as you go.", stat: `Put aside about ${money(tax.reserve)} so far` },
+    { tab: "tax", icon: <Calculator />, title: "Tax", text: "Income tax and National Insurance, estimated as you go.", stat: data.profile.role === "employed" && tax.income + tax.property.income <= 0 ? "Salary taxed through PAYE" : `Put aside about ${money(tax.reserve)} so far` },
     { tab: "budget", icon: <ChartPie />, title: "Financial hub", text: "Share out what comes in: tax, bills, savings and spending.", stat: data.budget.active === "custom" && data.budget.custom.length ? plural(data.budget.custom.length, "pot") + " in your split" : "Suggested split ready" },
     { tab: "clients", icon: <Store />, title: L.Places, text: "Saved details and how quickly each one pays.", stat: plural(data.clients.length, L.place, L.places) + " saved" },
     { tab: "account", icon: <Settings />, title: "Settings", text: working ? "Invoice details, Gmail, calendar, appearance." : "Your sections, appearance and log-in.", stat: google.gmail === "ready" ? "Gmail connected" : "Gmail not connected" },
@@ -240,13 +240,16 @@ export function HomeTab() {
         <StatCard label="Payments overdue" value={money(overdue.reduce((a, i) => a + i.total, 0))} alert={overdue.length > 0} onClick={() => (due.length ? showFollowUps() : go("invoices"))}
           foot={<span className="text-[12px] text-muted-foreground">{overdue.length ? `${plural(overdue.length, "invoice")} · oldest ${plural(Math.max(...overdue.map((i) => daysBetween(i.due, t))), "day")} late` : "Nothing overdue"}</span>} />
         </>}
-        {sh("tax") && <StatCard label="Estimated tax reserve" value={money(tax.reserve)} onClick={() => go("tax")}
-          foot={<span className="text-[12px] text-muted-foreground">{tax.nextRate > 0 ? `Put aside ${Math.ceil(tax.nextRate * 100)}% of each payment · ` : ""}{tax.year.label} so far. A guide, not financial advice</span>} />}
+        {sh("tax") && (data.profile.role === "employed" && (Number(data.profile.otherIncome) || 0) > 0 && tax.income + tax.property.income <= 0
+          ? <StatCard label="Tax on your salary" value="Through PAYE" onClick={() => go("tax")}
+              foot={<span className="text-[12px] text-muted-foreground">Taken off your pay by your employer, so nothing to put aside.{tax.nextRate > 0 ? ` Side income would need about ${Math.ceil(tax.nextRate * 100)}% put aside.` : ""} A guide, not financial advice</span>} />
+          : <StatCard label="Estimated tax reserve" value={money(tax.reserve)} onClick={() => go("tax")}
+              foot={<span className="text-[12px] text-muted-foreground">{tax.nextRate > 0 ? `Put aside ${Math.ceil(tax.nextRate * 100)}% of each payment · ` : ""}{tax.year.label} so far. A guide, not financial advice</span>} />)}
       </div>}
 
       {sh("invoices") && <NextSteps extras={todo} />}
 
-      {working && <Panel title="Recent activity" aside={<button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => go("log")}>See your log</button>}>
+      {working && <Panel title="Recent activity" aside={<button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("log")}>See your log</button>}>
         <ActivityList items={recentActivity} empty="Nothing yet. Log your first service, shift or expense to see it here." />
       </Panel>}
 

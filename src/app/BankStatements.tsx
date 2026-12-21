@@ -377,11 +377,11 @@ function Review({ parsed, cols, name, onClose }: { parsed: Parsed; cols: Columns
                       </span>
                       <span className="num text-right font-medium sm:order-3">{money(g.total)}</span>
                       <CatSelect value={outCat(g)} onChange={(v) => setCats({ ...cats, [g.key]: v })} label={`Category for ${g.sample}`} className="col-span-2 sm:col-span-1" />
-                      {flip.has(g.key) && <span className="col-span-2 text-[12.5px] text-muted-foreground sm:col-span-3">Moved here from money in. <button type="button" className="font-semibold text-brand-ink hover:underline" onClick={() => toggleFlip(g.key)}>Undo</button></span>}
+                      {flip.has(g.key) && <span className="col-span-2 text-[12.5px] text-muted-foreground sm:col-span-3">Moved here from money in. <button type="button" className="tap font-semibold text-brand-ink hover:underline" onClick={() => toggleFlip(g.key)}>Undo</button></span>}
                     </li>
                   ))}
                 </ul>
-                {groups.length > 12 && <button type="button" className="justify-self-start text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAllPayees(!allPayees)}>{allPayees ? "Show fewer" : `Show all ${groups.length} payees`}</button>}
+                {groups.length > 12 && <button type="button" className="tap justify-self-start text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAllPayees(!allPayees)}>{allPayees ? "Show fewer" : `Show all ${groups.length} payees`}</button>}
                 <div className="mt-1 flex flex-wrap gap-1.5">
                   {[...totals.entries()].sort((a, b) => b[1] - a[1]).map(([c, v]) => <span key={c} className="rounded-full bg-secondary px-2.5 py-1 text-[12px]">{bankCatLabel(c, bank.custom)} <b className="num">{money(v)}</b></span>)}
                 </div>
@@ -711,12 +711,12 @@ function Subscriptions({ keep }: { keep: boolean }) {
               <h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-[0.06em] text-muted-foreground"><span className={cn("size-2.5 rounded-full", dot)} aria-hidden />{title} <span className="font-normal normal-case tracking-normal">({list.length})</span></h3>
               <p className="text-[12.5px] text-muted-foreground">{hint}</p>
               <ul className="grid divide-y text-[14px]" aria-label={title}>{shown.map(row)}</ul>
-              {list.length > shown.length && <button type="button" className="justify-self-start text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(true)}>Show all {list.length}</button>}
+              {list.length > shown.length && <button type="button" className="tap justify-self-start text-[13px] font-semibold text-brand-ink hover:underline" onClick={() => setAll(true)}>Show all {list.length}</button>}
             </section>
           )
         })}
         {subs.notSubs.length > 0 && (
-          <p className="mt-4 text-[12.5px] text-muted-foreground">Not subscriptions, as you said: {subs.notSubs.map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.name} <button type="button" className="font-medium text-brand-ink hover:underline" onClick={() => answer(x.key, undefined, `${x.name} is back on the list`)}>Undo</button></span>)}</p>
+          <p className="mt-4 text-[12.5px] text-muted-foreground">Not subscriptions, as you said: {subs.notSubs.map((x, i) => <span key={x.key}>{i > 0 && ", "}{x.name} <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => answer(x.key, undefined, `${x.name} is back on the list`)}>Undo</button></span>)}</p>
         )}
         {inCat && <p className="mt-4 rounded-xl bg-secondary/60 px-4 py-3 text-[13.5px]">
           In {monthLabel(subs.latest!)}, your spending shows <b className="num">{money(inCat.total)}</b> under Subscriptions: <b className="num">{money(inCat.confirmed)}</b> confirmed{inCat.unsure > 0.005 ? <>, <b className="num">{money(inCat.unsure)}</b> still to confirm or regular spending</> : ""}.

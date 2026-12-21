@@ -73,7 +73,7 @@ export function SectionsPanel() {
                 <li key={h.tab} className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5">
                   <label htmlFor={"sec-" + h.tab} className="text-[14px]">{label}</label>
                   <span className="flex items-center gap-3">
-                    {!on && <button type="button" className="text-[12.5px] font-medium text-brand-ink hover:underline" onClick={() => go(h.tab)}>Open</button>}
+                    {!on && <button type="button" className="tap text-[12.5px] font-medium text-brand-ink hover:underline" onClick={() => go(h.tab)}>Open</button>}
                     <Switch id={"sec-" + h.tab} checked={on} onCheckedChange={(v) => commit((d) => toggleSection(d.profile, h.tab, v), v ? `${label} is back in the menu` : `${label} hidden. Nothing in it was deleted.`)} />
                   </span>
                 </li>
