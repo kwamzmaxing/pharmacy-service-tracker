@@ -27,7 +27,7 @@ export function InstallApp() {
           <p className="text-muted-foreground">KASA.Rx is installed on this device. It opens from your home screen and works without signal: changes save on the phone and go online when you’re back in range.</p>
         ) : (
           <>
-            <p className="text-muted-foreground">Add KASA.Rx to your home screen to open it like an app. It works without signal too, handy in pharmacies with poor reception: changes save on your phone and go online when you’re back in range.</p>
+            <p className="text-muted-foreground">Add KASA.Rx to your home screen to open it like an app. It works without signal too, handy where reception is poor: changes save on your phone and go online when you’re back in range.</p>
             {prompt ? (
               <div><Button onClick={async () => { await prompt.prompt(); const r = await prompt.userChoice; if (r.outcome === "accepted") setInstalled(true); saved = null; setPrompt(null) }}><Download /> Install app</Button></div>
             ) : ios ? (

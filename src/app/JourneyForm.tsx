@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { fmtDate, money, plural, postcodeIn, today, uid, unitOf, type Data, type Journey, type Place } from "@/lib/model"
 import { drivingRoute, findPlace, GeoError, isPostcode, tidyPostcode, type Route } from "@/lib/geo"
 import { useApp } from "./ctx"
+import { lingo } from "@/lib/loadout"
 import { Field, MoneyField } from "./bits"
 
 const RouteMap = lazy(() => import("./RouteMap"))
@@ -22,6 +23,7 @@ const sameQuery = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 
 export function JourneyForm() {
   const { data, commit } = useApp()
+  const L = lingo(data.profile)
   const p = data.profile
   const mile = data.services.find((x) => unitOf(x) === "mile")
   const lastClient = (data.meta.lastClientId as string | undefined) ?? ""
@@ -178,7 +180,7 @@ export function JourneyForm() {
                   <SelectTrigger id="j-client" className="h-11 bg-field text-[15px]"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {data.clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-                    <SelectItem value="none">Not for a particular pharmacy</SelectItem>
+                    <SelectItem value="none">Not for a particular {L.place}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -188,7 +190,7 @@ export function JourneyForm() {
             <Button className="h-11 px-6" onClick={addToLog}>Add {plural(total, "mile")} to log</Button>
             <Button variant="ghost" className="h-11" onClick={() => setResult(null)}>Change journey</Button>
           </div>
-          <p className="text-[12px] text-muted-foreground">Adding saves this journey, so next time it’s one tap. The miles go on your next invoice to that pharmacy, and count towards your HMRC mileage allowance on the Tax tab. Whether travel from home can be claimed depends on how you work: see “Can I claim travel to the pharmacies I work at?” under Expenses.</p>
+          <p className="text-[12px] text-muted-foreground">Adding saves this journey, so next time it’s one tap. The miles go on your next invoice to that {L.place}, and count towards your HMRC mileage allowance on the Tax tab. Whether travel from home can be claimed depends on how you work: see “Can I claim travel to the pharmacies I work at?” under Expenses.</p>
         </div>
       )}
 

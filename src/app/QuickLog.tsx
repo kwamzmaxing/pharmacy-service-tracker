@@ -10,8 +10,10 @@ import { addDays, exampleFee, fmtDate, money, today } from "@/lib/model"
 import { addPrice, removePrice, servicePrices, tallyAdd, tallyByFee, tallyCount, tallyFee, tallyRemove, tallyServices } from "@/lib/quickLog"
 import { cn } from "@/lib/utils"
 import { useApp } from "./ctx"
+import { useLingo } from "./useLingo"
 
 export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
+  const L = useLingo()
   const { data, commit, go } = useApp()
   const [date, setDate] = useState(today())
   // The pharmacy: today's shift if there is one, otherwise the last one used
@@ -63,7 +65,7 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
 
   if (!services.length) return (
     <div className="grid gap-3 text-[14px]">
-      <p className="text-muted-foreground">Add the services you do (Pharmacy First, flu jabs, NMS…) with your agreed fees, then tap once for each one during a shift.</p>
+      <p className="text-muted-foreground">Add the services you do {L.pharma ? "(Pharmacy First, flu jabs, NMS…)" : "(hours, day rates, jobs…)"} with your agreed fees, then tap once for each one during a shift.</p>
       <Button variant="outline" className="justify-self-start" onClick={onFullForm}>Add a service another way</Button>
     </div>
   )
@@ -80,10 +82,10 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
         </Select>
         {data.clients.length > 0 && (
           <Select value={clientId || "none"} onValueChange={(v) => setPicked(v === "none" ? "" : v)}>
-            <SelectTrigger aria-label="Pharmacy" className="h-9 w-auto max-w-[70vw] gap-2 rounded-full bg-secondary px-4 text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label={L.Place} className="h-9 w-auto max-w-[70vw] gap-2 rounded-full bg-secondary px-4 text-[13.5px] font-medium"><SelectValue /></SelectTrigger>
             <SelectContent>
               {data.clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}{c.id === shiftClient ? " · today’s shift" : ""}</SelectItem>)}
-              <SelectItem value="none">Not for a particular pharmacy</SelectItem>
+              <SelectItem value="none">Not for a particular {L.place}</SelectItem>
             </SelectContent>
           </Select>
         )}
@@ -104,7 +106,7 @@ export function QuickLog({ onFullForm }: { onFullForm: () => void }) {
 
       {services.some(exampleFee) && (
         <p className="rounded-xl bg-secondary px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
-          <b className="font-semibold text-foreground">Prices marked “example” are just to show how it works,</b> not what pharmacies pay. Tap the pencil on a service to set what you’re paid, or change them all in <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("services")}>your services</button>.
+          <b className="font-semibold text-foreground">Prices marked “example” are just to show how it works,</b> not what {L.places} pay. Tap the pencil on a service to set what you’re paid, or change them all in <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("services")}>your services</button>.
         </p>
       )}
 

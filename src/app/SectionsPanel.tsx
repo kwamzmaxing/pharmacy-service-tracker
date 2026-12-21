@@ -5,8 +5,8 @@ import { createCompany } from "@/lib/company"
 import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
-import { HIDEABLE, ROLES, lingo, sectionsFor, shows, startGoals, tabLabel, toggleSection } from "@/lib/loadout"
-import type { Role } from "@/lib/model"
+import { HIDEABLE, ROLES, generalServices, lingo, sectionsFor, shows, startGoals, tabLabel, toggleSection } from "@/lib/loadout"
+import { STD_SERVICES, uid, type Role } from "@/lib/model"
 import { useApp } from "./ctx"
 import { Panel } from "./bits"
 
@@ -47,7 +47,10 @@ export function SectionsPanel() {
               if (r === "owner") return setOwner(true)
               setOwner(false)
               commit((d) => {
+                const was = d.profile.role
                 d.profile.role = r
+                // Nothing logged yet: swap the starter services to suit (pharmacy services or general ones)
+                if (!d.entries.length && (was === "money") !== (r === "money")) d.services = r === "money" ? generalServices(uid) : STD_SERVICES()
                 const s = sectionsFor(r, startGoals(r))
                 if (s) d.profile.sections = s; else delete d.profile.sections
               }, "Sections updated ✓", { undo: true })

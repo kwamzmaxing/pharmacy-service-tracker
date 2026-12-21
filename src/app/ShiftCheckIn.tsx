@@ -16,9 +16,11 @@ import { refreshBoard, useBoard } from "./useBoard"
 import { useApp } from "./ctx"
 import { useCreateInvoice } from "./useCreateInvoice"
 import { PharmacyDialog } from "./PharmacyDialog"
+import { useLingo } from "./useLingo"
 
 /** "No, I didn't work it": cancelled by the pharmacy (kept, with an optional fee), or not going ahead at all. */
 export function NotWorked({ shiftId, onClose }: { shiftId: string; onClose: () => void }) {
+  const L = useLingo()
   const { data, commit } = useApp()
   const s = data.shifts.find((x) => x.id === shiftId)
   const [step, setStep] = useState<"why" | "fee">("why")
@@ -27,7 +29,7 @@ export function NotWorked({ shiftId, onClose }: { shiftId: string; onClose: () =
   const where = placeName(data, s)
   const cancelled = () => {
     const n = Math.max(0, Number(fee) || 0)
-    commit((d) => cancelShift(d, s.id, n), n > 0 ? `Marked cancelled, with a ${money(n)} cancellation fee to invoice ✓` : "Marked as cancelled by the pharmacy ✓")
+    commit((d) => cancelShift(d, s.id, n), n > 0 ? `Marked cancelled, with a ${money(n)} cancellation fee to invoice ✓` : `Marked as cancelled by the ${L.place} ✓`)
     onClose()
   }
   const remove = () => {
@@ -41,13 +43,13 @@ export function NotWorked({ shiftId, onClose }: { shiftId: string; onClose: () =
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md rounded-2xl">
         <DialogHeader>
-          <DialogTitle className="font-display">{step === "why" ? "What happened?" : "Cancelled by the pharmacy"}</DialogTitle>
+          <DialogTitle className="font-display">{step === "why" ? "What happened?" : `Cancelled by the ${L.place}`}</DialogTitle>
           <DialogDescription>{where} · {fmtDate(s.date)}, {s.start}–{s.end}</DialogDescription>
         </DialogHeader>
         {step === "why" ? (
           <div className="grid gap-2">
             <Button variant="outline" className="h-auto justify-start whitespace-normal py-3 text-left" onClick={() => setStep("fee")}>
-              <span><b className="font-medium">The pharmacy cancelled it</b><span className="block text-[12.5px] font-normal text-muted-foreground">Kept as cancelled, and you can add a cancellation fee if you’re owed one.</span></span>
+              <span><b className="font-medium">The {L.place} cancelled it</b><span className="block text-[12.5px] font-normal text-muted-foreground">Kept as cancelled, and you can add a cancellation fee if you’re owed one.</span></span>
             </Button>
             <Button variant="outline" className="h-auto justify-start whitespace-normal py-3 text-left" onClick={remove}>
               <span><b className="font-medium">It didn’t go ahead for another reason</b><span className="block text-[12.5px] font-normal text-muted-foreground">Removes the shift{s.gcalId ? " (and from Google Calendar)" : ""}. You can undo straight after.</span></span>

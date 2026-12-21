@@ -1,4 +1,4 @@
-// Plain-English tax tips for locum pharmacists.
+// Plain-English tax tips for locum pharmacists (with general wording for people outside pharmacy).
 // Every statement here comes from a GOV.UK / HMRC page, linked under each tip. Figures are for the
 // 2026 to 2027 tax year unless a tip says otherwise. When rates change, update the tip and its link.
 import type { ReactNode } from "react"
@@ -7,7 +7,8 @@ import { fmtDate, RATES_CHECKED } from "@/lib/model"
 import { useApp } from "./ctx"
 
 type Source = [label: string, url: string]
-export type Tip = { id: string; q: string; a: ReactNode; sources: Source[] }
+/** general: the wording for people outside pharmacy (same facts, no pharmacy words); null hides the tip for them. */
+export type Tip = { id: string; q: string; a: ReactNode; sources: Source[]; general?: { q?: string; a?: ReactNode } | null }
 
 const G = "https://www.gov.uk"
 
@@ -20,6 +21,10 @@ export const BASICS: Tip[] = [
       <p>You report this once a year on a <b>Self Assessment tax return</b>, for the tax year that runs from 6 April to 5 April. HMRC works out the bill from what you report.</p>
     </>,
     sources: [["Expenses if you’re self-employed", `${G}/expenses-if-youre-self-employed`], ["Self Assessment tax returns", `${G}/self-assessment-tax-returns`]],
+    general: { a: <>
+      <p>If you work as a sole trader (self-employed), you add up what you were paid, take off your allowable expenses, and pay tax on what’s left: your <b>profit</b>. HMRC’s example: £40,000 of income with £10,000 of allowable expenses means you pay tax on £30,000.</p>
+      <p>You report this once a year on a <b>Self Assessment tax return</b>, for the tax year that runs from 6 April to 5 April. HMRC works out the bill from what you report.</p>
+    </> },
   },
   {
     id: "rates",
@@ -58,6 +63,12 @@ export const PAYE: Tip[] = [
       <p>Put your yearly salary in “Your tax settings” below so this estimate uses the right bands.</p>
     </>,
     sources: [["Working for yourself", `${G}/working-for-yourself`], ["Tax codes", `${G}/tax-codes/what-your-tax-code-means`], ["Income Tax rates", `${G}/income-tax-rates`], ["Self-employed National Insurance rates", `${G}/self-employed-national-insurance-rates`]],
+    general: { q: "I have a PAYE job and self-employed work. How does that work?", a: <>
+      <p>You can be employed and self-employed at the same time. Your employer takes tax and National Insurance from your salary through PAYE, using your <b>tax code</b>. Your self-employed profit isn’t taxed until you report it on your Self Assessment return.</p>
+      <p>The tax code 1257L, used for most people with one job, gives your whole £12,570 Personal Allowance to that job. Tax bands apply to your income as a whole, so if your salary already uses your Personal Allowance, your self-employed profit is taxed from the first pound: at 20% until your total income reaches £50,270, then 40%.</p>
+      <p><b>Worked example</b> (using the 2026 to 2027 rates above, outside Scotland): a £30,000 salary and £15,000 self-employed profit. The profit is all taxed at 20%, so £3,000 income tax. Class 4 National Insurance is worked out on your profit alone: 6% of (£15,000 − £12,570) = £145.80. Your salary’s tax and National Insurance are already taken through PAYE.</p>
+      <p>Put your yearly salary in “Your tax settings” below so this estimate uses the right bands.</p>
+    </> },
   },
   {
     id: "gphc-fee",
@@ -72,6 +83,7 @@ export const PAYE: Tip[] = [
       <p><b>If you only do locum work</b> (no PAYE job), your GPhC fee and memberships are business costs: add them on the Expenses tab under Professional fees.</p>
     </>,
     sources: [["HMRC List 3: approved professional bodies", `${G}/government/publications/professional-bodies-approved-for-tax-relief-list-3`], ["Tax relief for employees: professional fees", `${G}/tax-relief-for-employees/professional-fees-and-subscriptions`], ["Tax relief for employees: how much you get", `${G}/tax-relief-for-employees/overview`], ["Legal and financial costs (indemnity insurance)", `${G}/expenses-if-youre-self-employed/legal-financial`], ["HMRC manual: wholly and exclusively (BIM37000)", `${G}/hmrc-internal-manuals/business-income-manual/bim37000`]],
+    general: null,
   },
   {
     id: "pay-through-code",
@@ -80,6 +92,7 @@ export const PAYE: Tip[] = [
       <p>Yes, if all of these apply: you owe less than £3,000, you already pay tax through PAYE, and you file your online return by <b>30 December</b> (or a paper return by 31 October). HMRC then collects it from your salary in 12 equal monthly instalments. It isn’t possible if, for example, you’d pay more than 50% of your PAYE income in tax.</p>
     </>,
     sources: [["Pay your Self Assessment bill through your tax code", `${G}/pay-self-assessment-tax-bill/through-your-tax-code`]],
+    general: { q: "Can I pay my self-employed tax through my PAYE salary instead?" },
   },
   {
     id: "employer-locum",
@@ -88,6 +101,7 @@ export const PAYE: Tip[] = [
       <p>You can’t use the trading allowance in a tax year if any of your trading income comes from your employer (or your spouse’s or civil partner’s employer), or from a company or partnership that you or someone connected to you owns, controls or is a partner in. Claim your actual expenses instead.</p>
     </>,
     sources: [["Tax-free allowances on property and trading income", `${G}/guidance/tax-free-allowances-on-property-and-trading-income`]],
+    general: { q: "My employer also pays me as self-employed. Anything to watch?" },
   },
   {
     id: "student-loan",
@@ -96,6 +110,7 @@ export const PAYE: Tip[] = [
       <p>If you’re self-employed, HMRC works out your repayments from your Self Assessment return, based on your income for the whole year, and you pay them with your tax. If you’re also employed, repayments are based on your combined income; anything already taken from your salary is deducted. Your plan’s threshold and rate are on GOV.UK. Choose your plan under Your tax settings and the estimate on this page includes it.</p>
     </>,
     sources: [["Repaying your student loan: how much you repay", `${G}/repaying-your-student-loan/what-you-pay`]],
+    general: { q: "How do student loan repayments work with self-employed income?" },
   },
 ]
 
@@ -166,6 +181,19 @@ export const EXPENSE_TIPS: Tip[] = [
       <p>If something is part personal, claim only the business part. HMRC’s example: £200 of phone bills with £70 of business calls means claiming £70. Not sure? Ask HMRC or an accountant.</p>
     </>,
     sources: [["Expenses if you’re self-employed", `${G}/expenses-if-youre-self-employed`], ["Legal and financial costs", `${G}/expenses-if-youre-self-employed/legal-financial`], ["Subscriptions", `${G}/expenses-if-youre-self-employed/subscriptions`], ["Training courses", `${G}/expenses-if-youre-self-employed/training-courses`], ["Clothing", `${G}/expenses-if-youre-self-employed/clothing`]],
+    general: { q: "What can I claim?", a: <>
+      <p>Only costs for your work, for example:</p>
+      <ul>
+        <li>Professional indemnity insurance</li>
+        <li>Membership of a professional organisation related to your work, and professional journals</li>
+        <li>Training that keeps the skills you already use up to date (not training for a new line of business)</li>
+        <li>The business share of your phone and internet bills</li>
+        <li>Accountant’s fees</li>
+        <li>Uniforms or protective clothing (not everyday clothes, even if you only wear them for work)</li>
+        <li>Hotels, and meals on overnight business trips</li>
+      </ul>
+      <p>If something is part personal, claim only the business part. HMRC’s example: £200 of phone bills with £70 of business calls means claiming £70. Not sure? Ask HMRC or an accountant.</p>
+    </> },
   },
   {
     id: "travel",
@@ -175,6 +203,10 @@ export const EXPENSE_TIPS: Tip[] = [
       <p>When travel does count, you can claim fuel, parking and fares, or use HMRC’s flat mileage rate for a car or van instead of the actual running costs: 55p a mile for the first 10,000 business miles and 25p after (2026 to 2027), or 24p for a motorcycle. Parking and other fares can be added on top. Once you use the flat rate for a vehicle, you must keep using it for that vehicle. HMRC’s flat rates cover cars, goods vehicles such as vans, and motorcycles, not bicycles.</p>
     </>,
     sources: [["Car, van and travel expenses", `${G}/expenses-if-youre-self-employed/travel`], ["Simplified expenses: vehicles", `${G}/simpler-income-tax-simplified-expenses/vehicles`], ["HMRC manual: travel to and between sites (BIM37620)", `${G}/hmrc-internal-manuals/business-income-manual/bim37620`], ["HMRC manual: home to work (BIM37605)", `${G}/hmrc-internal-manuals/business-income-manual/bim37605`]],
+    general: { q: "Can I claim travel to the places I work at?", a: <>
+      <p>HMRC’s general rule is that you <b>can’t</b> claim travel between home and work. But its manual explains that when someone works at many different places, each for a temporary period, home can be their base and travel to those places is normally allowable (the case it cites is a bricklayer working on different building sites). If you work regularly at the same place, travel there is more likely to count as home-to-work. Each case depends on its facts, so check how this applies to you with an accountant.</p>
+      <p>When travel does count, you can claim fuel, parking and fares, or use HMRC’s flat mileage rate for a car or van instead of the actual running costs: 55p a mile for the first 10,000 business miles and 25p after (2026 to 2027), or 24p for a motorcycle. Parking and other fares can be added on top. Once you use the flat rate for a vehicle, you must keep using it for that vehicle. HMRC’s flat rates cover cars, goods vehicles such as vans, and motorcycles, not bicycles.</p>
+    </> },
   },
   {
     id: "allowance",
@@ -202,9 +234,12 @@ export const HELP: Source[] = [
 
 /** A list of tips that open one at a time, each with its GOV.UK sources. */
 export function Tips({ tips }: { tips: Tip[] }) {
+  const { data } = useApp()
+  const general = data.profile.role === "money"
+  const shown = general ? tips.filter((t) => t.general !== null).map((t) => ({ ...t, ...(t.general || {}) })) : tips
   return (
     <div className="divide-y divide-border/60">
-      {tips.map((t) => (
+      {shown.map((t) => (
         <details key={t.id} id={`tip-${t.id}`} className="group py-1">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg py-2.5 text-[14px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             {t.q}

@@ -284,7 +284,7 @@ export async function deleteShiftEvent(id: string, hint?: string) {
   try { await api("calendar", `${EVENTS}/${encodeURIComponent(id)}`, { method: "DELETE" }, hint) }
   catch (e) { if (!(e instanceof GoogleError) || !/not found|deleted|gone/i.test(e.message)) throw e }
 }
-export type GoogleEvent = { id: string; title: string; date: string; start: string; end: string; allDay: boolean; endDate: string }
+export type GoogleEvent = { id: string; title: string; date: string; start: string; end: string; allDay: boolean; endDate: string; location?: string }
 /** The person's own events between two dates (not the ones this app added), for showing next to shifts. */
 export async function listEvents(from: string, to: string, hint?: string): Promise<GoogleEvent[]> {
   const q = new URLSearchParams({ timeMin: new Date(from + "T00:00:00").toISOString(), timeMax: new Date(to + "T23:59:59").toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250" })
@@ -296,7 +296,7 @@ export async function listEvents(from: string, to: string, hint?: string): Promi
     .map((e) => {
       const allDay = !!e.start?.date
       return {
-        id: e.id, title: e.summary || "(No title)", allDay,
+        id: e.id, title: e.summary || "(No title)", allDay, location: typeof e.location === "string" ? e.location : "",
         date: allDay ? e.start.date : day(e.start.dateTime), endDate: allDay ? e.end.date : day(e.end.dateTime),
         start: allDay ? "" : hhmm(e.start.dateTime), end: allDay ? "" : hhmm(e.end.dateTime),
       }

@@ -14,6 +14,7 @@ import { invoiceFile, readInvoice } from "@/lib/invoiceReader"
 import { addPastInvoice, pastInvoiceProblem, sameInvoice, type PastInvoice } from "@/lib/pastInvoices"
 import { Field, MoneyField } from "./bits"
 import { useApp } from "./ctx"
+import { useLingo } from "./useLingo"
 
 type Item = {
   key: string
@@ -122,6 +123,7 @@ export function PastInvoicesDialog({ onClose }: { onClose: () => void }) {
 function ItemCard({ x, data, setForm, onAdd, onSkip, dupe }: {
   x: Item; data: Data; setForm: (p: Partial<Item["form"]>) => void; onAdd: () => void; onSkip: () => void; dupe?: { number: string; issued: string; total: number }
 }) {
+  const L = useLingo()
   const f = x.form
   const id = (k: string) => `pi-${x.key}-${k}`
   if (x.state === "reading") return <li className="flex items-center gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-[13.5px]"><Loader2 className="size-4 animate-spin" aria-hidden /> Reading {x.file}…</li>
@@ -135,7 +137,7 @@ function ItemCard({ x, data, setForm, onAdd, onSkip, dupe }: {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor={id("client")} className="text-[12.5px] font-normal text-muted-foreground">Pharmacy or agency</Label>
+          <Label htmlFor={id("client")} className="text-[12.5px] font-normal text-muted-foreground">{L.pharma ? "Pharmacy or agency" : "Client or agency"}</Label>
           <Select value={f.client || undefined} onValueChange={(v) => setForm({ client: v })}>
             <SelectTrigger id={id("client")} className="h-11 bg-field"><SelectValue placeholder="Choose…" /></SelectTrigger>
             <SelectContent>

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { useApp } from "./ctx"
 import { Chips, Panel } from "./bits"
 import { BarList, ColumnChart } from "./dashCharts"
+import { useLingo } from "./useLingo"
 
 const PERIODS: [PeriodKey, string][] = [["ty", "This tax year"], ["12m", "Last 12 months"], ["lastTy", "Last tax year"], ["all", "All time"]]
 const axisMoney = (v: number) => `£${Math.round(v)}`
@@ -28,6 +29,7 @@ const monthShort = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.sl
 const monthLong = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
 
 export function Reports() {
+  const L = useLingo()
   const { data, go } = useApp()
   const [key, setKey] = useState<PeriodKey>(() => { try { const v = localStorage.getItem("pst_insights_period") as PeriodKey | null; return v && PERIODS.some(([k]) => k === v) ? v : "ty" } catch { return "ty" } })
   const pick = (k: PeriodKey) => { setKey(k); try { localStorage.setItem("pst_insights_period", k) } catch { /* private mode */ } }
@@ -45,7 +47,7 @@ export function Reports() {
 
   // Where the work comes from, by pharmacy
   const byClient = new Map<string, number>()
-  for (const e of data.entries) if (e.date >= p.from && e.date <= p.to) { const n = data.clients.find((c) => c.id === e.clientId)?.name || "Not for a pharmacy"; byClient.set(n, (byClient.get(n) || 0) + (Number(e.qty) || 0) * (Number(e.fee) || 0)) }
+  for (const e of data.entries) if (e.date >= p.from && e.date <= p.to) { const n = data.clients.find((c) => c.id === e.clientId)?.name || `Not for a ${L.place}`; byClient.set(n, (byClient.get(n) || 0) + (Number(e.qty) || 0) * (Number(e.fee) || 0)) }
   const clientRows = [...byClient.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([label, value]) => ({ label, value, note: f.revenue ? `${Math.round((value / f.revenue) * 100)}%` : "" }))
   const serviceRows = f.byService.slice(0, 8).map((r) => ({ label: r.name, value: r.revenue, note: `${qtyText(r.qty, r.unit)}${f.revenue ? ` · ${Math.round((r.revenue / f.revenue) * 100)}%` : ""}` }))
 
@@ -56,11 +58,11 @@ export function Reports() {
         <Chips label="Period" value={key} options={PERIODS} onChange={pick} />
       </div>
 
-      <Panel title="Which pharmacies are really worth it?" aside="After travel">
+      <Panel title={`Which ${L.places} are really worth it?`} aside="After travel">
         {worth.length ? (
           <div className="grid gap-3">
             <div className="hidden grid-cols-[minmax(0,1fr)_5rem_5rem_6.5rem] gap-3 px-1 text-[11px] font-bold uppercase tracking-[0.06em] text-muted-foreground sm:grid">
-              <span>Pharmacy</span><span className="text-right">Rate</span><span className="text-right">True rate</span><span className="text-right">Pays in</span>
+              <span>{L.Place}</span><span className="text-right">Rate</span><span className="text-right">True rate</span><span className="text-right">Pays in</span>
             </div>
             <ul className="grid divide-y">
               {worth.map((w, i) => (
@@ -79,7 +81,7 @@ export function Reports() {
             </ul>
             <p className="text-[12px] text-muted-foreground">True rate: everything you charged on the days you worked there (shift pay, services and any mileage), less the running costs of the miles you logged at HMRC’s approved mileage rate (an estimate), divided by your paid hours plus the drive there and back. Travel time comes from each shift’s driving estimate; a day without one uses your usual drive to that pharmacy, and where there’s none at all only paid hours count. Before tax. Pays in: average days from invoice to paid.</p>
           </div>
-        ) : <p className="text-[13.5px] text-muted-foreground">Shows once you’ve logged hours or shifts at a pharmacy in this period.</p>}
+        ) : <p className="text-[13.5px] text-muted-foreground">Shows once you’ve logged hours or shifts at a {L.place} in this period.</p>}
       </Panel>
 
       {/* Two columns that stack independently, so a short panel doesn't leave a gap under it */}
@@ -107,7 +109,7 @@ export function Reports() {
           <p className="mt-1 text-[12px] text-muted-foreground">Pay for hours and shifts, divided by the paid hours. Services and mileage aren’t included, so it compares with the rates you’re offered.</p>
         </Panel>
         <Panel title="Where your work comes from" aside={p.label}>
-          <BarList rows={clientRows} format={money} empty="Log work against a pharmacy to see the split here." />
+          <BarList rows={clientRows} format={money} empty={`Log work against a ${L.place} to see the split here.`} />
         </Panel>
         </div>
       </div>

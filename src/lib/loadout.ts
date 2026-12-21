@@ -16,7 +16,7 @@ export const ROLES: { role: Role; label: string; sub: string }[] = [
   { role: "employed", label: "Employed pharmacist", sub: "Your salary, tax, side income and pension." },
   { role: "owner", label: "Pharmacy owner or employer", sub: "Post shifts for verified locums, and collect their invoices." },
   { role: "student", label: "Pharmacy student or foundation trainee", sub: "Budgeting while you study or train." },
-  { role: "money", label: "Not in pharmacy", sub: "I just want to manage my money." },
+  { role: "money", label: "Self-employed or other work (not pharmacy)", sub: "Invoices, tax and money for any kind of work, or just budgeting." },
 ]
 
 /** What they want to do, and the sections each one brings. */
@@ -94,6 +94,7 @@ export function generalServices(uid: () => string, hourly = 0) {
   return [
     { id: uid(), name: "Work done", fee: 0 },
     { id: uid(), name: "Hours worked", fee: hourly, unit: "hour" as const },
+    { id: uid(), name: "Day rate", fee: 0 },
     { id: uid(), name: "Mileage", fee: 0, unit: "mile" as const },
   ]
 }

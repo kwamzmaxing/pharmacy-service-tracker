@@ -16,6 +16,7 @@ import { useApp } from "./ctx"
 import { SavingsGuide } from "./SavingsGuide"
 import { BalancePanel, OutgoingsPanel } from "./Outgoings"
 import { GoalsPanel } from "./Goals"
+import { EmergencyFundPanel, IsaPanel } from "./SavingsExtras"
 import { DebtsPanel } from "./Debts"
 import { NetWorthPanel } from "./NetWorth"
 import { applySubAnswers } from "@/lib/bank"
@@ -169,7 +170,7 @@ export function BudgetTab() {
 
         {appSec === "cashflow" && <CashFlowPanel setB={setB} />}
         {appSec === "bank" && <BankPanel setB={setB} />}
-        {appSec === "goals" && <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />}
+        {appSec === "goals" && <><GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} /><EmergencyFundPanel setB={setB} /><IsaPanel setB={setB} ask={ask} /></>}
         {appSec === "worth" && <><NetWorthPanel ask={ask} onDebts={toDebts} /><div id="hub-debts"><DebtsPanel ask={ask} /></div></>}
 
         {appSec !== "cashflow" && appSec !== "bank" && appSec !== "worth" && <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>}
@@ -332,6 +333,8 @@ export function BudgetTab() {
 
       {section === "goals" && <>
         <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
+        <EmergencyFundPanel setB={setB} />
+        <IsaPanel setB={setB} ask={ask} />
         <SavingsGuide />
       </>}
 

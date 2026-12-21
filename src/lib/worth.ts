@@ -4,7 +4,8 @@ import { today, type AssetKind, type Data, type WorthSnap } from "./model"
 import { taxPotTarget } from "./taxPlan"
 
 export const ASSET_KINDS: [AssetKind, string][] = [
-  ["current", "Current accounts"], ["savings", "Savings"], ["investments", "Investments"],
+  ["current", "Current accounts"], ["emergency", "Emergency fund"], ["savings", "Savings"],
+  ["isa", "ISAs (cash or stocks & shares)"], ["lisa", "Lifetime ISA"], ["investments", "Other investments"],
   ["pension", "Pensions"], ["property", "Property"], ["other", "Other"],
 ]
 const num = (v: unknown) => Math.max(0, Number(v) || 0)

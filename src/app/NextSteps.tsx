@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { useApp } from "./ctx"
 import { Panel } from "./bits"
 import { useCreateInvoice } from "./useCreateInvoice"
+import { useLingo } from "./useLingo"
 
 export type Extra = { tone: "danger" | "warn" | "info"; text: string; cta: string; act: () => void }
 
@@ -41,6 +42,7 @@ function Item({ main, sub, amount, cta, onClick, strong }: { main: ReactNode; su
 }
 
 export function NextSteps({ extras }: { extras: Extra[] }) {
+  const L = useLingo()
   const { data, go, email, viewInvoice, openClient, showFollowUps } = useApp()
   const createInvoice = useCreateInvoice()
   const t = today()
@@ -65,7 +67,7 @@ export function NextSteps({ extras }: { extras: Extra[] }) {
                 const stage = reminderStage(i, t)
                 return (
                   <Item key={i.id} amount={i.total} strong={stage > 1}
-                    main={<>{i.number} · {i.to.name || "Pharmacy"} · <span className="font-medium text-danger-ink">{plural(daysBetween(i.due, t), "day")} overdue</span></>}
+                    main={<>{i.number} · {i.to.name || L.Place} · <span className="font-medium text-danger-ink">{plural(daysBetween(i.due, t), "day")} overdue</span></>}
                     sub={<>{i.reminders.length ? `${plural(i.reminders.length, "reminder")} sent, last ${fmtDate(i.reminders[i.reminders.length - 1].slice(0, 10))}` : "No reminder sent yet"} · next: {REMINDER_STAGE[stage].toLowerCase()}{i.clientId && lateIds.has(i.clientId) ? " · often pays late" : ""}</>}
                     cta={`Send ${REMINDER_STAGE[stage].toLowerCase()}`} onClick={() => email(i.id, "followup")} />
                 )
@@ -80,7 +82,7 @@ export function NextSteps({ extras }: { extras: Extra[] }) {
                 <Item key={g.key} amount={g.total} strong={!!g.clientId}
                   main={<>{g.name} · {g.period}</>}
                   sub={<>{plural(g.count, "entry", "entries")} · oldest {fmtDate(g.oldest)} ({plural(daysBetween(g.oldest, t), "day")} ago){g.clientId && lateIds.has(g.clientId) ? " · often pays late, so invoice promptly" : ""}</>}
-                  cta={g.clientId ? "Create invoice" : "Link to a pharmacy"}
+                  cta={g.clientId ? "Create invoice" : `Link to a ${L.place}`}
                   onClick={() => (g.clientId ? void createInvoice(g.clientId, { mode: "custom", from: g.from, to: g.to }, { strict: true, period: g.period }) : go("log"))} />
               ))}
               {ready.length > show && <Item main={<>{plural(ready.length - show, "more group")} ready to invoice</>} cta="Create invoice" onClick={() => go("summary")} />}
@@ -93,7 +95,7 @@ export function NextSteps({ extras }: { extras: Extra[] }) {
                 const exp = expectedPayment(data, i), d = daysBetween(t, i.due)
                 return (
                   <Item key={i.id} amount={i.total}
-                    main={<>{i.number} · {i.to.name || "Pharmacy"} · due {d === 0 ? "today" : `in ${plural(d, "day")}`}</>}
+                    main={<>{i.number} · {i.to.name || L.Place} · due {d === 0 ? "today" : `in ${plural(d, "day")}`}</>}
                     sub={exp.basis === "history" ? <>Expected {fmtDate(exp.date)}: they usually pay {plural(exp.days!, "day")} after the invoice date</> : !i.sentAt && i.sentVia !== "admin" ? "Not emailed yet" : "Emailed"}
                     cta={!i.sentAt && i.sentVia !== "admin" ? "Email invoice" : "View"} onClick={() => (!i.sentAt && i.sentVia !== "admin" ? email(i.id, "invoice") : viewInvoice(i.id))} />
                 )
@@ -102,12 +104,12 @@ export function NextSteps({ extras }: { extras: Extra[] }) {
           )}
 
           {late.length > 0 && (
-            <Group icon={<Hourglass />} title="Pharmacies that often pay late" tone="warn">
+            <Group icon={<Hourglass />} title={`${L.Places} that often pay late`} tone="warn">
               {late.slice(0, show).map((r) => (
                 <Item key={r.clientId}
                   main={<>{r.name}</>}
                   sub={<>{r.paid ? `Paid ${r.paidLate} of ${plural(r.paid, "invoice")} late${r.avgDaysLate !== null ? `, by ${plural(r.avgDaysLate, "day")} on average` : ""}` : "No invoices paid yet"}{r.overdueNow ? ` · ${r.overdueNow} overdue now` : ""}</>}
-                  cta="See pharmacy" onClick={() => openClient(r.clientId)} />
+                  cta={`See ${L.place}`} onClick={() => openClient(r.clientId)} />
               ))}
             </Group>
           )}

@@ -16,6 +16,7 @@ import { destinationOf, journeyMins, modeOf, originOf, tripKey } from "@/lib/tri
 import { TrueRate } from "./TrueRate"
 import { useApp } from "./ctx"
 import { Chips, MoneyField } from "./bits"
+import { useLingo } from "./useLingo"
 
 export type ShiftDraft = Partial<Shift> & { date: string }
 const OTHER = "__other"
@@ -23,6 +24,7 @@ const BREAKS: [string, string][] = [["0", "None"], ["15", "15 min"], ["30", "30 
 const REPEATS: [string, string][] = [["0", "Doesn’t repeat"], ["4", "Every week for 4 weeks"], ["8", "Every week for 8 weeks"], ["12", "Every week for 12 weeks"]]
 
 export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onClose: () => void }) {
+  const L = useLingo()
   const { data, commit, ask } = useApp()
   const existing = draft?.id ? data.shifts.find((s) => s.id === draft.id) : undefined
   // Start new shifts from the last one booked: same place, times and pay
@@ -124,7 +126,7 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
               <div className="grid gap-2">
                 <Label htmlFor="sh-paste" className="text-[12.5px] font-normal text-muted-foreground">Paste the booking from WhatsApp, an agency or an email</Label>
                 <Textarea id="sh-paste" rows={5} maxLength={6000} autoFocus className="bg-field text-[15px]" value={pasted} onChange={(e) => setPasted(e.target.value)}
-                  placeholder="e.g. Locum required Wednesday 16th December, 9am–6pm, Bexley Pharmacy, £35/hr, 1 hour unpaid lunch." />
+                  placeholder={L.pharma ? "e.g. Locum required Wednesday 16th December, 9am–6pm, Bexley Pharmacy, £35/hr, 1 hour unpaid lunch." : "e.g. Can you do Wednesday 16th December, 9am–6pm at Smith & Co, £30/hr, 1 hour unpaid lunch?"} />
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" onClick={read} disabled={reading || pasted.trim().length < 15}><Sparkles /> {reading ? "Reading…" : "Read the message"}</Button>
                   <span className="text-[12px] text-muted-foreground">You check the details before anything is booked.</span>
@@ -153,13 +155,13 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
           <div className="grid gap-1.5">
             <Label htmlFor="sh-where" className="text-[12.5px] font-normal text-muted-foreground">Where</Label>
             <Select value={where} onValueChange={(v) => set(v === OTHER ? { clientId: undefined, place: f.place || "" } : { clientId: v, place: "" })}>
-              <SelectTrigger id="sh-where" className="h-11 bg-field text-[15px]"><SelectValue placeholder="Choose a pharmacy" /></SelectTrigger>
+              <SelectTrigger id="sh-where" className="h-11 bg-field text-[15px]"><SelectValue placeholder={`Choose a ${L.place}`} /></SelectTrigger>
               <SelectContent>
                 {data.clients.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
                 <SelectItem value={OTHER}>Somewhere else…</SelectItem>
               </SelectContent>
             </Select>
-            {where === OTHER && <Input aria-label="Place name" placeholder="e.g. Well Pharmacy, Harehills" maxLength={80} className="h-11 bg-field text-[15px]" value={f.place ?? ""} onChange={(e) => set({ place: e.target.value })} autoFocus />}
+            {where === OTHER && <Input aria-label="Place name" placeholder={L.pharma ? "e.g. Well Pharmacy, Harehills" : "e.g. Smith & Co, Leeds"} maxLength={80} className="h-11 bg-field text-[15px]" value={f.place ?? ""} onChange={(e) => set({ place: e.target.value })} autoFocus />}
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div className="col-span-2 grid gap-1.5 sm:col-span-1"><Label htmlFor="sh-date" className="text-[12.5px] font-normal text-muted-foreground">Date</Label><Input id="sh-date" type="date" className="h-11 bg-field px-2 text-[14px]" value={f.date} onChange={(e) => set({ date: e.target.value })} /></div>
@@ -189,7 +191,7 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
             </div>
             <p className="text-[12px] text-muted-foreground">{(f.travel || data.profile.travelMode || "drive") === "drive" ? "Leave the journey time blank and it’s estimated for you (without traffic)." : "Add your usual journey time to get a time to leave; live times open in Google Maps or Apple Maps."}</p>
           </fieldset>
-          <div className="grid gap-1.5"><Label htmlFor="sh-notes" className="text-[12.5px] font-normal text-muted-foreground">Notes (optional)</Label><Textarea id="sh-notes" rows={2} maxLength={500} placeholder="e.g. Booked through Locate a Locum, ask for keys at the back" className="bg-field text-[15px]" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
+          <div className="grid gap-1.5"><Label htmlFor="sh-notes" className="text-[12.5px] font-normal text-muted-foreground">Notes (optional)</Label><Textarea id="sh-notes" rows={2} maxLength={500} placeholder={L.pharma ? "e.g. Booked through Locate a Locum, ask for keys at the back" : "e.g. Booked through an agency, ask for keys at the back"} className="bg-field text-[15px]" value={f.notes} onChange={(e) => set({ notes: e.target.value })} /></div>
           {!existing && (
             <div className="grid gap-1.5">
               <Label htmlFor="sh-repeat" className="text-[12.5px] font-normal text-muted-foreground">Repeat</Label>

@@ -66,7 +66,7 @@ export function clashes(d: Data, s: Pick<Shift, "id" | "date" | "start" | "end">
 }
 /** Has the shift changed since it was last sent to Google Calendar? */
 export const shiftKey = (d: Data, s: Shift) => JSON.stringify([s.date, s.start, s.end, s.breakMins, s.pay, s.rate, placeName(d, s), placeAddress(d, s), s.notes])
-export const needsSync = (d: Data, s: Shift) => !s.gcalId || s.gcalSent !== shiftKey(d, s)
+export const needsSync = (d: Data, s: Shift) => !s.fromCal && (!s.gcalId || s.gcalSent !== shiftKey(d, s))
 
 /* ---------- calendar text, links and files ---------- */
 export function eventText(d: Data, s: Shift) {

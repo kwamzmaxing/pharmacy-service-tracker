@@ -99,6 +99,8 @@ export type Profile = {
   salaryPay?: { takeHome: number; payday: number }
   /** Payslips month by month, for employed users (lib/payslips.ts). */
   payslips?: import("./payslips").Payslip[]
+  /** Calendar events and file entries already imported as shifts (lib/importShifts.ts), so they aren't offered again. */
+  importedShifts?: string[]
   /** Revalidation records for GPhC registrants (lib/reval.ts). */
   reval?: import("./reval").Reval
   /** Tax code on their PAYE job (e.g. "1257L"), to explain it and flag things worth checking (lib/taxCode.ts). */
@@ -216,7 +218,9 @@ export type GoalPayment = { id: string; ym: string; amount: number }
  * ticked a payment as made.
  */
 export type Debt = { id: string; name: string; balance: number; apr: number; payment: number; minimum?: number; promoEnds?: string; afterApr?: number; day?: number; paid?: string[] }
-export type AssetKind = "current" | "savings" | "investments" | "pension" | "property" | "other"
+export type AssetKind = "current" | "emergency" | "savings" | "isa" | "lisa" | "investments" | "pension" | "property" | "other"
+/** A payment into an ISA, for the allowance tracker. */
+export type IsaPayIn = { id: string; date: string; kind: "cash" | "shares" | "lisa" | "ifisa"; amount: number }
 /** Something they own, with what it's worth and when they last updated it. */
 export type Asset = { id: string; name: string; kind: AssetKind; value: number; updated?: string }
 /** Their net worth at the end of a month, recorded whenever they change their assets or debts. */
@@ -261,6 +265,10 @@ export type Budget = {
   debtStrategy?: { order: "avalanche" | "snowball"; extra: number; lump?: number }
   /** What's actually been put aside for tax, and paid to HMRC (the tax pot tracker). */
   taxPot: TaxMove[]
+  /** Payments into ISAs, for the yearly allowance tracker. */
+  isaIn?: IsaPayIn[]
+  /** How many months of essential outgoings they want their emergency fund to cover (their own choice). */
+  emergencyMonths?: number
   /** Saved plans by month (YYYY-MM): made under "Next month", they become "This month" on the 1st. */
   plans: Record<string, MonthPlan>
   /** When "Next month" was chosen, which month that was (so it rolls over to "This month" on the 1st). */
@@ -339,7 +347,7 @@ function normBudget(raw: any): Budget {
     if (Array.isArray(x.paid)) q.paid = x.paid.filter(ymOk).slice(-24)
     return q
   }) : []
-  const KINDS: AssetKind[] = ["current", "savings", "investments", "pension", "property", "other"]
+  const KINDS: AssetKind[] = ["current", "emergency", "savings", "isa", "lisa", "investments", "pension", "property", "other"]
   if (b.assets !== undefined) b.assets = Array.isArray(b.assets) ? b.assets.filter((x) => x && typeof x.id === "string").slice(0, 20).map((x) => ({
     id: x.id, name: String(x.name || "").slice(0, 40), kind: KINDS.includes(x.kind) ? x.kind : "other", value: pos(x.value),
     ...(typeof x.updated === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.updated) ? { updated: x.updated } : {}),
@@ -351,6 +359,10 @@ function normBudget(raw: any): Budget {
     if (!b.debtStrategy) delete b.debtStrategy
   }
   b.taxPot = Array.isArray(b.taxPot) ? b.taxPot : []
+  const ISA_KINDS = ["cash", "shares", "lisa", "ifisa"]
+  if (b.isaIn !== undefined) b.isaIn = Array.isArray(b.isaIn) ? b.isaIn.filter((x) => x && typeof x.id === "string" && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) && pos(x.amount) > 0)
+    .map((x) => ({ id: x.id, date: x.date, kind: ISA_KINDS.includes(x.kind) ? x.kind : "cash", amount: pos(x.amount) })).slice(-200) : []
+  if (b.emergencyMonths !== undefined) { const n = Math.round(Number(b.emergencyMonths)); if (n >= 1 && n <= 24) b.emergencyMonths = n; else delete b.emergencyMonths }
   b.plans = b.plans && typeof b.plans === "object" ? b.plans : {}
   if (b.cashReserve !== undefined && !(Number.isFinite(Number(b.cashReserve)) && Number(b.cashReserve) >= 0)) delete b.cashReserve
   if (b.cashStart && !(typeof b.cashStart === "object" && Number.isFinite(Number(b.cashStart.amount)) && /^\d{4}-\d{2}-\d{2}$/.test(String(b.cashStart.date)))) delete b.cashStart
@@ -402,6 +414,8 @@ export type Shift = {
   /** The matching Google Calendar event, and the shift as it was when last sent there. */
   gcalId?: string
   gcalSent?: string
+  /** Imported from this Google Calendar event: it's already in their calendar, so it isn't added there again. */
+  fromCal?: string
   /** Shifts booked together as a weekly repeat share this, so later ones can be changed together. */
   series?: string
   /** Getting there: by car or public transport (default: the profile's choice), from where (default: home). */

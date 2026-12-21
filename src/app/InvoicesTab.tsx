@@ -17,6 +17,7 @@ import { Callout, Chips, Empty, Ledger, Panel, Pill } from "./bits"
 import { markPaid } from "./dialogs"
 import { expectedPayment, repeatLatePayers, unpaidByAge } from "@/lib/finance"
 import { linkStatus, refreshLinkEvents, useLinkEvents } from "./useInvoiceLinks"
+import { useLingo } from "./useLingo"
 
 type Filter = "all" | "unpaid" | "overdue" | "paid"
 type Sort = "issued-desc" | "issued-asc" | "due"
@@ -141,7 +142,7 @@ export function InvoicesTab() {
               </li>
             ))}
           </ul>
-          {ages[3].count > 0 && <p className="mt-3 text-[12.5px] text-danger-ink">{money(ages[3].amount)} has been unpaid for over 60 days. Consider a firm final reminder, or a call to the pharmacy.</p>}
+          {ages[3].count > 0 && <p className="mt-3 text-[12.5px] text-danger-ink">{money(ages[3].amount)} has been unpaid for over 60 days. Consider a firm final reminder, or a call to the {L.place}.</p>}
         </Panel>
       )}
 
@@ -232,6 +233,7 @@ export function InvoicesTab() {
 }
 
 function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPaid, onPaidDate }: { i: Invoice; s: Status; p: Profile; expected: ReturnType<typeof expectedPayment> | null; late: boolean; onView: () => void; onEdit: () => void; onEmail: (k: "invoice" | "followup") => void; onDelete: () => void; onPaid: (p: boolean) => void; onPaidDate: () => void }) {
+  const L = useLingo()
   const { commit } = useApp()
   const onPaidOn = (on: string) => commit((d) => { const x = d.invoices.find((y) => y.id === i.id); if (x) { x.status = "paid"; x.paidDate = on } }, `${i.number} marked as paid on ${fmtDate(on)} ✓`)
   const link = linkStatus(useLinkEvents()[i.id])
@@ -273,11 +275,11 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
         {i.shareId && ((link.paid && s !== "paid") || link.queries.length > 0) && (
           <div className="text-[12.5px]">
             {link.paid && s !== "paid" && <>
-              <span className="font-semibold text-ok-ink">{link.paid.name || "Pharmacy"} says paid {fmtDate(link.paid.date || "")}</span>
+              <span className="font-semibold text-ok-ink">{link.paid.name || L.Place} says paid {fmtDate(link.paid.date || "")}</span>
               {" "}<button type="button" onClick={() => onPaidOn(link.paid!.date || today())} className="tap font-semibold text-brand-ink hover:underline">Money arrived? Mark paid</button>
             </>}
             {link.paid && s !== "paid" && link.queries.length > 0 && " · "}
-            {link.queries.length > 0 && <><button type="button" onClick={onView} className="tap font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the pharmacy</button></>}
+            {link.queries.length > 0 && <><button type="button" onClick={onView} className="tap font-semibold text-brand-ink hover:underline">{plural(link.queries.length, "question")} from the {L.place}</button></>}
           </div>
         )}
         <div className="mt-1 flex flex-wrap gap-1">
@@ -314,7 +316,7 @@ function Row({ i, s, p, expected, late, onView, onEdit, onEmail, onDelete, onPai
         </div>
         {i.shareId && (
           <span className={cn("flex items-center gap-1 text-[11.5px]", link.viewed ? "font-semibold text-ok-ink" : "text-muted-foreground")}
-            title={link.viewed ? "The pharmacy has opened the invoice link" : "The pharmacy hasn’t opened the invoice link yet"}>
+            title={link.viewed ? `The ${L.place} has opened the invoice link` : `The ${L.place} hasn’t opened the invoice link yet`}>
             {link.viewed ? <Eye className="size-3.5" aria-hidden /> : <EyeOff className="size-3.5" aria-hidden />}
             {link.viewed ? `Opened${link.viewed.at ? ` ${fmtDate(isoOf(link.viewed.at))}` : ""}` : "Not opened"}
           </span>
@@ -329,6 +331,7 @@ type Item = { i: Invoice; s: Status }
 function SimpleInvoices({ all, owed, late, lateN, due, onRemove, onPast, pastOpen, onPastClose }: {
   all: Item[]; owed: number; late: number; lateN: number; due: number; onRemove: (i: Invoice) => void; onPast: () => void; pastOpen: boolean; onPastClose: () => void
 }) {
+  const L = useLingo()
   const { data, go, showFollowUps } = useApp()
   const [view, setView] = useState<"unpaid" | "paid">("unpaid")
   const [open, setOpen] = useState<string | null>(null)
@@ -373,7 +376,7 @@ function SimpleInvoices({ all, owed, late, lateN, due, onRemove, onPast, pastOpe
       {view === "paid" && paid.length > 25 && (
         <p className="text-center text-[13px] text-muted-foreground">Showing the latest 25. <button type="button" className="font-semibold text-brand-ink" onClick={() => openOnWeb("?open=invoices")}>See them all on kasarx.co.uk</button></p>
       )}
-      <button type="button" onClick={() => openOnWeb("?open=reports")} className="justify-self-center text-[13px] font-medium text-brand-ink">Reports: which pharmacies are worth it, on kasarx.co.uk</button>
+      <button type="button" onClick={() => openOnWeb("?open=reports")} className="justify-self-center text-[13px] font-medium text-brand-ink">Reports: which {L.places} are worth it, on kasarx.co.uk</button>
       <button type="button" onClick={onPast} className="justify-self-center text-[13px] font-medium text-brand-ink"><Upload className="mr-1 inline size-3.5" /> Add invoices you sent before using KASA.Rx</button>
 
       {sel && <InvoiceActions it={sel} p={data.profile} onClose={() => setOpen(null)} onRemove={() => { setOpen(null); onRemove(sel.i) }} />}
@@ -382,6 +385,7 @@ function SimpleInvoices({ all, owed, late, lateN, due, onRemove, onPast, pastOpe
 }
 
 function SimpleRow({ i, s, onOpen }: { i: Invoice; s: Status; onOpen: () => void }) {
+  const L = useLingo()
   const link = linkStatus(useLinkEvents()[i.id])
   const dTo = daysBetween(today(), i.due)
   const when = s === "paid" ? `Paid ${fmtDate(i.paidDate)}` : s === "overdue" ? `${plural(-dTo, "day")} overdue` : dTo === 0 ? "Due today" : `Due in ${plural(dTo, "day")}`
@@ -389,12 +393,12 @@ function SimpleRow({ i, s, onOpen }: { i: Invoice; s: Status; onOpen: () => void
     <li>
       <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14.5px] font-medium">{i.to.name || "No pharmacy"}</span>
+          <span className="block truncate text-[14.5px] font-medium">{i.to.name || `No ${L.place}`}</span>
           <span className={cn("block text-[12.5px]", s === "overdue" ? "font-semibold text-danger-ink" : "text-muted-foreground")}>
             {i.number} · {when}{!i.imported && s !== "paid" && !i.sentAt && i.sentVia !== "admin" ? " · not sent" : ""}
           </span>
-          {link.paid && s !== "paid" && <span className="block text-[12.5px] font-semibold text-ok-ink">{link.paid.name || "Pharmacy"} says it’s paid</span>}
-          {link.queries.length > 0 && s !== "paid" && <span className="block text-[12.5px] font-semibold text-brand-ink">{plural(link.queries.length, "question")} from the pharmacy</span>}
+          {link.paid && s !== "paid" && <span className="block text-[12.5px] font-semibold text-ok-ink">{link.paid.name || L.Place} says it’s paid</span>}
+          {link.queries.length > 0 && s !== "paid" && <span className="block text-[12.5px] font-semibold text-brand-ink">{plural(link.queries.length, "question")} from the {L.place}</span>}
         </span>
         <span className="num text-[15px] font-semibold">{money(i.total)}</span>
         <ChevronRight className="size-4 flex-none text-muted-foreground" aria-hidden />
@@ -405,6 +409,7 @@ function SimpleRow({ i, s, onOpen }: { i: Invoice; s: Status; onOpen: () => void
 
 /** Everything you can do with one invoice, as big buttons. */
 function InvoiceActions({ it, p, onClose, onRemove }: { it: Item; p: Profile; onClose: () => void; onRemove: () => void }) {
+  const L = useLingo()
   const { commit, askFor, viewInvoice, editInvoice, email } = useApp()
   const { i, s } = it
   const link = linkStatus(useLinkEvents()[i.id])
@@ -418,11 +423,11 @@ function InvoiceActions({ it, p, onClose, onRemove }: { it: Item; p: Profile; on
         <DialogHeader>
           <DialogTitle className="font-display">{i.number} · {money(i.total)}</DialogTitle>
           <DialogDescription>
-            {i.to.name || "No pharmacy"} · {s === "paid" ? `paid ${fmtDate(i.paidDate)}` : `due ${fmtDate(i.due)}`}{i.period ? ` · ${i.period}` : ""}
+            {i.to.name || `No ${L.place}`} · {s === "paid" ? `paid ${fmtDate(i.paidDate)}` : `due ${fmtDate(i.due)}`}{i.period ? ` · ${i.period}` : ""}
             {s !== "paid" && sent && next ? ` · next follow-up ${fmtDate(next)}` : ""}
           </DialogDescription>
         </DialogHeader>
-        {link.paid && s !== "paid" && <p className="rounded-lg bg-ok-tint px-3 py-2 text-[13px] text-ok-ink">{link.paid.name || "The pharmacy"} says it was paid on {fmtDate(link.paid.date || "")}.</p>}
+        {link.paid && s !== "paid" && <p className="rounded-lg bg-ok-tint px-3 py-2 text-[13px] text-ok-ink">{link.paid.name || `The ${L.place}`} says it was paid on {fmtDate(link.paid.date || "")}.</p>}
         <div className="grid gap-2">
           {s !== "paid" && link.paid?.date && (
             <Button className={big} onClick={act(() => commit((d) => { const x = d.invoices.find((y) => y.id === i.id); if (x) { x.status = "paid"; x.paidDate = link.paid!.date! } }, `${i.number} marked as paid ✓`))}>Money arrived: mark paid on {fmtDate(link.paid.date)}</Button>

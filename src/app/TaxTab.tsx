@@ -140,7 +140,7 @@ export function TaxTab() {
       {current && <ShiftWorth />}
       {!simple && <TaxCodeNotes bill={canProject ? projTotal : t.reserve} yearLabel={t.year.label} onSettings={editSettings} />}
       {!simple && <div className="grid gap-2 sm:grid-cols-3">
-        {([["workings", "How it’s worked out", "Your income, costs, tax and NI, step by step. Expenses or the trading allowance."], ["planning", "Planning ahead", "Sole trader or limited company, and Making Tax Digital."], ["guides", "Guides", "Short answers from GOV.UK: the basics, PAYE and locum work, dates, expenses."]] as [TaxSection, string, string][]).map(([k, l, d]) => (
+        {([["workings", "How it’s worked out", "Your income, costs, tax and NI, step by step. Expenses or the trading allowance."], ["planning", "Planning ahead", "Sole trader or limited company, and Making Tax Digital."], ["guides", "Guides", p.role === "money" ? "Short answers from GOV.UK: the basics, PAYE and self-employed work, dates, expenses." : "Short answers from GOV.UK: the basics, PAYE and locum work, dates, expenses."]] as [TaxSection, string, string][]).map(([k, l, d]) => (
           <button key={k} type="button" onClick={() => setSec(k)} className="rounded-xl bg-card px-5 py-4 text-left transition-colors hover:bg-secondary">
             <span className="block text-[14px] font-medium">{l} →</span><span className="mt-0.5 block text-[12.5px] text-muted-foreground">{d}</span>
           </button>
@@ -290,16 +290,16 @@ export function TaxTab() {
       </>}
 
       {show("guides") &&
-      <Panel title="Understanding your tax" aside="Tips for locum pharmacists">
+      <Panel title="Understanding your tax" aside={p.role === "money" ? "Tips for the self-employed" : "Tips for locum pharmacists"}>
         <p className="mb-2 max-w-[64ch] text-[13px] text-muted-foreground">Short answers to common questions, each taken from GOV.UK with a link to check it yourself. Tap a question to open it.</p>
         <h3 className="mt-3 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">The basics</h3>
         <Tips tips={BASICS} />
-        <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Locum work alongside a PAYE job</h3>
+        <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">{p.role === "money" ? "Self-employed work alongside a PAYE job" : "Locum work alongside a PAYE job"}</h3>
         <Tips tips={PAYE} />
         <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Dates and payments</h3>
         <Tips tips={DATES} />
         <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">Expenses and travel</h3>
-        <p className="mt-2 text-[13.5px]">What you can claim, travel between pharmacies, mileage and the GPhC fee are on the <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("expenses")}>Expenses</button> page, under “What can I claim?”.</p>
+        <p className="mt-2 text-[13.5px]">{p.role === "money" ? "What you can claim, travel and mileage are on the" : "What you can claim, travel between pharmacies, mileage and the GPhC fee are on the"} <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("expenses")}>Expenses</button> page, under “What can I claim?”.</p>
         <h3 className="mt-4 text-[11px] font-bold uppercase tracking-[0.08em] text-muted-foreground">HMRC tools</h3>
         <ul className="mt-2 grid gap-1.5 text-[13.5px]">
           {HELP.map(([l, u]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-ink hover:underline">{l}<ExternalLink className="size-3" aria-hidden /></a></li>)}

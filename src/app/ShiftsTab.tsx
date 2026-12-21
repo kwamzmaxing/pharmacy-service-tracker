@@ -13,6 +13,8 @@ import { shiftTakeHome } from "@/lib/taxPlan"
 import { InsightsDialog } from "./PharmacyInsights"
 import { odsOf } from "@/lib/insights"
 import { GOOGLE_HELP, GoogleError, hasToken, listEvents, type GoogleEvent } from "@/lib/google"
+import { prepare } from "@/lib/importShifts"
+import { ImportShifts } from "./ImportShifts"
 import { saveFile } from "@/lib/store"
 import {
   googleLink, logShift, hoursText, icsFile, monthGrid, needsSync, onDay, payText, placeName, shiftHours,
@@ -26,6 +28,7 @@ import { Callout, Empty, Ledger, Panel } from "./bits"
 import { ShiftDialog, type ShiftDraft } from "./ShiftDialog"
 import { GettingTherePanel, useTravel } from "./GettingThere"
 import { CheckHours } from "./CheckHours"
+import { useLingo } from "./useLingo"
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 const dayLabel = (iso: string) => parseISO(iso).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
@@ -69,7 +72,10 @@ export function ShiftsTab() {
     setShowGoogle(on)
     if (!on) setGEvents([])
   }
-  const eventsOn = (date: string) => gEvents.filter((e) => e.date <= date && (e.allDay ? e.endDate > date : e.endDate >= date))
+  // Calendar events that look like shifts and aren't in My shifts yet (from the weeks shown)
+  const [importing, setImporting] = useState<"google" | "file" | "paste" | null>(null)
+  const calShifts = prepare(gEvents.filter((e) => !e.allDay).map((e) => ({ key: `g:${e.id}`, date: e.date, start: e.start, end: e.end, title: e.title, location: e.location || "" })), data.shifts, data.clients, t0, data.profile.importedShifts || []).filter((c) => c.pick && !data.shifts.some((s) => s.fromCal === c.key.slice(2))).length
+  const eventsOn = (date: string) => gEvents.filter((e) => !data.shifts.some((s) => s.fromCal === e.id) && e.date <= date && (e.allDay ? e.endDate > date : e.endDate >= date))
 
   function exportIcs() {
     if (!next.length) return toast("No upcoming shifts to export yet.")
@@ -90,9 +96,18 @@ export function ShiftsTab() {
         </div>
         <span className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => go("board")}><Search /> Find shifts</Button>
+          <Button variant="outline" onClick={() => setImporting("google")}><Download /> Import shifts</Button>
           <Button onClick={() => setDraft({ date: day >= t0 ? day : t0 })}><Plus /> Book a shift</Button>
         </span>
       </div>
+
+      {calShifts > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-secondary px-4 py-3 text-[13.5px]">
+          <span><CalendarPlus className="mr-1.5 inline size-4 align-[-3px]" aria-hidden />{calShifts === 1 ? "An event" : `${calShifts} events`} in your Google Calendar {calShifts === 1 ? "looks" : "look"} like {calShifts === 1 ? "a shift" : "shifts"} you haven’t added.</span>
+          <Button size="sm" variant="outline" onClick={() => setImporting("google")}>Check and add</Button>
+        </div>
+      )}
+      <ImportShifts open={!!importing} start={importing || "google"} onClose={() => setImporting(null)} />
 
       {!simple && <Ledger cells={[
         { label: "Next shift", value: next[0] ? dayLabel(next[0].date) : "None booked", sub: next[0] ? `${next[0].start} · ${placeName(data, next[0])}` : "Book one to see it here" },
@@ -265,6 +280,7 @@ export function ShiftsTab() {
 }
 
 function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean; onEdit: () => void; onLog: () => void }) {
+  const L = useLingo()
   const { data, go } = useApp()
   const done = shiftTimes(s).end <= new Date()
   const synced = !!s.gcalId && !needsSync(data, s)
@@ -294,7 +310,7 @@ function ShiftRow({ s, withDate, onEdit, onLog }: { s: Shift; withDate?: boolean
           {!s.cancelled && shiftPay(s) > 0 && <span className="num whitespace-nowrap text-[11.5px] text-muted-foreground" title="After the tax, NI and student loan this shift adds">≈ {money(shiftTakeHome(data, shiftPay(s)).keep)} to keep</span>}
         </span>
       </button>
-      {s.cancelled && <span className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">Cancelled by the pharmacy{s.cancelled.fee ? ` · ${money(s.cancelled.fee)} fee logged` : ""}</span>}
+      {s.cancelled && <span className="rounded-full bg-secondary px-2.5 py-1 text-[12px] text-muted-foreground">Cancelled by the {L.place}{s.cancelled.fee ? ` · ${money(s.cancelled.fee)} fee logged` : ""}</span>}
       {done && !s.entryId && !s.cancelled && <Button size="sm" variant="outline" onClick={onLog}><NotebookPen /> Check hours</Button>}
       {s.entryId && <Button size="sm" variant="ghost" className="text-ok-ink" onClick={() => go("log")}>In log</Button>}
       <DropdownMenu>

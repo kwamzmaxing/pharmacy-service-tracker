@@ -8,8 +8,11 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useApp } from "./ctx"
 import { Empty, Field, MoneyField, Panel } from "./bits"
+import { useLingo } from "./useLingo"
+import { generalServices } from "@/lib/loadout"
 
 export function ServicesTab() {
+  const L = useLingo()
   const { data, commit, ask, go } = useApp()
   const [name, setName] = useState("")
   const [fee, setFee] = useState("")
@@ -25,7 +28,7 @@ export function ServicesTab() {
   }
   async function loadStd() {
     if (data.entries.length && !(await ask({ title: "Load the example services?", message: "This replaces the whole service list. Entries you’ve already logged keep their recorded amounts, but may show under a dash in the breakdown.", ok: "Replace list" }))) return
-    commit((d) => { d.services = STD_SERVICES(); d.meta.ratesV = "d1" }, "Example services loaded ✓")
+    commit((d) => { d.services = L.pharma ? STD_SERVICES() : generalServices(uid); d.meta.ratesV = "d1" }, L.pharma ? "Example services loaded ✓" : "Starter services loaded ✓")
   }
   async function remove(id: string) {
     const s = data.services.find((x) => x.id === id)
@@ -89,8 +92,8 @@ export function ServicesTab() {
           </ul>
         )}
         <div className="mt-3 grid gap-2">
-          <div><Button variant="outline" size="sm" onClick={loadStd}>Load the example services</Button></div>
-          <p className="text-[12.5px] text-muted-foreground">{data.services.some(exampleFee) && "Prices marked “example” are starting prices to show how logging works, not what pharmacies pay: change them to what you’re paid. "}Rates here are the defaults when you log a service; you can still change the rate on any single entry. Services charged per mile or per hour let you log decimals, such as 12.5 miles.</p>
+          <div><Button variant="outline" size="sm" onClick={loadStd}>{L.pharma ? "Load the example services" : "Load the starter services"}</Button></div>
+          <p className="text-[12.5px] text-muted-foreground">{data.services.some(exampleFee) && `Prices marked “example” are starting prices to show how logging works, not what ${L.places} pay: change them to what you’re paid. `}Rates here are the defaults when you log a service; you can still change the rate on any single entry. Services charged per mile or per hour let you log decimals, such as 12.5 miles.</p>
         </div>
       </Panel>
     </div>
