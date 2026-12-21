@@ -16,6 +16,7 @@ export { lookupPayees } from "./payees.js"
 export { adminAccounts, setAccountKind, adminDeleteAccount } from "./admin.js"
 export { employerPharmacies, employerSetup } from "./employer.js"
 export { pharmacyDataDaily, pharmacyDataNow, searchPharmacyData } from "./insights.js"
+export { walletEmails } from "./wallet.js"
 export { linkEventPush, addCompanyEmail, confirmCompanyEmail, removeCompanyEmail, syncCompanyInvoices, companyReminders } from "./company.js"
 
 initializeApp()

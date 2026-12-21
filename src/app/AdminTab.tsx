@@ -18,6 +18,7 @@ import { CONTACT_EMAIL, SEND_AS } from "./brand"
 import { Empty, Field, Panel } from "./bits"
 import { BoardAdmin } from "./BoardAdmin"
 import { InsightsAdmin } from "./PharmacyInsights"
+import { WalletAdmin } from "./WalletAdmin"
 import { HmrcAdmin } from "./HmrcAdmin"
 
 const when = (iso?: string) => (iso ? fmtDate(isoOf(new Date(iso))) : "—")
@@ -124,6 +125,7 @@ export function AdminTab() {
       </p>
       <AdminDashboard people={people} feedback={feedback} outbox={outbox} accounts={accounts} />
       <InsightsAdmin />
+      <WalletAdmin />
 
       <BoardAdmin />
       <HmrcAdmin d={data} />

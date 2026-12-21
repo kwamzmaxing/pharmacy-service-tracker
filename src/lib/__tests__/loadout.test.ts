@@ -14,10 +14,10 @@ describe("sign-up loadouts", () => {
   })
   it("employed pharmacists: hub, tax, find a shift", () => {
     const s = sectionsFor("employed", startGoals("employed"))!
-    expect(s).toEqual(["board", "expenses", "tax", "budget", "blog"])
+    expect(s).toEqual(["board", "wallet", "expenses", "tax", "budget", "blog"])
   })
   it("students: budgeting and find a shift", () => {
-    expect(sectionsFor("student", startGoals("student"))).toEqual(["board", "budget", "blog"])
+    expect(sectionsFor("student", startGoals("student"))).toEqual(["board", "wallet", "budget", "blog"])
   })
   it("money-only: just the hub, no pharmacy sections, client wording", () => {
     const p = { ...defaultProfile(), role: "money" as const, sections: sectionsFor("money", ["money", "board"]) }
@@ -26,13 +26,14 @@ describe("sign-up loadouts", () => {
     expect(shows(p, "account")).toBe(true)
     expect(shows(p, "invoices")).toBe(false)
     expect(shows(p, "summary")).toBe(false)
+    expect(shows(p, "wallet")).toBe(false)
     expect(tabLabel(p, "clients", "Pharmacies")).toBe("Clients")
   })
   it("switching a section back on, and all on means everything", () => {
     const p = { ...defaultProfile(), sections: ["budget"] }
     toggleSection(p, "tax", true)
     expect(p.sections).toEqual(["tax", "budget"])
-    for (const t of ["shifts", "board", "log", "invoices", "expenses", "clients", "blog"] as const) toggleSection(p, t, true)
+    for (const t of ["shifts", "board", "wallet", "log", "invoices", "expenses", "clients", "blog"] as const) toggleSection(p, t, true)
     expect(p.sections).toBeUndefined()
     toggleSection(p, "blog", false)
     expect(shows(p, "blog")).toBe(false)
@@ -41,6 +42,17 @@ describe("sign-up loadouts", () => {
     expect(sectionsFor("owner", startGoals("owner"))).toEqual(["board", "expenses", "tax", "budget", "blog"])
     expect(goalsFor("owner").find((g) => g.goal === "board")?.label).toBe("Find locums")
     expect(lingo({ role: "owner" }).pharma).toBe(true)
+  })
+  it("the compliance wallet shows for people who picked Find a shift before it existed, until they switch it off", () => {
+    const p = { ...defaultProfile(), sections: ["board", "tax"] }
+    expect(shows(p, "wallet")).toBe(true)
+    expect(shows({ sections: ["tax"] }, "wallet")).toBe(false)
+    toggleSection(p, "wallet", false)
+    expect(shows(p, "wallet")).toBe(false)
+    toggleSection(p, "budget", true)
+    expect(shows(p, "wallet")).toBe(false)
+    toggleSection(p, "wallet", true)
+    expect(p.sections).toEqual(["board", "wallet", "tax", "budget"])
   })
   it("normalize drops a bad role or sections", () => {
     const d = normalize({ profile: { role: "pilot", sections: "x" } })

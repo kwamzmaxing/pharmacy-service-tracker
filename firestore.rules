@@ -222,6 +222,56 @@ service cloud.firestore {
     match /pharmacyDataMeta/{id} {
       allow read: if signedIn();
     }
+    // The compliance wallet (src/lib/wallet.ts): documents a locum needs before working. Only the person and the admin
+    // can see them. The person adds details and files and sends each one for checking; only the admin can mark one
+    // checked or not. walletMail/{uid} (when emails were last sent) has no rule: only the server functions use it.
+    match /wallet/{uid} {
+      allow read: if me(uid) || isAdmin();
+      allow create, update: if me(uid)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'updatedAt', 'waiting'])
+        && str(request.resource.data.name, 120) && request.resource.data.email == request.auth.token.email
+        && str(request.resource.data.updatedAt, 40) && request.resource.data.waiting is int;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['waiting'])
+        && request.resource.data.waiting is int;
+      allow delete: if me(uid);
+
+      match /items/{key} {
+        allow read: if me(uid) || isAdmin();
+        allow create, update: if me(uid) && key in ['gphc', 'dbs', 'smartcard', 'passport']
+          && request.resource.data.keys().hasOnly(['number', 'date', 'expiry', 'surname', 'dob', 'updateService', 'consent', 'files', 'status', 'submittedAt'])
+          && request.resource.data.status in ['missing', 'submitted']
+          && request.resource.data.files is list && request.resource.data.files.size() <= 4
+          && (!('number' in request.resource.data) || str(request.resource.data.number, 40))
+          && (!('surname' in request.resource.data) || str(request.resource.data.surname, 80))
+          && (!('date' in request.resource.data) || str(request.resource.data.date, 10))
+          && (!('expiry' in request.resource.data) || str(request.resource.data.expiry, 10))
+          && (!('dob' in request.resource.data) || str(request.resource.data.dob, 10))
+          && (!('submittedAt' in request.resource.data) || str(request.resource.data.submittedAt, 40))
+          && (!('updateService' in request.resource.data) || request.resource.data.updateService is bool)
+          && (!('consent' in request.resource.data) || request.resource.data.consent is bool);
+        allow update: if isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note', 'checkedAt', 'checkedBy'])
+          && request.resource.data.status in ['verified', 'rejected']
+          && str(request.resource.data.note, 500) && str(request.resource.data.checkedAt, 40) && str(request.resource.data.checkedBy, 120);
+        allow delete: if me(uid);
+      }
+      // Uploads: a photo or PDF, split into parts of under 1 MB each
+      match /files/{id} {
+        allow read: if me(uid) || isAdmin();
+        allow create: if me(uid) && id.size() <= 40
+          && request.resource.data.keys().hasOnly(['id', 'name', 'type', 'size', 'parts', 'at', 'item'])
+          && request.resource.data.type in ['image/jpeg', 'application/pdf']
+          && str(request.resource.data.name, 80) && request.resource.data.size is int && request.resource.data.size <= 5242880
+          && request.resource.data.parts is int && request.resource.data.parts >= 1 && request.resource.data.parts <= 8
+          && request.resource.data.item in ['gphc', 'dbs', 'smartcard', 'passport'];
+        allow delete: if me(uid);
+        match /parts/{n} {
+          allow read: if me(uid) || isAdmin();
+          allow create: if me(uid) && request.resource.data.keys().hasOnly(['data']) && str(request.resource.data.data, 900000);
+          allow delete: if me(uid);
+        }
+      }
+    }
     match /boardShifts/{id} {
       // Verified accounts see the board; anyone sees their own posts (a pharmacy still being checked, for one)
       allow read: if verified() || (signedIn() && resource.data.postedBy == request.auth.uid);

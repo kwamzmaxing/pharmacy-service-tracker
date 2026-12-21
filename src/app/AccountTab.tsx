@@ -12,6 +12,7 @@ import {
 } from "@/lib/model"
 import { auth } from "@/lib/firebase"
 import { forgetPerson, wipeOwnRecords, wipeReceipts, wipeVault } from "@/lib/cloud"
+import { wipeWallet } from "@/lib/wallet"
 import { shrinkImage } from "@/lib/images"
 import { saveFile } from "@/lib/store"
 import type { ConnStatus } from "@/lib/google"
@@ -179,6 +180,7 @@ export function AccountTab() {
     try {
       await wipeVault(u.uid)
       await wipeReceipts(u.uid).catch(() => {})
+      await wipeWallet(u.uid).catch(() => {})
       await wipeOwnRecords(u.uid)
       await forgetPerson(u.uid).catch(() => {})
       await deleteLogin()

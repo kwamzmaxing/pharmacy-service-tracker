@@ -69,7 +69,7 @@ async function wipe(uid: string) {
   const store = db()
   const refs: DocumentReference[] = [
     "users", "companies", "verifications", "boardAlerts", "pushTokens", "outboxQuota", "accountantRequests", "accountTypes",
-    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "employerLookups", "employerSetups",
+    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "employerLookups", "employerSetups", "wallet", "walletMail",
   ].map((c) => store.doc(`${c}/${uid}`))
   const queries: [string, string][] = [
     ["feedback", "uid"], ["outbox", "uid"], ["errors", "uid"], ["boardInterests", "uid"], ["pharmacyReviews", "uid"],
@@ -82,7 +82,7 @@ async function wipe(uid: string) {
       if (c === "boardShifts") refs.push(store.doc(`boardShiftPrivate/${d.id}`))
     }
   }
-  // recursiveDelete also removes sub-collections: the tracker, receipts, a company's invoices and reviews, invoice link events
+  // recursiveDelete also removes sub-collections: the tracker, receipts, compliance documents, a company's invoices and reviews, invoice link events
   for (const ref of refs) await store.recursiveDelete(ref)
 }
 
