@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './app/ErrorBoundary'
+import { Snow } from './app/Festive'
 import { watchErrors } from './lib/errors'
 import { isNative } from './lib/native'
 
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <App />
+      <Snow />
     </ErrorBoundary>
   </StrictMode>,
 )

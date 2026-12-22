@@ -14,16 +14,21 @@ import { AfterShift, NotWorked } from "./ShiftCheckIn"
 import { shows } from "@/lib/loadout"
 import { useApp } from "./ctx"
 import type { Extra } from "./NextSteps"
+import { useFestive } from "./Festive"
+import { festiveGreeting } from "@/lib/festive"
 import { useCreateInvoice } from "./useCreateInvoice"
 
 export type SellaMood = "wave" | "happy" | "think"
 
 /** Sella: a round, soft teal owl with big eyes, rosy cheeks and gold reading glasses. */
-export function SellaOwl({ mood = "wave", className, title = "Sella the owl", look }: { mood?: SellaMood; className?: string; title?: string; look?: [number, number] }) {
+export function SellaOwl({ mood = "wave", className, title = "Sella the owl", look, festive }: { mood?: SellaMood; className?: string; title?: string; look?: [number, number]; festive?: boolean }) {
+  // In the Christmas season she wears a striped scarf and a Santa hat (lib/festive.ts)
+  const season = useFestive()
+  const xmas = festive ?? season
   // Where she's looking: towards the pointer when given, otherwise up and to the side when thinking
   const dx = look ? look[0] : mood === "think" ? 3 : 0, dy = look ? look[1] : mood === "think" ? -3 : 1
   return (
-    <svg viewBox="0 0 120 120" className={cn("sella", className)} role="img" aria-label={title}>
+    <svg viewBox="0 0 120 120" className={cn("sella", className)} role="img" aria-label={xmas && title ? `${title}, in a Christmas scarf and Santa hat` : title}>
       {/* soft ear tufts */}
       <path d="M30 34 Q26 14 40 22 Z" fill="#1A8C80" stroke="#1A8C80" strokeWidth="6" strokeLinejoin="round" />
       <path d="M90 34 Q94 14 80 22 Z" fill="#1A8C80" stroke="#1A8C80" strokeWidth="6" strokeLinejoin="round" />
@@ -56,6 +61,19 @@ export function SellaOwl({ mood = "wave", className, title = "Sella the owl", lo
       <ellipse cx="31" cy="71" rx="6.5" ry="3.8" fill="#FF8FA6" opacity=".55" /><ellipse cx="89" cy="71" rx="6.5" ry="3.8" fill="#FF8FA6" opacity=".55" />
       <path d="M56 68 Q60 76 64 68 Q60 66 56 68 Z" fill="#F5A83A" stroke="#F5A83A" strokeWidth="2" strokeLinejoin="round" />
       <g fill="#F5A83A"><ellipse cx="50" cy="113" rx="6" ry="3.5" /><ellipse cx="70" cy="113" rx="6" ry="3.5" /></g>
+      {xmas && <>
+        {/* a cosy striped scarf: the wrap round her neck, and one end hanging down */}
+        <path d="M78 84 L90 84 L92 106 L80 107 Z" fill="#D63447" />
+        <g stroke="#FFF7EC" strokeWidth="3"><path d="M79 91 L91 90.5" /><path d="M79.6 98 L91.6 97.4" /></g>
+        <g stroke="#D63447" strokeWidth="2" strokeLinecap="round"><path d="M81 107 v4" /><path d="M84.5 107 v4.5" /><path d="M88 106.5 v4.5" /><path d="M91.3 106 v4" /></g>
+        <path d="M24 77 Q60 90 96 77 L97 87 Q60 101 23 87 Z" fill="#E23D50" />
+        <g fill="none" stroke="#FFF7EC" strokeWidth="3"><path d="M38 81.5 L37 93" /><path d="M52 84.5 L51.5 96.5" /><path d="M68 84.5 L68.5 96.5" /><path d="M82 81.5 L83 93" /></g>
+        <path d="M24 77 Q60 90 96 77" fill="none" stroke="#B82A3B" strokeWidth="1.2" opacity=".6" />
+        {/* a Santa hat between her ear tufts */}
+        <path d="M37 31 Q44 6 70 7 Q88 8 98 20 L93 24 Q84 15 74 17 Q86 22 84 31 Z" fill="#E23D50" />
+        <ellipse cx="60" cy="31" rx="26" ry="6.5" fill="#FFF7EC" />
+        <circle cx="96" cy="22" r="6" fill="#FFF7EC" />
+      </>}
     </svg>
   )
 }
@@ -121,6 +139,7 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
   const { data, go, email, showFollowUps, commit } = useApp()
   const createInvoice = useCreateInvoice()
   const t = today()
+  const xmasHello = useFestive() ? festiveGreeting() : null
   const [, bump] = useState(0)
   const [at, setAt] = useState(0)
   const [tipOpen, setTipOpen] = useState(false)
@@ -196,7 +215,7 @@ export function SellaCard({ first, extras, todos = true }: { first: string; extr
         onTap={() => says.length > 1 && setAt((at + 1) % says.length)} />
       <div>
         <p className="text-[13px] text-muted-foreground">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p>
-        <h2 className="mt-0.5 font-display text-[clamp(22px,4.5vw,30px)] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}!</h2>
+        <h2 className="mt-0.5 font-display text-[clamp(22px,4.5vw,30px)] font-medium leading-tight">{(xmasHello ?? greeting())}{first ? `, ${first}` : ""}!</h2>
       </div>
       <div className="col-span-2 grid gap-3 sm:col-span-1 sm:col-start-2">
         {/* Sella's speech bubble: one thing at a time */}

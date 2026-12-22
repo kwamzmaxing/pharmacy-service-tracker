@@ -214,3 +214,11 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 /* Bigger tap areas for small text buttons and icons, without moving anything on screen */
 .tap { padding-block: 0.625rem; margin-block: -0.625rem; }
 .tap-icon { padding: 0.625rem; margin: -0.625rem; }
+
+/* Christmas snow (app/Festive.tsx): over everything, never in the way */
+.snow { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
+.snowflake { position: absolute; top: -24px; color: #fff; line-height: 1; text-shadow: 0 0 4px rgb(140 170 200 / .55); animation-name: snowfall; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+:root[data-theme="light"] .snowflake { color: #b9d4ec; text-shadow: 0 0 3px rgb(80 120 170 / .35); }
+@keyframes snowfall { from { transform: translate3d(0, 0, 0) rotate(0deg); } to { transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(240deg); } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } }
+@media print { .snow { display: none; } }

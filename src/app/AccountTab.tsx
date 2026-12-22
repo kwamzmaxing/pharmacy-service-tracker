@@ -27,6 +27,8 @@ import { SpreadsheetImportDialog } from "./SpreadsheetImport"
 import { SectionsPanel } from "./SectionsPanel"
 import { lingo, shows } from "@/lib/loadout"
 import type { ThemePref } from "@/lib/theme"
+import { isFestiveSeason, setFestiveOff } from "@/lib/festive"
+import { useFestive } from "./Festive"
 
 const STATUS_LABEL = { paid: "Paid", unpaid: "Unpaid", overdue: "Overdue" }
 const connLabel = (s: ConnStatus) => ({ ready: "Connected", not_connected: "Not connected", unavailable: "Not set up" })[s]
@@ -34,6 +36,7 @@ const connTone = (s: ConnStatus) => (s === "ready" ? "done" : s === "unavailable
 
 export function AccountTab() {
   const { data, commit, me, ask, askFor, replaceAll, logOut, accountDeleted, google, connect, disconnectGoogle, settings, isAdmin, adminNeedsGoogle, recheckAdmin, openFeedback, go, theme, setTheme } = useApp()
+  const festiveOn = useFestive()
   const p = data.profile
   const restoreRef = useRef<HTMLInputElement>(null)
   const [sheetImport, setSheetImport] = useState(false)
@@ -240,6 +243,12 @@ export function AccountTab() {
           <label htmlFor="p-sella" className="text-[13.5px]">Show Sella the owl on Home<span className="block text-[12.5px] text-muted-foreground">Your greeting, one reminder at a time, your check-in streak and a money tip each day.</span></label>
           <Switch id="p-sella" checked={!p.sellaOff} onCheckedChange={(v) => set("sellaOff", !v)} />
         </div>
+        {isFestiveSeason() && (
+          <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4">
+            <label htmlFor="p-festive" className="text-[13.5px]">Christmas touches<span className="block text-[12.5px] text-muted-foreground">Falling snow, and Sella in her scarf and Santa hat, until 6 January. Saved on this device.</span></label>
+            <Switch id="p-festive" checked={festiveOn} onCheckedChange={(v) => setFestiveOff(!v)} />
+          </div>
+        )}
       </Panel>
 
       <Panel title="Logged in" aside={me.viaGoogle ? "with Google" : me.emailVerified ? "email verified" : "email not verified yet"}>
