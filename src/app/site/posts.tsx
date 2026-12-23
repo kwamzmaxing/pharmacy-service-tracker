@@ -49,23 +49,6 @@ export const FILMS: Film[] = [
 /** The WhatsApp groups linked from "how I find locum shifts": [name, invite link]. */
 const WHATSAPP_GROUPS: [string, string][] = []
 
-/** One of the films above, played inside a post. */
-function FilmPlayer({ slug }: { slug: string }) {
-  const f = FILMS.find((x) => x.slug === slug)
-  if (!f) return null
-  const base = import.meta.env.BASE_URL
-  return (
-    <figure className="grid gap-2">
-      <video controls playsInline preload="none" poster={`${base}media/${f.slug}.webp`} style={{ aspectRatio: f.aspect }} className="w-full rounded-2xl bg-black" aria-label={f.title}>
-        <source src={`${base}media/${f.slug}.mp4`} type="video/mp4" />
-        {f.subtitles && <track kind="subtitles" srcLang="en" label="English" src={`${base}media/${f.slug}.vtt`} />}
-        Your browser can’t play this video.
-      </video>
-      <figcaption className="text-[13.5px] text-muted-foreground">{f.title} · {f.minutes} min</figcaption>
-    </figure>
-  )
-}
-
 const P = ({ children }: { children: ReactNode }) => <p>{children}</p>
 
 export const POSTS: Post[] = [
@@ -81,8 +64,7 @@ export const POSTS: Post[] = [
       <>
         <P>Let’s be honest: locuming is hard.</P>
         <P>When I started, I was lucky. I had a stable job that gave me steady hours. Not everyone has that. If you don’t, you’re often left with low pay and no real idea where to look. Most people turn to the apps, and honestly, the rates on them aren’t great.</P>
-        <P>I talked about this in my short film, <i>The State of UK Community Pharmacy</i> (you can watch it below), but it’s worth saying again: shifts at £17 to £20-something an hour are starting to feel normal. They shouldn’t be. But complaining only gets you so far, and pharmacists love to complain. I’ll tell you that for free!</P>
-        <FilmPlayer slug="state-of-uk-community-pharmacy" />
+        <P>I talked about this in my short film, <i>The State of UK Community Pharmacy</i>, but it’s worth saying again: shifts at £17 to £20-something an hour are starting to feel normal. They shouldn’t be. But complaining only gets you so far, and pharmacists love to complain. I’ll tell you that for free!</P>
         <P>So where do my shifts actually come from? Right now, there are two main ways.</P>
         <h2>1. Going straight to the pharmacy</h2>
         <P>I ring pharmacies in my area, and pharmacies I’ve come across on different platforms, and negotiate with them directly.</P>
