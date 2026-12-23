@@ -88,6 +88,9 @@ export type Profile = {
   rated?: Record<string, string>
   /** Hide Sella the owl on Home. */
   sellaOff?: boolean
+  /** The getting-started walkthrough (lib/walkthrough.ts): whether it's open, the step it's on, steps marked
+   *  done or skipped by hand, and whether they've hidden it from Home. */
+  tour?: { running?: boolean; at?: string; done?: string[]; skipped?: string[]; hidden?: boolean }
   /** How they usually get to shifts, and how many minutes early they like to arrive. */
   travelMode?: TravelMode
   arriveEarly?: number

@@ -6,9 +6,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 
-export function Panel({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Panel({ title, aside, children, className, id }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; id?: string }) {
   return (
-    <section className={cn("min-w-0 rounded-xl bg-card p-5 text-card-foreground sm:p-7", className)}>
+    <section id={id} className={cn("min-w-0 scroll-mt-24 rounded-xl bg-card p-5 text-card-foreground sm:p-7", className)}>
       {(title || aside) && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {title && <h2 className="font-display text-[17px] font-medium">{title}</h2>}

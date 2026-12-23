@@ -21,6 +21,7 @@ import { SellaCard } from "./Sella"
 import { compactUI } from "@/lib/compact"
 import { lingo, shows } from "@/lib/loadout"
 import { cn } from "@/lib/utils"
+import { WalkthroughCard } from "./Walkthrough"
 
 function greeting() {
   const h = new Date().getHours()
@@ -167,6 +168,7 @@ export function HomeTab() {
             <h2 className="mt-1 font-display text-[26px] font-medium leading-tight">{greeting()}{first ? `, ${first}` : ""}.</h2>
           </div>
         ) : <SellaCard first={first} extras={todo} />}
+        <WalkthroughCard />
 
         {working ? <div className="grid grid-cols-2 gap-2">
           {sh("log") && <Action icon={<Plus />} label="Log work" sub="A service, hours or a journey" onClick={() => go("log", "service")} />}
@@ -222,6 +224,7 @@ export function HomeTab() {
           <p className="mt-1 text-[14px] text-muted-foreground">{working && L.pharma ? "Here’s how your locum work is going." : "Here’s where things stand."}</p>
         </div>
       ) : <SellaCard first={first} extras={todo} todos={false} />}
+      <WalkthroughCard />
 
       {working ? <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {sh("log") && <>

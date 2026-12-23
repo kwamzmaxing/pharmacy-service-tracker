@@ -61,6 +61,13 @@ export function BudgetTab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.bankTxns, b.bank?.subs])
   const toDebts = () => document.getElementById("hub-debts")?.scrollIntoView({ behavior: "smooth", block: "start" })
+  // The getting-started walkthrough asks for a section of the hub (app/Walkthrough.tsx)
+  useEffect(() => {
+    const open = (e: Event) => { const x = (e as CustomEvent<{ web?: HubSection; app?: AppSection }>).detail; if (x.web) setSection(x.web); if (x.app) setAppSec(x.app) }
+    window.addEventListener("kasa-hub-open", open)
+    return () => window.removeEventListener("kasa-hub-open", open)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const thisYm = today().slice(0, 7), nextYm = nextYmOf()
   // On the 1st, "Next month" has become this month: show it there, and next month starts blank
   useEffect(() => {
@@ -132,8 +139,8 @@ export function BudgetTab() {
         <HubTabs value={appSec} onChange={setAppSec} sections={APP_SECTIONS} />
 
         {appSec === "overview" && <>
-          {basisPicker}
-          {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}
+          <div id="tour-income" className="grid scroll-mt-24 gap-3">{basisPicker}
+          {b.basis === "own" && <div className="max-w-xs"><SavedMoney id="b-own" label="Money in per month" value={b.ownIncome} onSave={(n) => setB((x) => void (x.ownIncome = n), "Saved ✓")} /></div>}</div>
           {m.total > 0 && pots.length > 0
             ? <MoneyPanel {...moneyProps} onPlan={() => openOnWeb("?open=budget")} onCashflow={() => setAppSec("cashflow")} />
             : <p className="text-[14px] text-muted-foreground">Nothing to share out yet for {m.label}. Mark invoices as paid and it fills in here.</p>}
@@ -170,8 +177,8 @@ export function BudgetTab() {
 
         {appSec === "cashflow" && <CashFlowPanel setB={setB} />}
         {appSec === "bank" && <BankPanel setB={setB} />}
-        {appSec === "goals" && <><GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} /><EmergencyFundPanel setB={setB} /><IsaPanel setB={setB} ask={ask} /></>}
-        {appSec === "worth" && <><NetWorthPanel ask={ask} onDebts={toDebts} /><div id="hub-debts"><DebtsPanel ask={ask} /></div></>}
+        {appSec === "goals" && <><div id="tour-goals" className="scroll-mt-24"><GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} /></div><div id="tour-emergency" className="scroll-mt-24"><EmergencyFundPanel setB={setB} /></div><IsaPanel setB={setB} ask={ask} /></>}
+        {appSec === "worth" && <><div id="tour-worth" className="scroll-mt-24"><NetWorthPanel ask={ask} onDebts={toDebts} /></div><div id="hub-debts" className="scroll-mt-24"><DebtsPanel ask={ask} /></div></>}
 
         {appSec !== "cashflow" && appSec !== "bank" && appSec !== "worth" && <Button variant="outline" className="h-11" onClick={() => openOnWeb("?open=budget")}><ExternalLink /> Change your split, bills and other income</Button>}
         {appSec !== "cashflow" && appSec !== "bank" && appSec !== "worth" && <p className="px-1 text-[12.5px] text-muted-foreground">Worked out from your own figures. An estimate to help you plan, not financial advice.</p>}
@@ -199,7 +206,7 @@ export function BudgetTab() {
         </div>
       )}
       {section === "plan" && (
-        <div className="grid gap-3">
+        <div id="tour-income" className="grid scroll-mt-24 gap-3">
           <Chips label="Work it out from" value={b.basis} options={BASES} onChange={(v) => setB((x) => { x.basis = v; x.basisFor = v === "next" ? nextYm : undefined })} />
           {b.basis === "next" && <MonthPlanBox key={nextYm} ym={nextYm} setB={setB} />}
           {b.basis === "month" && (hasPlan(data, thisYm) || monthPlan(data, thisYm).incomes.length > 0) && <MonthPlanBox key={thisYm} ym={thisYm} setB={setB} />}
@@ -233,8 +240,8 @@ export function BudgetTab() {
       </>}
 
       {section === "plan" && <>
-        <OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
-        <Panel title="Your split" aside={<Chips label="Which split" value={b.active} options={[["suggested", "Suggested for me"], ["custom", "My own"]]} onChange={(v) => {
+        <div id="tour-bills" className="scroll-mt-24"><OutgoingsPanel list={b.outgoings} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} /></div>
+        <Panel id="tour-split" title="Your split" aside={<Chips label="Which split" value={b.active} options={[["suggested", "Suggested for me"], ["custom", "My own"]]} onChange={(v) => {
           if (v === "custom" && !b.custom.length) startOwnSplit(sug.pots.length ? "suggestion" : "starter")
           else setB((x) => void (x.active = v))
           setHot(null)
@@ -332,15 +339,15 @@ export function BudgetTab() {
       {section === "bank" && <BankPanel setB={setB} />}
 
       {section === "goals" && <>
-        <GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} />
-        <EmergencyFundPanel setB={setB} />
+        <div id="tour-goals" className="scroll-mt-24"><GoalsPanel goals={b.goals} setB={setB} ask={ask} plan={m.total > 0 ? sug.plan : null} usesList={!isCustom} /></div>
+        <div id="tour-emergency" className="scroll-mt-24"><EmergencyFundPanel setB={setB} /></div>
         <IsaPanel setB={setB} ask={ask} />
         <SavingsGuide />
       </>}
 
       {section === "worth" && <>
-        <NetWorthPanel ask={ask} onDebts={toDebts} />
-        <div id="hub-debts"><DebtsPanel ask={ask} /></div>
+        <div id="tour-worth" className="scroll-mt-24"><NetWorthPanel ask={ask} onDebts={toDebts} /></div>
+        <div id="hub-debts" className="scroll-mt-24"><DebtsPanel ask={ask} /></div>
       </>}
 
       {(section === "overview" || section === "plan" || section === "goals") && <details className="max-w-3xl px-1 text-[13px] leading-relaxed text-muted-foreground">

@@ -38,6 +38,7 @@ import { HomeTab } from "@/app/HomeTab"
 import { Welcome } from "@/app/Welcome"
 import { AccountantDialog } from "@/app/AccountantDialog"
 import { InvoicesTab } from "@/app/InvoicesTab"
+import { Coach } from "./app/Walkthrough"
 
 // Less-used sections load when first opened, keeping the first download small
 const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, k: K) => lazy(() => load().then((m) => ({ default: m[k] })))
@@ -153,6 +154,10 @@ const OPENABLE: string[] = [...WEB_ONLY, "wallet", "insights", "reports", "budge
 try {
   const want = new URLSearchParams(location.search).get("open")
   if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)
+  // From the iPhone app's walkthrough: which part of the Financial hub to open and highlight
+  const hub = new URLSearchParams(location.search).get("hub"), focus = new URLSearchParams(location.search).get("focus")
+  if (want === "budget" && hub && ["overview", "cashflow", "bank", "plan", "goals", "worth"].includes(hub)) sessionStorage.setItem("kasa_hub", hub)
+  if (want === "budget" && focus && /^[a-z-]{3,30}$/.test(focus)) sessionStorage.setItem("kasa_tour_focus", focus)
 } catch { /* private mode */ }
 function wantedTab(): Tab | null {
   try {
@@ -685,6 +690,7 @@ export default function App() {
         {!compactUI() && <SiteFooter onFeedback={() => setFeedbackOpen(true)} onHome={() => go("home")} />}
         </div>
       </div>
+      {!welcome && <Coach />}
       {!welcome && <BottomNav tab={SECTION[tab] ?? tab} go={go} due={due} admin={admin} profile={data.profile} />}
 
       <InvoiceDialog id={invoiceView?.id ?? null} justCreated={!!invoiceView?.justCreated} edit={!!invoiceView?.edit} onClose={() => setInvoiceView(null)} />

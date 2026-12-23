@@ -70,6 +70,8 @@ export function Welcome({ onDone }: { onDone: () => void }) {
         const s = sectionsFor(role, goals)
         if (s) p.sections = s; else delete p.sections
       }
+      // Then the getting-started walkthrough, for anyone using the Financial hub
+      if (goals.includes("money") && !p.tour) p.tour = { running: true }
       if (askPaye) savePaye(paye, p)
       p.fullName = f.fullName.trim()
       p.preferredName = f.preferredName.trim().slice(0, 40)
