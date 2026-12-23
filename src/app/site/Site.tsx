@@ -350,20 +350,30 @@ export function PostArticle({ post, back }: { post: Post; back: ReactNode }) {
       {back}
       <article className="grid gap-6">
         <header className="grid gap-3">
-          <p className="text-[13px] text-muted-foreground">{longDate(post.date)} · Figures checked against GOV.UK on {longDate(post.checked)}</p>
+          <p className="text-[13px] text-muted-foreground">{longDate(post.date)} · {post.personal ? "From the founder" : post.checked ? `Figures checked against GOV.UK on ${longDate(post.checked)}` : ""}</p>
           <h1 className="font-display text-[32px] font-medium leading-[1.15] sm:text-[42px]">{post.title}</h1>
           <p className="text-[18px] leading-relaxed text-muted-foreground">{post.summary}</p>
         </header>
         <div className="grid gap-4 text-[16.5px] leading-relaxed [&_b]:font-semibold [&_h2]:mt-4 [&_h2]:font-display [&_h2]:text-[24px] [&_h2]:font-medium [&_li]:pl-1 [&_ul]:grid [&_ul]:list-disc [&_ul]:gap-2 [&_ul]:pl-6">
           {post.body}
         </div>
-        <section className="grid gap-2 rounded-2xl bg-card p-5 text-[14px]">
+        {post.personal?.links && post.personal.links.items.length > 0 && (
+          <section className="grid gap-2 rounded-2xl bg-card p-5 text-[14px]">
+            <h2 className="font-semibold">{post.personal.links.title}</h2>
+            <ul className="grid gap-1.5">
+              {post.personal.links.items.map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">{t} ↗</a></li>)}
+            </ul>
+          </section>
+        )}
+        {post.personal ? (
+          <p className="text-[13px] text-muted-foreground">My own experience and opinion, not advice.</p>
+        ) : <section className="grid gap-2 rounded-2xl bg-card p-5 text-[14px]">
           <h2 className="font-semibold">Sources</h2>
           <ul className="grid gap-1.5">
-            {post.sources.map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">{t} (GOV.UK) ↗</a></li>)}
+            {(post.sources || []).map(([t, u]) => <li key={u}><a href={u} target="_blank" rel="noopener noreferrer" className="text-brand-ink hover:underline">{t} (GOV.UK) ↗</a></li>)}
           </ul>
           <p className="pt-2 text-[13px] text-muted-foreground">This is a guide, not financial advice. Rates can change: check GOV.UK or speak to an accountant about your own situation.</p>
-        </section>
+        </section>}
       </article>
     </>
   )

@@ -8,9 +8,11 @@ export type Post = {
   title: string
   summary: string
   date: string // published, YYYY-MM-DD
-  checked: string // figures last checked against GOV.UK, YYYY-MM-DD
+  checked?: string // figures last checked against GOV.UK, YYYY-MM-DD (guides with figures)
   body: ReactNode
-  sources: [string, string][]
+  sources?: [string, string][] // GOV.UK pages the figures come from
+  /** A personal post (opinion and experience, no figures to check): shown "From the founder" with its own links. */
+  personal?: { links?: { title: string; items: [string, string][] } }
 }
 
 /** Short films, newest first. Files live in public/media; keep each MP4 well under 100 MB (GitHub's limit). */
@@ -44,9 +46,35 @@ export const FILMS: Film[] = [
   },
 ]
 
+/** The WhatsApp groups linked from "how I find locum shifts": [name, invite link]. */
+const WHATSAPP_GROUPS: [string, string][] = []
+
 const P = ({ children }: { children: ReactNode }) => <p>{children}</p>
 
 export const POSTS: Post[] = [
+  {
+    slug: "how-i-find-locum-shifts",
+    title: "Locuming is hard: how I actually find shifts",
+    summary: "Low rates, apps that don’t pay great, and nowhere obvious to look. Here’s where I find my shifts at the moment.",
+    date: "2026-12-23",
+    personal: {
+      links: { title: "WhatsApp groups", items: WHATSAPP_GROUPS },
+    },
+    body: (
+      <>
+        <P>Locuming is hard.</P>
+        <P>When I started locuming, I was fortunate enough to have a stable job giving me constant hours. But outside of that, or for people who don’t have that, what’s left is low pay and not knowing where to look. A lot of people turn to the apps, and honestly, they don’t pay great. So how do you actually get shifts?</P>
+        <P>I made a video about this before, but seriously: seeing shifts for £17 to £20-something an hour is becoming the norm. Disclaimer: it shouldn’t be. But honestly, complaining only goes so far. And pharmacists love to complain, I’ll tell you that for free!</P>
+        <h2>So how do I find shifts at the moment?</h2>
+        <P>Honestly, there are two main ways for me.</P>
+        <h2>1. Going direct to pharmacies</h2>
+        <P>I call pharmacies in my area, or pharmacies I’ve seen on different platforms, and negotiate with them directly.</P>
+        <h2>2. WhatsApp group chats</h2>
+        <P>{WHATSAPP_GROUPS.length ? "I’ve put links to some of them below." : "Links to the groups are coming soon."}</P>
+        <h2>And soon, hopefully, through KASA.Rx!</h2>
+      </>
+    ),
+  },
   {
     slug: "making-tax-digital-for-income-tax",
     title: "Making Tax Digital for Income Tax: when it starts for self-employed pharmacists",
