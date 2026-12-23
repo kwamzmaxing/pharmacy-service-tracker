@@ -49,29 +49,47 @@ export const FILMS: Film[] = [
 /** The WhatsApp groups linked from "how I find locum shifts": [name, invite link]. */
 const WHATSAPP_GROUPS: [string, string][] = []
 
+/** One of the films above, played inside a post. */
+function FilmPlayer({ slug }: { slug: string }) {
+  const f = FILMS.find((x) => x.slug === slug)
+  if (!f) return null
+  const base = import.meta.env.BASE_URL
+  return (
+    <figure className="grid gap-2">
+      <video controls playsInline preload="none" poster={`${base}media/${f.slug}.webp`} style={{ aspectRatio: f.aspect }} className="w-full rounded-2xl bg-black" aria-label={f.title}>
+        <source src={`${base}media/${f.slug}.mp4`} type="video/mp4" />
+        {f.subtitles && <track kind="subtitles" srcLang="en" label="English" src={`${base}media/${f.slug}.vtt`} />}
+        Your browser can’t play this video.
+      </video>
+      <figcaption className="text-[13.5px] text-muted-foreground">{f.title} · {f.minutes} min</figcaption>
+    </figure>
+  )
+}
+
 const P = ({ children }: { children: ReactNode }) => <p>{children}</p>
 
 export const POSTS: Post[] = [
   {
     slug: "how-i-find-locum-shifts",
-    title: "Locuming is hard: how I actually find shifts",
-    summary: "Low rates, apps that don’t pay great, and nowhere obvious to look. Here’s where I find my shifts at the moment.",
+    title: "Locuming is hard. Here’s how I actually find shifts",
+    summary: "Low rates, apps that don’t pay well and no obvious place to look. Where my shifts come from right now.",
     date: "2026-12-23",
     personal: {
       links: { title: "WhatsApp groups", items: WHATSAPP_GROUPS },
     },
     body: (
       <>
-        <P>Locuming is hard.</P>
-        <P>When I started locuming, I was fortunate enough to have a stable job giving me constant hours. But outside of that, or for people who don’t have that, what’s left is low pay and not knowing where to look. A lot of people turn to the apps, and honestly, they don’t pay great. So how do you actually get shifts?</P>
-        <P>I made a video about this before, but seriously: seeing shifts for £17 to £20-something an hour is becoming the norm. Disclaimer: it shouldn’t be. But honestly, complaining only goes so far. And pharmacists love to complain, I’ll tell you that for free!</P>
-        <h2>So how do I find shifts at the moment?</h2>
-        <P>Honestly, there are two main ways for me.</P>
-        <h2>1. Going direct to pharmacies</h2>
-        <P>I call pharmacies in my area, or pharmacies I’ve seen on different platforms, and negotiate with them directly.</P>
+        <P>Let’s be honest: locuming is hard.</P>
+        <P>When I started, I was lucky. I had a stable job that gave me steady hours. Not everyone has that. If you don’t, you’re often left with low pay and no real idea where to look. Most people turn to the apps, and honestly, the rates on them aren’t great.</P>
+        <P>I talked about this in my short film, <i>The State of UK Community Pharmacy</i> (you can watch it below), but it’s worth saying again: shifts at £17 to £20-something an hour are starting to feel normal. They shouldn’t be. But complaining only gets you so far, and pharmacists love to complain. I’ll tell you that for free!</P>
+        <FilmPlayer slug="state-of-uk-community-pharmacy" />
+        <P>So where do my shifts actually come from? Right now, there are two main ways.</P>
+        <h2>1. Going straight to the pharmacy</h2>
+        <P>I ring pharmacies in my area, and pharmacies I’ve come across on different platforms, and negotiate with them directly.</P>
         <h2>2. WhatsApp group chats</h2>
-        <P>{WHATSAPP_GROUPS.length ? "I’ve put links to some of them below." : "Links to the groups are coming soon."}</P>
-        <h2>And soon, hopefully, through KASA.Rx!</h2>
+        <P>{WHATSAPP_GROUPS.length ? "WhatsApp group chats are my other go-to. I’ve linked some of them below." : "WhatsApp group chats are my other go-to. I’ll be adding links to some of them here soon."}</P>
+        <h2>And soon, hopefully: KASA.Rx</h2>
+        <P>I’m hoping KASA.Rx will soon be a third way to find shifts.</P>
       </>
     ),
   },
