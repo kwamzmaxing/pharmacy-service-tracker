@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { AlertTriangle, CalendarDays, Copy, Download, Inbox, Mail, Pencil, Printer, Send, Star } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -197,7 +197,10 @@ export function InvoiceDialog({ id, justCreated, edit = false, onClose }: { id: 
 /* ---------- compose: invoice email or follow-up ---------- */
 async function copy(text: string, el?: HTMLTextAreaElement | HTMLInputElement | null) {
   try {
-    await navigator.clipboard.writeText(text)
+    // As plain text only, so the phone doesn't turn it into a link when it's pasted
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write) {
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": new Blob([text], { type: "text/plain" }) })])
+    } else await navigator.clipboard.writeText(text)
     return true
   } catch {
     el?.select()
@@ -215,12 +218,15 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
   const [attach, setAttach] = useState(true)
   const [busy, setBusy] = useState<Route | null>(null)
   const [note, setNote] = useState("")
+  const [done, setDone] = useState("")
   // Sending through the admin needs a confirmed email address (checked again by the database rules)
   const relay = !!settings?.relay && !isAdmin && me.emailVerified
   const mine = google.gmail === "ready"
   const preferred: Route = data.profile.sendVia === "admin" && relay ? "admin" : mine ? "send" : relay ? "admin" : "copy"
+  const copiedOnce = useRef(false)
   useEffect(() => {
     if (!inv) return
+    copiedOnce.current = false; setDone("")
     const t = kind === "invoice" ? invoiceEmailText(inv, data.profile) : reminderText(inv, data.profile)
     // Every emailed invoice gets its private link, so the pharmacy can view it, say it's paid or ask a question
     let token = inv.shareId
@@ -293,12 +299,18 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
       setBusy(null)
     }
   }
+  // Just the message: "To: …" at the start made iPhones paste the whole thing into Gmail as a link
+  // (%20 for every space). The address and subject have their own copy buttons.
   async function copyMessage() {
-    const ok = await copy(`To: ${to}\nSubject: ${subject}\n\n${body}`, document.getElementById("em-body") as HTMLTextAreaElement)
-    if (ok) {
-      record("copied", "Copied. Paste it into an email to send it.", true)
-      onClose()
-    } else setNote("Select the message and copy it yourself.")
+    const ok = await copy(body, document.getElementById("em-body") as HTMLTextAreaElement)
+    if (!ok) return setNote("Select the message and copy it yourself.")
+    if (!copiedOnce.current) { copiedOnce.current = true; record("copied", "Message copied ✓", true) }
+    setNote(""); setDone("Message copied. Paste it into a new email, then copy the address and subject with the buttons above.")
+  }
+  async function copyField(text: string, what: string, id: string) {
+    if (!text.trim()) return
+    const ok = await copy(text.trim(), document.getElementById(id) as HTMLInputElement)
+    if (ok) { setNote(""); setDone(`${what} copied.`) } else { setDone(""); setNote(`Select the ${what.toLowerCase()} and copy it yourself.`) }
   }
   function openEmailApp() {
     if (!to.trim()) return setNote(`Add the ${lingo(data.profile).place}’s email address first.`)
@@ -328,11 +340,11 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
             </DialogHeader>
             <div className="grid gap-3">
               <div className="grid gap-1.5">
-                <Label htmlFor="em-to" className="text-[12.5px] font-normal text-muted-foreground">To</Label>
+                <div className="flex items-center justify-between"><Label htmlFor="em-to" className="text-[12.5px] font-normal text-muted-foreground">To</Label><button type="button" className="tap text-[12.5px] font-medium text-brand-ink hover:underline" onClick={() => copyField(to, "Address", "em-to")}>Copy address</button></div>
                 <Input id="em-to" type="email" value={to} placeholder={lingo(data.profile).pharma ? "accounts@pharmacy.co.uk" : "accounts@company.co.uk"} onChange={(e) => setTo(e.target.value)} className="bg-field" />
               </div>
               <div className="grid gap-1.5">
-                <Label htmlFor="em-sub" className="text-[12.5px] font-normal text-muted-foreground">Subject</Label>
+                <div className="flex items-center justify-between"><Label htmlFor="em-sub" className="text-[12.5px] font-normal text-muted-foreground">Subject</Label><button type="button" className="tap text-[12.5px] font-medium text-brand-ink hover:underline" onClick={() => copyField(subject, "Subject", "em-sub")}>Copy subject</button></div>
                 <Input id="em-sub" value={subject} onChange={(e) => setSubject(e.target.value)} className="bg-field" />
               </div>
               <div className="grid gap-1.5">
@@ -355,10 +367,11 @@ export function EmailDialog({ req, onClose, onBack }: { req: { id: string; kind:
               </p>
             )}
             {note && <p role="alert" className="rounded-xl bg-warn-tint px-3 py-2.5 text-[12.5px] text-warn">{note}</p>}
+            {done && !note && <p role="status" className="rounded-xl bg-ok-tint px-3 py-2.5 text-[12.5px] text-ok-ink">{done}</p>}
             <DialogFooter className="flex-wrap gap-2">
-              <Button variant="ghost" onClick={onBack || onClose}>{onBack ? "Back" : "Cancel"}</Button>
+              <Button variant="ghost" onClick={onBack || onClose}>{onBack ? "Back" : copiedOnce.current ? "Done" : "Cancel"}</Button>
               <Button variant="outline" onClick={openEmailApp}><Mail /> Email app</Button>
-              <Button variant={v("copy")} onClick={copyMessage}><Copy /> Copy</Button>
+              <Button variant={v("copy")} onClick={copyMessage}><Copy /> Copy message</Button>
               {relay && <Button variant={v("admin")} disabled={!!busy} onClick={viaAdmin}><Inbox /> {busy === "admin" ? "Queueing…" : `Send from ${settings?.adminName || "admin"}’s email`}</Button>}
               {mine && <Button variant={v("send")} disabled={!!busy} onClick={sendNow}><Send /> {busy === "send" ? "Sending…" : "Send now"}</Button>}
             </DialogFooter>
