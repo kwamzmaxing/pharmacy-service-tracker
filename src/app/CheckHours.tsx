@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { fmtDate, money, type Shift } from "@/lib/model"
 import { logShift, placeName, shiftHours, shiftPay } from "@/lib/shifts"
 import { useApp } from "./ctx"
+import { BreakPicker } from "./BreakPicker"
 
 const hhmm = (s: string) => /^\d{2}:\d{2}$/.test(s)
 /** onLogged: called after the shift is in the log (Sella then offers to invoice it and rate the pharmacy). */
@@ -40,9 +41,9 @@ export function CheckHours({ shift, onClose, onLogged }: { shift: Shift | null; 
         <div className="grid grid-cols-2 gap-3">
           <div className="grid min-w-0 gap-1.5"><Label htmlFor="ch-start" className="text-[12.5px] font-normal text-muted-foreground">Started</Label><Input id="ch-start" type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} className="h-11 bg-field" /></div>
           <div className="grid min-w-0 gap-1.5"><Label htmlFor="ch-end" className="text-[12.5px] font-normal text-muted-foreground">Finished</Label><Input id="ch-end" type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} className="h-11 bg-field" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="ch-break" className="text-[12.5px] font-normal text-muted-foreground">Unpaid break (minutes)</Label><Input id="ch-break" inputMode="numeric" value={f.breakMins} onChange={(e) => setF({ ...f, breakMins: e.target.value.replace(/\D/g, "").slice(0, 3) })} className="h-11 bg-field" /></div>
           <div className="grid gap-1.5"><Label htmlFor="ch-rate" className="text-[12.5px] font-normal text-muted-foreground">{shift.pay === "hourly" ? "Rate per hour (£)" : "Pay for the shift (£)"}</Label><Input id="ch-rate" inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value.replace(/[^\d.]/g, "").slice(0, 8) })} className="h-11 bg-field" /></div>
         </div>
+        <BreakPicker id="ch-break" value={Number(f.breakMins) || 0} onChange={(n) => setF({ ...f, breakMins: String(n) })} />
         <div className="flex items-baseline justify-between rounded-xl bg-secondary px-4 py-3">
           <span className="text-[13px] text-muted-foreground">{valid ? `${Math.round(shiftHours(draft) * 100) / 100} hours` : "Check the times and rate"}</span>
           <span className="num font-display text-[22px] font-medium">{valid ? money(shiftPay(draft)) : "—"}</span>

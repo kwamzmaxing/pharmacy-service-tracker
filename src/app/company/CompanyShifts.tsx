@@ -18,6 +18,7 @@ import { BookingActions, BranchesPanel, FavouritesPanel, InvitePicker, RatePanel
 import type { Me } from "../ctx"
 import { Empty, Panel, Pill } from "../bits"
 import { Row } from "../BoardAdmin"
+import { BreakPicker } from "../BreakPicker"
 
 const L = ({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) => <Label htmlFor={htmlFor} className="text-[12.5px] font-normal text-muted-foreground">{children}</Label>
 const pay = (rate: number | null, type: "hourly" | "day") => (rate ? `${money(rate)}${type === "day" ? " for the day" : "/hr"}` : "Rate not set")
@@ -264,8 +265,8 @@ function SetupForm({ company, me, onSaved, onCancel }: { company: Company; me: M
               </Select></div>
             <div className="grid gap-1"><L htmlFor="e-st">Start</L><Input id="e-st" type="time" value={f.start} onChange={set("start")} className="h-11 bg-field" /></div>
             <div className="grid gap-1"><L htmlFor="e-en">Finish</L><Input id="e-en" type="time" value={f.end} onChange={set("end")} className="h-11 bg-field" /></div>
-            <div className="grid gap-1"><L htmlFor="e-br">Break (mins)</L><Input id="e-br" inputMode="numeric" value={f.breakMins} onChange={set("breakMins")} className="h-11 bg-field" /></div>
           </div>
+          <BreakPicker id="e-br" who="staff" className="mt-3" value={Number(f.breakMins) || 0} onChange={(n) => setF({ ...f, breakMins: String(n) })} />
           <p className="mt-3 text-[12.5px] text-muted-foreground">Filled in for each new shift, and you can change them for any one shift. Pharmacist shifts on KASA.Rx pay at least £{MIN_RATE} an hour. Shifts for technicians and dispensers are set when you post them.</p>
         </Panel>
 
@@ -375,7 +376,6 @@ function PostForm({ setup, branches, favs, onPosted }: { setup: Setup; branches:
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <div className="grid gap-1"><L htmlFor="p-st">Start</L><Input id="p-st" type="time" value={f.start} onChange={set("start")} className="h-11 bg-field" /></div>
           <div className="grid gap-1"><L htmlFor="p-en">Finish</L><Input id="p-en" type="time" value={f.end} onChange={set("end")} className="h-11 bg-field" /></div>
-          <div className="grid gap-1"><L htmlFor="p-br">Break (mins)</L><Input id="p-br" inputMode="numeric" value={f.breakMins} onChange={set("breakMins")} className="h-11 bg-field" /></div>
           <div className="grid gap-1"><L htmlFor="p-rate">Rate (£)</L><Input id="p-rate" inputMode="decimal" value={f.rate} onChange={set("rate")} className="h-11 bg-field" /></div>
           <div className="grid gap-1"><L htmlFor="p-rt">Paid</L>
             <Select value={f.rateType} onValueChange={(x) => setF({ ...f, rateType: x as "hourly" | "day" })}>
@@ -383,6 +383,7 @@ function PostForm({ setup, branches, favs, onPosted }: { setup: Setup; branches:
               <SelectContent><SelectItem value="hourly">per hour</SelectItem><SelectItem value="day">for the day</SelectItem></SelectContent>
             </Select></div>
         </div>
+        <BreakPicker id="p-br" who="staff" value={Number(f.breakMins) || 0} onChange={(n) => setF({ ...f, breakMins: String(n) })} />
         <div className="grid gap-3 sm:grid-cols-[1fr_2fr]">
           <div className="grid gap-1"><L htmlFor="p-pmr">PMR system (optional)</L>
             <Select value={f.pmr || "none"} onValueChange={(x) => setF({ ...f, pmr: x === "none" ? "" : x })}>

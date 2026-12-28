@@ -17,10 +17,10 @@ import { TrueRate } from "./TrueRate"
 import { useApp } from "./ctx"
 import { Chips, MoneyField } from "./bits"
 import { useLingo } from "./useLingo"
+import { BreakPicker } from "./BreakPicker"
 
 export type ShiftDraft = Partial<Shift> & { date: string }
 const OTHER = "__other"
-const BREAKS: [string, string][] = [["0", "None"], ["15", "15 min"], ["30", "30 min"], ["45", "45 min"], ["60", "1 hr"]]
 const REPEATS: [string, string][] = [["0", "Doesn’t repeat"], ["4", "Every week for 4 weeks"], ["8", "Every week for 8 weeks"], ["12", "Every week for 12 weeks"]]
 
 export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onClose: () => void }) {
@@ -168,10 +168,7 @@ export function ShiftDialog({ draft, onClose }: { draft: ShiftDraft | null; onCl
             <div className="grid min-w-0 gap-1.5"><Label htmlFor="sh-start" className="text-[12.5px] font-normal text-muted-foreground">Starts</Label><Input id="sh-start" type="time" className="h-11 w-full min-w-0 bg-field px-2 text-[14px]" value={f.start} onChange={(e) => set({ start: e.target.value })} /></div>
             <div className="grid min-w-0 gap-1.5"><Label htmlFor="sh-end" className="text-[12.5px] font-normal text-muted-foreground">Ends</Label><Input id="sh-end" type="time" className="h-11 w-full min-w-0 bg-field px-2 text-[14px]" value={f.end} onChange={(e) => set({ end: e.target.value })} /></div>
           </div>
-          <div className="grid gap-1.5">
-            <span className="text-[12.5px] text-muted-foreground">Unpaid break</span>
-            <Chips label="Unpaid break" value={String(f.breakMins)} options={BREAKS.some(([k]) => k === String(f.breakMins)) ? BREAKS : [...BREAKS, [String(f.breakMins), `${f.breakMins} min`]]} onChange={(v) => set({ breakMins: Number(v) })} />
-          </div>
+          <BreakPicker id="sh-break" value={f.breakMins} onChange={(n) => set({ breakMins: n })} />
           <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-end">
             <div className="grid gap-1.5">
               <span className="text-[12.5px] text-muted-foreground">Paid</span>
