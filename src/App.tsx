@@ -3,7 +3,7 @@ import { toast } from "sonner"
 import { onAuthStateChanged, type User } from "firebase/auth"
 import { logOut } from "@/lib/authService"
 import { disablePush, onPushTap } from "@/lib/push"
-import { CalendarDays, Calculator, ChartColumn, WifiOff, ChartPie, Ellipsis, ExternalLink, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck, WalletCards } from "lucide-react"
+import { CalendarDays, Calculator, Compass, UsersRound, ChartColumn, WifiOff, ChartPie, Ellipsis, ExternalLink, FileText, House, LogOut, MapPinned, MessageSquare, Newspaper, NotebookPen, Receipt, Settings as SettingsIcon, ShieldCheck, Store, Monitor, Moon, Sun, UserRound, UserRoundCheck, WalletCards } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -21,7 +21,7 @@ import { CompanyApp } from "@/app/company/CompanyApp"
 import { createCompany, getCompany, saveInvoice, type Company } from "@/lib/company"
 import { useTrips } from "@/app/useTrips"
 import { compactUI, openOnWeb } from "@/lib/compact"
-import { hiddenTabs, shows, tabLabel } from "@/lib/loadout"
+import { hiddenTabs, lingo, shows, tabLabel } from "@/lib/loadout"
 import { AppCtx, type AppApi, type AskOptions, type EmailKind, type LogMode, type Me, type Tab } from "@/app/ctx"
 import { ConfirmDialog, EmailDialog, FeedbackDialog, FollowUpDialog, InvoiceDialog } from "@/app/dialogs"
 import { AuthScreen } from "@/app/AuthScreen"
@@ -37,6 +37,7 @@ import { LogTab } from "@/app/LogTab"
 import { HomeTab } from "@/app/HomeTab"
 import { Welcome } from "@/app/Welcome"
 import { AccountantDialog } from "@/app/AccountantDialog"
+import { MentorDialog } from "@/app/MentorDialog"
 import { InvoicesTab } from "@/app/InvoicesTab"
 import { Coach } from "./app/Walkthrough"
 
@@ -54,12 +55,13 @@ const BoardTab = named(() => import("@/app/BoardTab"), "BoardTab")
 const WalletTab = named(() => import("@/app/WalletTab"), "WalletTab")
 const AdminTab = named(() => import("@/app/AdminTab"), "AdminTab")
 const BlogTab = named(() => import("@/app/BlogTab"), "BlogTab")
+const CareerTab = named(() => import("@/app/CareerTab"), "CareerTab")
 
-const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["wallet", "Compliance wallet"], ["log", "Log"], ["invoices", "Invoices"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
+const BASE_TABS: [Tab, string][] = [["home", "Home"], ["shifts", "My shifts"], ["board", "Find a shift"], ["wallet", "Compliance wallet"], ["log", "Log"], ["invoices", "Invoices"], ["expenses", "Expenses"], ["tax", "Tax"], ["budget", "Financial hub"], ["career", "My journey"], ["clients", "Pharmacies"], ["blog", "Blog"], ["account", "Settings"]]
 /** An icon for each section (the sidebar on computers, "More" on phones). */
 const ICONS: Partial<Record<Tab, React.ReactNode>> = {
   home: <House />, shifts: <CalendarDays />, board: <MapPinned />, wallet: <WalletCards />, log: <NotebookPen />, invoices: <FileText />, insights: <ChartColumn />, expenses: <Receipt />,
-  tax: <Calculator />, budget: <ChartPie />, clients: <Store />, blog: <Newspaper />, account: <SettingsIcon />, admin: <ShieldCheck />,
+  tax: <Calculator />, budget: <ChartPie />, career: <Compass />, clients: <Store />, blog: <Newspaper />, account: <SettingsIcon />, admin: <ShieldCheck />,
 }
 /** Pages without their own tab light up the tab they belong to. */
 const SECTION: Partial<Record<Tab, Tab>> = { summary: "invoices", services: "account" }
@@ -103,7 +105,7 @@ const MAIN_TABS: [Tab, string, React.ReactNode][] = [["home", "Home", <House />]
 function BottomNav({ tab, go, due, admin, profile }: { tab: Tab; go: (t: Tab) => void; due: number; admin: boolean; profile: Data["profile"] }) {
   const simple = compactUI()
   // The bar holds Home and the first three sections they use; the rest go under More
-  const order: [Tab, string, React.ReactNode][] = [...MAIN_TABS.slice(1), ["budget", "Financial hub", <ChartPie />], ["tax", "Tax", <Calculator />], ["board", "Find a shift", <MapPinned />], ["wallet", "Wallet", <WalletCards />], ["expenses", "Expenses", <Receipt />], ["clients", tabLabel(profile, "clients", "Pharmacies"), <Store />], ["blog", "Blog", <Newspaper />]]
+  const order: [Tab, string, React.ReactNode][] = [...MAIN_TABS.slice(1), ["budget", "Financial hub", <ChartPie />], ["tax", "Tax", <Calculator />], ["board", "Find a shift", <MapPinned />], ["wallet", "Wallet", <WalletCards />], ["career", "My journey", <Compass />], ["expenses", "Expenses", <Receipt />], ["clients", tabLabel(profile, "clients", "Pharmacies"), <Store />], ["blog", "Blog", <Newspaper />]]
   const visible = order.filter(([k]) => shows(profile, k) && !(simple && WEB_ONLY.includes(k)))
   const bar: [Tab, string, React.ReactNode][] = [MAIN_TABS[0], ...visible.slice(0, 3)]
   const hidden = hiddenTabs(profile).length
@@ -219,6 +221,7 @@ export default function App() {
   const [followOpen, setFollowOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [accountantOpen, setAccountantOpen] = useState(false)
+  const [mentorKind, setMentorKind] = useState<"mentee" | "mentor" | null>(null)
   const [theme, setThemeState] = useState<ThemePref>(themePref)
   const [resolvedTheme, setResolvedTheme] = useState<"dark" | "light">(() => resolveTheme(themePref()))
   const setTheme = useCallback((p: ThemePref) => { setThemeState(p); setResolvedTheme(applyTheme(p)) }, [])
@@ -541,6 +544,7 @@ export default function App() {
       showFollowUps: () => setFollowOpen(true),
       openFeedback: () => setFeedbackOpen(true),
       openAccountant: () => setAccountantOpen(true),
+      openMentor: (k: "mentee" | "mentor") => setMentorKind(k),
       logOut: () => leave("You’ve logged out."),
       accountDeleted: () => leave("Your account was deleted."),
     }
@@ -627,6 +631,7 @@ export default function App() {
                   <DropdownMenuItem onSelect={() => go("account")}><UserRound /> Settings</DropdownMenuItem>
                   {admin && <DropdownMenuItem onSelect={() => go("admin")}><ShieldCheck /> Admin</DropdownMenuItem>}
                   <DropdownMenuItem onSelect={() => setAccountantOpen(true)}><UserRoundCheck /> Talk to an accountant</DropdownMenuItem>
+                  {lingo(data.profile).pharma && <DropdownMenuItem onSelect={() => setMentorKind("mentee")}><UsersRound /> Find a mentor</DropdownMenuItem>}
                   <DropdownMenuItem onSelect={() => setFeedbackOpen(true)}><MessageSquare /> Send feedback</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="pb-1 text-xs font-normal text-muted-foreground">Appearance</DropdownMenuLabel>
@@ -684,6 +689,7 @@ export default function App() {
           {tab === "account" && <AccountTab />}
           {tab === "admin" && admin && <AdminTab />}
           {tab === "blog" && <BlogTab />}
+          {tab === "career" && <CareerTab />}
           </>}
           </Suspense>
         </main>
@@ -698,6 +704,7 @@ export default function App() {
       <FollowUpDialog open={followOpen} onClose={() => setFollowOpen(false)} onFollowUp={(id) => { setFollowOpen(false); setEmailReq({ id, kind: "followup", fromFollowUps: true }) }} onView={() => { setFollowOpen(false); go("invoices") }} />
       <FeedbackDialog open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
       <AccountantDialog open={accountantOpen} onClose={() => setAccountantOpen(false)} />
+      <MentorDialog kind={mentorKind} onClose={() => setMentorKind(null)} />
       {confirm}
       {toaster}
     </AppCtx.Provider>

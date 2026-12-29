@@ -5,7 +5,7 @@ import type { ConnStatus, GoogleArea } from "@/lib/google"
 import type { CalendarSync } from "./useCalendarSync"
 import type { ThemePref } from "@/lib/theme"
 
-export type Tab = "home" | "shifts" | "board" | "wallet" | "blog" | "log" | "summary" | "invoices" | "insights" | "expenses" | "tax" | "budget" | "clients" | "services" | "account" | "admin"
+export type Tab = "home" | "shifts" | "board" | "wallet" | "blog" | "log" | "summary" | "invoices" | "insights" | "expenses" | "tax" | "budget" | "career" | "clients" | "services" | "account" | "admin"
 export type LogMode = "service" | "hours" | "journey"
 export type EmailKind = "invoice" | "followup"
 export type Me = { uid: string; email: string; name: string; emailVerified: boolean; viaGoogle: boolean }
@@ -52,6 +52,8 @@ export type AppApi = {
   openFeedback: () => void
   /** "Talk to an accountant" form. */
   openAccountant: () => void
+  /** Ask for a mentor, or offer to be one. */
+  openMentor: (kind: "mentee" | "mentor") => void
   logOut: () => void
   accountDeleted: () => void
   /** Connection state of this person's Google services on this device. */

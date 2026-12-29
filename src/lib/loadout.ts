@@ -7,8 +7,10 @@ import type { Tab } from "@/app/ctx"
 export const HIDEABLE: { tab: Tab; label: string }[] = [
   { tab: "shifts", label: "My shifts" }, { tab: "board", label: "Find a shift" }, { tab: "wallet", label: "Compliance wallet" }, { tab: "log", label: "Log" },
   { tab: "invoices", label: "Invoices" }, { tab: "expenses", label: "Expenses" }, { tab: "tax", label: "Tax" },
-  { tab: "budget", label: "Financial hub" }, { tab: "clients", label: "Pharmacies" }, { tab: "blog", label: "Blog" },
+  { tab: "budget", label: "Financial hub" }, { tab: "career", label: "My journey" }, { tab: "clients", label: "Pharmacies" }, { tab: "blog", label: "Blog" },
 ]
+/** Sections added after people had picked theirs: shown unless switched off ("-tab" in the list remembers that). */
+const ADDED_LATER = ["wallet", "career"] as const
 const ALL = HIDEABLE.map((h) => h.tab)
 
 export const ROLES: { role: Role; label: string; sub: string }[] = [
@@ -47,6 +49,8 @@ export function sectionsFor(role: Role, goals: Goal[]): string[] | undefined {
   for (const g of GOALS) if (goals.includes(g.goal) && (!g.pharmacy || role !== "money")) g.tabs.forEach((t) => tabs.add(t))
   // The blog is pharmacy news and guides
   if (role !== "money") tabs.add("blog")
+  // Everyone gets My journey, the career and life planner
+  tabs.add("career")
   // The compliance wallet is a locum's documents: not for pharmacy owners and employers
   if (role === "owner") tabs.delete("wallet")
   if (!tabs.size) tabs.add("budget")
@@ -62,19 +66,21 @@ export function shows(p: Pick<Profile, "sections">, tab: Tab): boolean {
   // The compliance wallet came after some people picked their sections: it shows for anyone with Find a shift,
   // until they switch it off (which saves a list without it, with "-wallet" to remember that)
   if (t === "wallet" && !p.sections.includes("wallet") && !p.sections.includes("-wallet")) return p.sections.includes("board")
+  // My journey (the career planner) came later too: it shows for everyone until they switch it off
+  if (t === "career" && !p.sections.includes("career")) return !p.sections.includes("-career")
   return p.sections.includes(t)
 }
 export const hiddenTabs = (p: Pick<Profile, "sections">) => ALL.filter((t) => !shows(p, t))
 
 /** Show or hide one section. Showing all of them goes back to "everything". */
 export function toggleSection(p: Profile, tab: Tab, on: boolean) {
-  const cur = new Set(ALL.filter((t) => !p.sections || p.sections.includes(t)))
+  const cur = new Set(ALL.filter((t) => !p.sections || p.sections.includes(t) || (t === "career" && shows(p, t))))
   if (on) cur.add(tab); else cur.delete(tab)
-  // "-wallet" remembers they switched the compliance wallet off (see shows)
-  const walletOff = tab === "wallet" ? !on : !!p.sections?.includes("-wallet")
+  // "-wallet" and "-career" remember they switched those off (see shows)
+  const off = ADDED_LATER.filter((x) => (tab === x ? !on : !!p.sections?.includes("-" + x)) && !cur.has(x)).map((x) => "-" + x)
   const list: string[] = ALL.filter((t) => cur.has(t))
   if (cur.size === ALL.length) delete p.sections
-  else p.sections = walletOff && !cur.has("wallet") ? [...list, "-wallet"] : list
+  else p.sections = [...list, ...off]
 }
 
 /** Words that change for people outside pharmacy: who they work for. */

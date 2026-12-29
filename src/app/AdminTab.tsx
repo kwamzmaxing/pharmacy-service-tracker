@@ -13,6 +13,8 @@ import { AccountHolders } from "./AccountHolders"
 import { listAccounts, type Account } from "@/lib/accounts"
 import { clearError, listErrors, type ErrorReport } from "@/lib/errors"
 import { applyRetention } from "@/lib/retention"
+import { cn } from "@/lib/utils"
+import { listMentorRequests, setMentorStatus, sharedTopics, type MentorRequest, type MentorStatus } from "@/lib/mentor"
 import { listRequests, markEmailed, requestEmail, setRequestStatus, type AccountantRequest, type RequestStatus } from "@/lib/accountant"
 import { CONTACT_EMAIL, SEND_AS } from "./brand"
 import { Empty, Field, Panel } from "./bits"
@@ -188,6 +190,7 @@ export function AdminTab() {
       <AccountHolders people={people} accounts={accounts} loading={loading} onChanged={reload} />
 
       <AccountantPanel />
+      <MentorPanel />
 
       <ErrorsPanel />
 
@@ -347,6 +350,58 @@ function AccountantPanel() {
               {r.details && <p className="mt-1 whitespace-pre-line">{r.details}</p>}
             </li>
           ))}
+        </ul>
+      )}
+    </Panel>
+  )
+}
+
+/** Mentoring requests: people asking for a mentor and people offering to be one, paired by hand. */
+const MENTOR_STATUS: [MentorStatus, string][] = [["new", "New"], ["contacted", "Contacted"], ["paired", "Paired"], ["closed", "Closed"]]
+function MentorPanel() {
+  const [list, setList] = useState<MentorRequest[] | null>(null)
+  const [side, setSide] = useState<"mentee" | "mentor">("mentee")
+  const load = useCallback(() => listMentorRequests().then(setList).catch(() => setList([])), [])
+  useEffect(() => { load() }, [load])
+  const of = (k: "mentee" | "mentor") => (list || []).filter((r) => r.kind === k)
+  const waiting = (k: "mentee" | "mentor") => of(k).filter((r) => r.status === "new" || r.status === "contacted")
+  const shown = of(side)
+  const others = waiting(side === "mentee" ? "mentor" : "mentee")
+  return (
+    <Panel title="Mentoring requests" aside={list ? `${waiting("mentee").length} waiting for a mentor · ${waiting("mentor").length} mentors available` : undefined}>
+      <p className="mb-3 max-w-[64ch] text-[12.5px] text-muted-foreground">
+        Pair people by hand: check a mentor’s GPhC number on the public register first, then email both to introduce them and set both to Paired. Everyone here agreed to their name and contact details being shared with the person they’re paired with.
+      </p>
+      <div className="mb-3 flex gap-1.5">
+        {([["mentee", `Want a mentor (${of("mentee").length})`], ["mentor", `Offering to mentor (${of("mentor").length})`]] as const).map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={side === k} onClick={() => setSide(k)} className={cn("rounded-full px-3.5 py-1.5 text-[13px] font-medium", side === k ? "bg-foreground text-background" : "bg-secondary text-muted-foreground")}>{l}</button>
+        ))}
+      </div>
+      {!list ? <p className="text-[13px] text-muted-foreground">Loading…</p> : !shown.length ? (
+        <Empty title="None yet">{side === "mentee" ? "When someone asks for a mentor, it appears here." : "When someone offers to mentor, it appears here."}</Empty>
+      ) : (
+        <ul className="grid gap-3">
+          {shown.map((r) => {
+            const matches = r.status === "new" || r.status === "contacted" ? others.map((o) => ({ o, n: sharedTopics(r, o).length })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 3) : []
+            return (
+              <li key={r.uid} className="rounded-xl bg-secondary/60 p-4 text-[13px]">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold">{r.name}</div>
+                    <div className="break-all text-[12.5px] text-muted-foreground">{r.email}{r.phone ? ` · ${r.phone}` : ""} · prefers {r.contactBy === "either" ? "email or phone" : r.contactBy}{r.area ? ` · ${r.area}` : ""}</div>
+                    <div className="text-[12px] text-muted-foreground">{r.stage}{r.gphc ? ` · GPhC ${r.gphc}` : ""} · sent {when(r.at)}</div>
+                  </div>
+                  <select aria-label={`Status for ${r.name}`} value={r.status} onChange={async (e) => { const v = e.target.value as MentorStatus; try { await setMentorStatus(r.uid, v); load() } catch { toast.error("Couldn’t update it.") } }}
+                    className="h-8 rounded-full border border-border bg-background px-3 text-[12.5px]">
+                    {MENTOR_STATUS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </div>
+                <p className="mt-2"><span className="text-muted-foreground">{r.kind === "mentor" ? "Can help with:" : "Wants help with:"}</span> {r.topics.join(", ")}</p>
+                {r.details && <p className="mt-1 whitespace-pre-line">{r.details}</p>}
+                {matches.length > 0 && <p className="mt-2 text-[12.5px] text-muted-foreground">Shares topics with: {matches.map((x) => `${x.o.name} (${x.n})`).join(", ")}</p>}
+              </li>
+            )
+          })}
         </ul>
       )}
     </Panel>

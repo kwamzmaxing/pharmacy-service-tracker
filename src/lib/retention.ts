@@ -35,6 +35,10 @@ export async function applyRetention(): Promise<number> {
   jobs.push(getDocs(collection(db, "accountantRequests")).then((s) => Promise.all(s.docs
     .filter((d) => d.data().status !== "new" && older(d.data().emailedAt || d.data().at, RETENTION.requestsDays))
     .map((d) => drop("accountantRequests", d.id)))).then(() => {}))
+  // Mentoring requests: closed ones go after the same time as accountant requests
+  jobs.push(getDocs(collection(db, "mentorRequests")).then((s) => Promise.all(s.docs
+    .filter((d) => d.data().status === "closed" && older(d.data().at, RETENTION.requestsDays))
+    .map((d) => drop("mentorRequests", d.id)))).then(() => {}))
   const cutoff = before(RETENTION.boardDays).slice(0, 10)
   jobs.push(getDocs(query(collection(db, "boardShifts"), where("date", "<", cutoff))).then((s) => Promise.all(s.docs.map(async (d) => {
     const apps = await getDocs(query(collection(db, "boardInterests"), where("shiftId", "==", d.id))).catch(() => null)

@@ -129,6 +129,23 @@ service cloud.firestore {
       allow delete: if me(uid) || isAdmin();
     }
 
+    // Mentoring requests: one per person (the document is their user ID), asking for a mentor or offering to
+    // be one. Only they and the admin can read it; they can send, update or withdraw it; the admin sets the status.
+    match /mentorRequests/{uid} {
+      function validMentor() {
+        let r = request.resource.data;
+        return r.keys().hasOnly(['uid', 'kind', 'name', 'email', 'phone', 'contactBy', 'stage', 'gphc', 'area', 'topics', 'details', 'consent', 'status', 'at'])
+          && r.uid == uid && r.email == request.auth.token.email && r.consent == true && r.kind in ['mentee', 'mentor']
+          && str(r.name, 120) && r.name.size() > 0 && str(r.phone, 40) && r.contactBy in ['email', 'phone', 'either']
+          && str(r.stage, 60) && str(r.gphc, 7) && (r.gphc == '' || r.gphc.matches('[0-9]{7}')) && str(r.area, 80)
+          && r.topics is list && r.topics.size() <= 12 && str(r.details, 2000) && str(r.at, 40);
+      }
+      allow read: if me(uid) || isAdmin();
+      allow create, update: if me(uid) && validMentor() && request.resource.data.status == 'new';
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if me(uid) || isAdmin();
+    }
+
     // Invoice links (kasarx.co.uk/i/<token>): a copy of one invoice the locum shares with a pharmacy.
     // Anyone with the exact, unguessable link can read that one invoice; nobody can list them except
     // the locum's own. The pharmacy can only add notes ("opened", "paid", a question) underneath.

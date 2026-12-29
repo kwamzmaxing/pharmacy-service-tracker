@@ -88,6 +88,8 @@ export type Profile = {
   rated?: Record<string, string>
   /** Hide Sella the owl on Home. */
   sellaOff?: boolean
+  /** My journey: where they'd like to be, and the milestones on the way (lib/career.ts). Private to them. */
+  career?: Career
   /** The getting-started walkthrough (lib/walkthrough.ts): whether it's open, the step it's on, steps marked
    *  done or skipped by hand, and whether they've hidden it from Home. */
   tour?: { running?: boolean; at?: string; done?: string[]; skipped?: string[]; hidden?: boolean }
@@ -213,6 +215,22 @@ export type OtherIncome = { id: string; date: string; amount: number; kind: Inco
  * is tight, goals higher up the list are funded first.
  */
 /** `rate`: the yearly interest rate (AER, %) of the account it's saved in, if they give one. */
+/** My journey (the career and life planner). */
+export type MilestoneArea = "career" | "learning" | "money" | "life"
+export type MilestoneStep = { id: string; text: string; done: boolean }
+export type Milestone = {
+  id: string; title: string; area: MilestoneArea
+  /** Target month, YYYY-MM (optional). */
+  by?: string
+  steps: MilestoneStep[]
+  notes?: string
+  /** A savings goal in the Financial hub that pays for it. */
+  goalId?: string
+  /** When it was reached, YYYY-MM-DD. */
+  done?: string
+  created: string
+}
+export type Career = { vision?: string; milestones: Milestone[] }
 export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; rate?: number; history?: GoalPayment[] }
 export type GoalPayment = { id: string; ym: string; amount: number }
 /**
@@ -610,6 +628,27 @@ export function newData(name = ""): Data {
   profile.accountName = name
   return { shifts: [], shiftCal: normShiftCal(null), budget: defaultBudget(), services: STD_SERVICES(), clients: [], journeys: [], expenses: [], entries: [], invoices: [], bankTxns: [], profile, meta: { ratesV: "d1", mileage: 1, clients: 1 } }
 }
+const AREAS: MilestoneArea[] = ["career", "learning", "money", "life"]
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "")
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normCareer(raw: any): Career {
+  const c = raw && typeof raw === "object" ? raw : {}
+  const ms: Milestone[] = (Array.isArray(c.milestones) ? c.milestones : [])
+    .filter((m: unknown) => m && typeof m === "object" && typeof (m as Milestone).id === "string" && str((m as Milestone).title, 120).trim())
+    .slice(0, 60)
+    .map((m: Milestone) => ({
+      id: m.id, title: str(m.title, 120), area: AREAS.includes(m.area) ? m.area : "career",
+      ...(/^\d{4}-\d{2}$/.test(m.by || "") ? { by: m.by } : {}),
+      steps: (Array.isArray(m.steps) ? m.steps : []).filter((x) => x && typeof x.id === "string" && str(x.text, 200).trim()).slice(0, 30)
+        .map((x) => ({ id: x.id, text: str(x.text, 200), done: x.done === true })),
+      ...(str(m.notes, 2000) ? { notes: str(m.notes, 2000) } : {}),
+      ...(typeof m.goalId === "string" && m.goalId ? { goalId: m.goalId } : {}),
+      ...(/^\d{4}-\d{2}-\d{2}$/.test(m.done || "") ? { done: m.done } : {}),
+      created: str(m.created, 40),
+    }))
+  return { ...(str(c.vision, 1500) ? { vision: str(c.vision, 1500) } : {}), milestones: ms }
+}
+
 /** Fill in anything missing, so old back-ups and older saved data still load. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalize(raw: any): Data {
@@ -621,6 +660,7 @@ export function normalize(raw: any): Data {
   if (profile.sections !== undefined && !Array.isArray(profile.sections)) delete profile.sections
   if (Array.isArray(profile.sections)) profile.sections = profile.sections.filter((x) => typeof x === "string")
   if (!profile.billToName && meta.pharmacyName) profile.billToName = meta.pharmacyName
+  if (profile.career !== undefined) profile.career = normCareer(profile.career)
   const invoices: Invoice[] = (Array.isArray(d.invoices) ? d.invoices : []).map((i: Invoice) => ({
     ...i, reminders: i.reminders || [], to: i.to || { name: "", address: "", email: "" },
     from: i.from || ({} as Invoice["from"]), pay: i.pay || ({} as Invoice["pay"]), lines: i.lines || [],

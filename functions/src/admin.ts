@@ -68,7 +68,7 @@ export const setAccountKind = onCall({ region: REGION, maxInstances: 3 }, async 
 async function wipe(uid: string) {
   const store = db()
   const refs: DocumentReference[] = [
-    "users", "companies", "verifications", "boardAlerts", "pushTokens", "outboxQuota", "accountantRequests", "accountTypes",
+    "users", "companies", "verifications", "boardAlerts", "pushTokens", "outboxQuota", "accountantRequests", "mentorRequests", "accountTypes",
     "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "employerLookups", "employerSetups", "wallet", "walletMail",
   ].map((c) => store.doc(`${c}/${uid}`))
   const queries: [string, string][] = [
