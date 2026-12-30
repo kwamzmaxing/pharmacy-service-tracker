@@ -84,6 +84,15 @@ jobs:
               with urllib.request.urlopen(req) as r:
                   apps = json.load(r).get("data", [])
                   print("::notice::Apple accepted the key." + (f" App found: {apps[0]['attributes']['name']}." if apps else " But no app with bundle ID uk.co.kasarx.web is visible to it."))
+              # What Apple has switched on for each identifier (read-only), so a signing failure says what's missing
+              for bid in ["uk.co.kasarx.web", "uk.co.kasarx.web.widget", "uk.co.kasarx.web.watchkitapp"]:
+                  q = urllib.request.Request(f"https://api.appstoreconnect.apple.com/v1/bundleIds?filter[identifier]={bid}&include=bundleIdCapabilities&limit=5", headers={"Authorization": "Bearer " + token})
+                  with urllib.request.urlopen(q) as r:
+                      d = json.load(r)
+                  ids = [x for x in d.get("data", []) if x["attributes"]["identifier"] == bid]
+                  caps = sorted({x["attributes"].get("capabilityType", "?") for x in d.get("included", []) if x["type"] == "bundleIdCapabilities"})
+                  groups = [f"{x['attributes'].get('capabilityType')}={[(o.get('key'), [v.get('key') for v in o.get('options', []) if v.get('enabled')]) for o in (x['attributes'].get('settings') or [])]}" for x in d.get("included", []) if x["type"] == "bundleIdCapabilities" and x["attributes"].get("settings")]
+                  print(f"::notice::{bid}: {'registered' if ids else 'NOT registered'}; platform {ids[0]['attributes'].get('platform') if ids else '-'}; capabilities {', '.join(caps) or 'none'}" + (f"; settings {groups}" if groups else ""))
           except urllib.error.HTTPError as e:
               body = e.read().decode()
               try:
@@ -137,7 +146,11 @@ jobs:
           codesign --force --sign - --entitlements ios/App/App/App.entitlements "$APP"
           # 2. Sign for App Store distribution (Apple's cloud signing, using the Admin key) and package it
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist ios/ExportOptions.plist \
-            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" || {
+            echo "::group::Xcode signing log (why signing failed)"
+            for f in $(ls -d "$TMPDIR"/*.xcdistributionlogs 2>/dev/null); do grep -hiE "error|entitlement|capabilit|profile|not (supported|enabled|permitted)" "$f"/IDEDistribution*.log | grep -v "^\s*$" | tail -60; done
+            echo "::endgroup::"
+            exit 1; }
           IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
           # 3. Check the signed app still has Sign in with Apple before anything is uploaded
           mkdir -p "$RUNNER_TEMP/check" && unzip -q -o "$IPA" -d "$RUNNER_TEMP/check"
