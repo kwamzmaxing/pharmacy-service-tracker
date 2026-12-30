@@ -220,7 +220,10 @@ export type OtherIncome = { id: string; date: string; amount: number; kind: Inco
 export type LifeArea = "health" | "career" | "relationships" | "growth" | "money" | "life"
 export type Check = { id: string; text: string; done: boolean }
 /** A measurable target: from `start` to `target`, in `unit` (e.g. 0 to 10 kg, 0 to 5 courses). `log` keeps each update. */
-export type Measure = { unit: string; start: number; target: number; now: number; log: { d: string; v: number }[] }
+export type Measure = { unit: string; start: number; target: number; now: number; log: { d: string; v: number }[]; /** Filled in from Apple Health (kg) */ health?: "weight" }
+/** Apple Health figures a habit can be filled in from (src/lib/apple.ts). */
+export const HEALTH_METRICS = ["steps", "sleep", "exercise", "mindful", "water", "workout"] as const
+export type HealthMetric = (typeof HEALTH_METRICS)[number]
 export type Goal = {
   id: string; title: string; area: LifeArea
   /** A subgoal of another goal. */
@@ -280,6 +283,8 @@ export type Habit = {
   /** Ask for a note when it's ticked, kept per day. */
   withNotes?: boolean
   notes?: Record<string, string>
+  /** Filled in from Apple Health, in the iPhone app. */
+  health?: HealthMetric
 }
 /** Time set aside in the calendar. `gcal`: its event in Google Calendar, once added. */
 export type BlockRepeat = "daily" | "weekdays" | "weekly"
@@ -728,7 +733,7 @@ export function normPlan(raw: any): Plan {
     return {
       id: m.id, title: str(m.title, 120), area: areaOf(m.area), ...opt("parentId", m.parentId), ...(str(m.why, 500).trim() ? { why: str(m.why, 500) } : {}),
       ...(isMonth(m.by) ? { by: m.by } : {}),
-      ...(ms && str(ms.unit, 30).trim() && num(ms.target) !== num(ms.start) ? { measure: { unit: str(ms.unit, 30), start: num(ms.start), target: num(ms.target), now: num(ms.now), log: (Array.isArray(ms.log) ? ms.log : []).filter((x: { d?: unknown }) => x && isDay(x.d)).slice(-120).map((x: { d: string; v: unknown }) => ({ d: x.d, v: num(x.v) })) } } : {}),
+      ...(ms && str(ms.unit, 30).trim() && num(ms.target) !== num(ms.start) ? { measure: { unit: str(ms.unit, 30), start: num(ms.start), target: num(ms.target), now: num(ms.now), log: (Array.isArray(ms.log) ? ms.log : []).filter((x: { d?: unknown }) => x && isDay(x.d)).slice(-120).map((x: { d: string; v: unknown }) => ({ d: x.d, v: num(x.v) })), ...(ms.health === "weight" ? { health: "weight" as const } : {}) } } : {}),
       steps: checks(m.steps, 30), ...(str(m.notes, 2000) ? { notes: str(m.notes, 2000) } : {}), ...opt("goalId", m.goalId),
       ...(isDay(m.done) ? { done: m.done } : {}), ...(typeof m.shareId === "string" && /^[A-Za-z0-9]{10,40}$/.test(m.shareId) ? { shareId: m.shareId } : {}), created: str(m.created, 40),
     }
@@ -765,6 +770,8 @@ export function normPlan(raw: any): Plan {
       ...(reminders.length ? { reminders } : {}),
       ...(Number.isInteger(x.streakGoal) && x.streakGoal >= 2 && x.streakGoal <= 1000 ? { streakGoal: x.streakGoal } : {}),
       ...(x.withNotes === true ? { withNotes: true } : {}), ...(Object.keys(notes).length ? { notes } : {}),
+      // Steps, sleep and the like only for number habits; a workout only for done-or-not ones
+      ...(HEALTH_METRICS.includes(x.health) && (x.health === "workout" ? kind === "check" && !(Number.isInteger(x.times) && x.times >= 2) : kind === "number") ? { health: x.health as HealthMetric } : {}),
     }
   })
   const blocks: TimeBlock[] = objs(c.blocks, 300).filter((x) => str(x.title, 120).trim() && isDay(x.date) && isTime(x.start) && isTime(x.end) && x.end > x.start)

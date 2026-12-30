@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSHealthShareUsageDescription</key>
+	<string>KASA.Rx reads the Health figures you choose (like steps, sleep or weight) to fill in the habits and goals you link to them. It never changes your Health data.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>KASA Rx uses the camera so you can take a photo of a receipt for your expenses.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

@@ -140,6 +140,20 @@ The iPhone app is the same KASA.Rx, packaged with Capacitor (`capacitor.config.t
 - GitHub → **Actions → iPhone app (TestFlight) → Run workflow**. About 15–25 minutes, then Apple processes it (usually 5–30 minutes).
 - **App Store Connect → your app → TestFlight**: add yourself (and up to 100 people with App Store Connect access) to an **Internal Testing** group; they install it with Apple's **TestFlight** app. Testers outside your team go in an **External Testing** group, which Apple reviews first (Beta App Review).
 
+### Widgets, Apple Watch and Apple Health
+
+The iPhone app includes Home Screen and Lock Screen widgets (`ios/App/KasaWidget`), an Apple Watch app (`ios/App/KasaWatch`) and Apple Health reading (`ios/App/App/KasaNativePlugin.swift`; web side `src/lib/apple.ts`). The widgets read today's plan from an App Group the app writes to; the watch gets it over WatchConnectivity. Ticks made on either are applied the next time the app opens.
+
+The build signs them with Apple's cloud signing, which normally registers what's needed by itself. If the build stops with a message about the App Group, Apple Health or a missing App ID, set it up once in **Apple Developer → Certificates, Identifiers & Profiles → Identifiers**:
+
+1. **App Groups → +** : `group.uk.co.kasarx.web` (description `KASA.Rx`).
+2. **App IDs → `uk.co.kasarx.web`**: tick **App Groups** (Configure → choose `group.uk.co.kasarx.web`) and **HealthKit**. Save.
+3. **App IDs → +** : `uk.co.kasarx.web.widget` with **App Groups** (`group.uk.co.kasarx.web`); and `uk.co.kasarx.web.watchkitapp` (no extra capabilities).
+
+Then run the workflow again. To check a build without uploading it, untick **Upload to TestFlight** when running it.
+
+Before an App Store release (not needed for TestFlight internal testers): **App Store Connect → your app → App Privacy** should list **Health & Fitness** data (used for app functionality, linked to the person), because the figures someone links to a habit are saved with their account.
+
 ## Reading receipts with AI (Claude)
 
 The “Read receipt” button sends a receipt photo to a small server function (`functions/`, Google Cloud, London),

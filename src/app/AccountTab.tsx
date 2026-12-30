@@ -21,7 +21,7 @@ import { useApp } from "./ctx"
 import { CompanyFields } from "./CompanyFields"
 import { InstallApp } from "./InstallApp"
 import { isNative } from "@/lib/native"
-import { LockPanel, NotificationsPanel } from "./DevicePanels"
+import { ApplePanel, LockPanel, NotificationsPanel } from "./DevicePanels"
 import { AreaField, Chips, Field, Panel, Pill } from "./bits"
 import { SpreadsheetImportDialog } from "./SpreadsheetImport"
 import { SectionsPanel } from "./SectionsPanel"
@@ -238,6 +238,7 @@ export function AccountTab() {
       <LockPanel />
 
       <NotificationsPanel />
+      <ApplePanel />
 
       <Panel title="Appearance">
         <Chips<ThemePref> label="Appearance" value={theme} onChange={setTheme} options={[["dark", "Dark"], ["light", "Light"], ["system", "Match my device"]]} />

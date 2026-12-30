@@ -7,23 +7,82 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		20CFCD827F538EAE3E08389C /* KasaShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38786E4175417EF4CA51EDA /* KasaShared.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		432EF5A708AE3CE4C2FAE558 /* KasaShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38786E4175417EF4CA51EDA /* KasaShared.swift */; };
+		4B5A0000000000000000A001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4B5A0000000000000000A002 /* GoogleService-Info.plist */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
-		4B5A0000000000000000A001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4B5A0000000000000000A002 /* GoogleService-Info.plist */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
 		504EC30D1FED79650016851F /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30B1FED79650016851F /* Main.storyboard */; };
 		504EC30F1FED79650016851F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 504EC30E1FED79650016851F /* Assets.xcassets */; };
 		504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 504EC3101FED79650016851F /* LaunchScreen.storyboard */; };
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
+		5888F7CBAD7413C518C24B07 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C117BFC8547F68206D5DF17 /* MainViewController.swift */; };
+		7980624A97A3784DF8A3BE83 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3A8321171EF321D0145E54EB /* Foundation.framework */; };
+		7CB13A7D19BBF281E8B73D13 /* KasaShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38786E4175417EF4CA51EDA /* KasaShared.swift */; };
+		863B11021316B1162EEDB218 /* KasaNativePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A9777FD2859D0B96CBA1E5C /* KasaNativePlugin.swift */; };
+		89FF632A142068CCB1B5A60E /* KasaWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E140950024994D9240592F4 /* KasaWatchApp.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
+		A1FEC62F62944E12CE46705F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CECC30A056924244AAE91EC1 /* Assets.xcassets */; };
+		BD1EFA9AE21DB3EA0C5A796C /* KasaWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = F39E77F8124FDFFF2E76FCF7 /* KasaWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		D3C09794157F70461CE8D7B6 /* KasaWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B13DFF4F3A89E384AF29D585 /* KasaWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DA26B98C5240249AF18BAB9B /* KasaWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B47A89E286D0500DAA59E4E /* KasaWidget.swift */; };
+		E3525DFE295C2F7A2ACD4D2B /* WatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFD5696A7282540B841CFD07 /* WatchLink.swift */; };
+		FE7AE0CE9B415292E3C47B81 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 46255D360AC41E7995B7C885 /* Foundation.framework */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		C585BD1919C2DABC940C3ED6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 7FAFF378ADFC501004F51B82;
+			remoteInfo = KasaWidget;
+		};
+		E7DDD7AD976440B509A675EF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0D707F8E13AE3CF5EEE4172D;
+			remoteInfo = KasaWatch;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		07B458AB94D833DE521570E9 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				BD1EFA9AE21DB3EA0C5A796C /* KasaWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8DBF841EA22ECAA5DE62C8B3 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				D3C09794157F70461CE8D7B6 /* KasaWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
-		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
+		3A8321171EF321D0145E54EB /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
+		3B47A89E286D0500DAA59E4E /* KasaWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KasaWidget.swift; sourceTree = "<group>"; };
+		3E140950024994D9240592F4 /* KasaWatchApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KasaWatchApp.swift; sourceTree = "<group>"; };
+		46255D360AC41E7995B7C885 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/WatchOS.platform/Developer/SDKs/WatchOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		4B5A0000000000000000A002 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		4B5A0000000000000000A003 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		504EC30C1FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
@@ -31,8 +90,18 @@
 		504EC3111FED79650016851F /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
+		5C117BFC8547F68206D5DF17 /* MainViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		7354E182B7C742CE72D231F8 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		8A9777FD2859D0B96CBA1E5C /* KasaNativePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KasaNativePlugin.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
+		AB5E5603D75FC6C78D658A62 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AFD5696A7282540B841CFD07 /* WatchLink.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WatchLink.swift; sourceTree = "<group>"; };
+		B13DFF4F3A89E384AF29D585 /* KasaWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = KasaWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B38786E4175417EF4CA51EDA /* KasaShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KasaShared.swift; sourceTree = "<group>"; };
+		CECC30A056924244AAE91EC1 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F0BE307E1358E82EA04F79D0 /* KasaWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = KasaWidget.entitlements; sourceTree = "<group>"; };
+		F39E77F8124FDFFF2E76FCF7 /* KasaWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = KasaWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -44,15 +113,52 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		78CCB38A95CF5349065F640E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FE7AE0CE9B415292E3C47B81 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F7BB95841923FB1380798461 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7980624A97A3784DF8A3BE83 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		020403080019F9797EEB721F /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				93FA3AB5136248166AF0CD8F /* iOS */,
+				47CB8A0CD6AB74C572FC653B /* watchOS */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		47CB8A0CD6AB74C572FC653B /* watchOS */ = {
+			isa = PBXGroup;
+			children = (
+				46255D360AC41E7995B7C885 /* Foundation.framework */,
+			);
+			name = watchOS;
+			sourceTree = "<group>";
+		};
 		504EC2FB1FED79650016851F = {
 			isa = PBXGroup;
 			children = (
 				958DCC722DB07C7200EA8C5F /* debug.xcconfig */,
 				504EC3061FED79650016851F /* App */,
 				504EC3051FED79650016851F /* Products */,
+				F470F67647E9C802BC591F32 /* Shared */,
+				020403080019F9797EEB721F /* Frameworks */,
+				E336D09845C38D59D11515F6 /* KasaWidget */,
+				F4209084F5F5A105660B089E /* KasaWatch */,
 			);
 			sourceTree = "<group>";
 		};
@@ -60,6 +166,8 @@
 			isa = PBXGroup;
 			children = (
 				504EC3041FED79650016851F /* App.app */,
+				B13DFF4F3A89E384AF29D585 /* KasaWidget.appex */,
+				F39E77F8124FDFFF2E76FCF7 /* KasaWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -78,13 +186,72 @@
 				504EC3131FED79650016851F /* Info.plist */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
+				8A9777FD2859D0B96CBA1E5C /* KasaNativePlugin.swift */,
+				AFD5696A7282540B841CFD07 /* WatchLink.swift */,
+				5C117BFC8547F68206D5DF17 /* MainViewController.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		93FA3AB5136248166AF0CD8F /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				3A8321171EF321D0145E54EB /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		E336D09845C38D59D11515F6 /* KasaWidget */ = {
+			isa = PBXGroup;
+			children = (
+				3B47A89E286D0500DAA59E4E /* KasaWidget.swift */,
+				7354E182B7C742CE72D231F8 /* Info.plist */,
+				F0BE307E1358E82EA04F79D0 /* KasaWidget.entitlements */,
+			);
+			name = KasaWidget;
+			path = KasaWidget;
+			sourceTree = "<group>";
+		};
+		F4209084F5F5A105660B089E /* KasaWatch */ = {
+			isa = PBXGroup;
+			children = (
+				3E140950024994D9240592F4 /* KasaWatchApp.swift */,
+				CECC30A056924244AAE91EC1 /* Assets.xcassets */,
+				AB5E5603D75FC6C78D658A62 /* Info.plist */,
+			);
+			name = KasaWatch;
+			path = KasaWatch;
+			sourceTree = "<group>";
+		};
+		F470F67647E9C802BC591F32 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B38786E4175417EF4CA51EDA /* KasaShared.swift */,
+			);
+			name = Shared;
+			path = Shared;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		0D707F8E13AE3CF5EEE4172D /* KasaWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3B184A124F81B1A61766B4CD /* Build configuration list for PBXNativeTarget "KasaWatch" */;
+			buildPhases = (
+				67ACD6F6D0B544402D24C35A /* Sources */,
+				78CCB38A95CF5349065F640E /* Frameworks */,
+				C87F37E6474CF394E76CFBBF /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KasaWatch;
+			productName = KasaWatch;
+			productReference = F39E77F8124FDFFF2E76FCF7 /* KasaWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 		504EC3031FED79650016851F /* App */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 504EC3161FED79650016851F /* Build configuration list for PBXNativeTarget "App" */;
@@ -92,10 +259,14 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
+				8DBF841EA22ECAA5DE62C8B3 /* Embed Foundation Extensions */,
+				07B458AB94D833DE521570E9 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5F1CE6F643CE525453861058 /* PBXTargetDependency */,
+				3E336DEBC468697F05F6C02C /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -104,6 +275,23 @@
 			productName = App;
 			productReference = 504EC3041FED79650016851F /* App.app */;
 			productType = "com.apple.product-type.application";
+		};
+		7FAFF378ADFC501004F51B82 /* KasaWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4288E5D2D6593E2FB810A24F /* Build configuration list for PBXNativeTarget "KasaWidget" */;
+			buildPhases = (
+				89E3EA72C2226B75829713B9 /* Sources */,
+				F7BB95841923FB1380798461 /* Frameworks */,
+				170E2DD091B7C34D0B3D263B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = KasaWidget;
+			productName = KasaWidget;
+			productReference = B13DFF4F3A89E384AF29D585 /* KasaWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -114,9 +302,17 @@
 				LastSwiftUpdateCheck = 0920;
 				LastUpgradeCheck = 0920;
 				TargetAttributes = {
+					0D707F8E13AE3CF5EEE4172D = {
+						CreatedOnToolsVersion = 15.0;
+						ProvisioningStyle = Automatic;
+					};
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
 						LastSwiftMigration = 1100;
+						ProvisioningStyle = Automatic;
+					};
+					7FAFF378ADFC501004F51B82 = {
+						CreatedOnToolsVersion = 15.0;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -138,11 +334,20 @@
 			projectRoot = "";
 			targets = (
 				504EC3031FED79650016851F /* App */,
+				7FAFF378ADFC501004F51B82 /* KasaWidget */,
+				0D707F8E13AE3CF5EEE4172D /* KasaWatch */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		170E2DD091B7C34D0B3D263B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		504EC3021FED79650016851F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -157,6 +362,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C87F37E6474CF394E76CFBBF /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1FEC62F62944E12CE46705F /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -166,10 +379,47 @@
 			files = (
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
+				863B11021316B1162EEDB218 /* KasaNativePlugin.swift in Sources */,
+				E3525DFE295C2F7A2ACD4D2B /* WatchLink.swift in Sources */,
+				5888F7CBAD7413C518C24B07 /* MainViewController.swift in Sources */,
+				432EF5A708AE3CE4C2FAE558 /* KasaShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		67ACD6F6D0B544402D24C35A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				89FF632A142068CCB1B5A60E /* KasaWatchApp.swift in Sources */,
+				7CB13A7D19BBF281E8B73D13 /* KasaShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		89E3EA72C2226B75829713B9 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DA26B98C5240249AF18BAB9B /* KasaWidget.swift in Sources */,
+				20CFCD827F538EAE3E08389C /* KasaShared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3E336DEBC468697F05F6C02C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = KasaWatch;
+			target = 0D707F8E13AE3CF5EEE4172D /* KasaWatch */;
+			targetProxy = E7DDD7AD976440B509A675EF /* PBXContainerItemProxy */;
+		};
+		5F1CE6F643CE525453861058 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = KasaWidget;
+			target = 7FAFF378ADFC501004F51B82 /* KasaWidget */;
+			targetProxy = C585BD1919C2DABC940C3ED6 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
 		504EC30B1FED79650016851F /* Main.storyboard */ = {
@@ -191,6 +441,85 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		11F2655788170BE1F2B99BE6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X85CA5WH4K;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KasaWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.9;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.co.kasarx.web.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		1627E8B510952AFC070014C4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X85CA5WH4K;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KasaWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 0.9;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.co.kasarx.web.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				VALIDATE_PRODUCT = YES;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		2B31852F8AEFE97EFABF3132 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = KasaWidget/KasaWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X85CA5WH4K;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KasaWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.9;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.co.kasarx.web.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 		504EC3141FED79650016851F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 958DCC722DB07C7200EA8C5F /* debug.xcconfig */;
@@ -307,8 +636,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = X85CA5WH4K;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X85CA5WH4K;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -331,8 +660,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				DEVELOPMENT_TEAM = X85CA5WH4K;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X85CA5WH4K;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -348,9 +677,54 @@
 			};
 			name = Release;
 		};
+		C54621A61D4A98028CDE265C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = KasaWidget/KasaWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = X85CA5WH4K;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = KasaWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.9;
+				PRODUCT_BUNDLE_IDENTIFIER = uk.co.kasarx.web.widget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		3B184A124F81B1A61766B4CD /* Build configuration list for PBXNativeTarget "KasaWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1627E8B510952AFC070014C4 /* Release */,
+				11F2655788170BE1F2B99BE6 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4288E5D2D6593E2FB810A24F /* Build configuration list for PBXNativeTarget "KasaWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2B31852F8AEFE97EFABF3132 /* Release */,
+				C54621A61D4A98028CDE265C /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

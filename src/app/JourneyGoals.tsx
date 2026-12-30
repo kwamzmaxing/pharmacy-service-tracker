@@ -14,6 +14,7 @@ import { AREAS, areaName, goalProgress, ideas, linkedGoal, openTask, ordered, sc
 import { cn } from "@/lib/utils"
 import { AreaField, Chips, Empty, Field, Panel } from "./bits"
 import { useApp } from "./ctx"
+import { WeightHealth } from "./HealthLink"
 import { MeasureLine } from "./JourneyCharts"
 import { Meter, NONE, usePlan, useSharedGoals } from "./journeyShared"
 import { ShareSection, Supporting } from "./JourneyShare"
@@ -271,6 +272,7 @@ function MeasureBox({ g, edit }: { g: Goal; edit: (fn: (x: Goal) => Goal, messag
         <Button size="sm" type="submit" variant="outline" disabled={val.trim() === ""}>Update</Button>
       </form>
       {m.log.length >= 2 && <MeasureLine log={m.log} start={m.start} target={m.target} unit={m.unit} />}
+      <WeightHealth g={g} edit={edit} />
     </div>
   )
 }

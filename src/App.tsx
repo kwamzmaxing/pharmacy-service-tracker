@@ -31,6 +31,7 @@ import { setErrorPage } from "@/lib/errors"
 import { lockSettings } from "@/lib/appLock"
 import { isNative } from "@/lib/native"
 import { buildReminders, notifyPrefs, syncReminders } from "@/lib/reminders"
+import { AppleSync } from "@/app/AppleSync"
 import { LockScreen } from "@/app/LockScreen"
 import { BRAND, CONTACT_EMAIL, PRIVACY_URL, TAGLINE, TERMS_URL, Wordmark } from "@/app/brand"
 import { LogTab } from "@/app/LogTab"
@@ -589,6 +590,7 @@ export default function App() {
 
   return (
     <AppCtx.Provider value={api}>
+      <AppleSync />
       {/* While the first-visit questions are open, no section menus: just the questions */}
       <div className={cn("min-h-screen", welcome ? "pb-12" : "pb-28 sm:pb-12 lg:grid lg:grid-cols-[252px_minmax(0,1fr)] lg:pb-0")}>
         {/* Computers: every section down the left, so the page can use the full width */}

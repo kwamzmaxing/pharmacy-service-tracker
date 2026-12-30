@@ -12,6 +12,10 @@ on:
         type: choice
         options: [macos-26, macos-15]
         default: macos-26
+      upload:
+        description: Upload to TestFlight (untick to only check that it builds and signs)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -124,7 +128,13 @@ jobs:
           test -d "$RUNNER_TEMP/App.xcarchive" || { echo "::error::The app didn't build. See the log above."; exit 1; }
           # The unsigned build carries no permissions: give it a temporary local signature that includes them
           # (Sign in with Apple), so the distribution signing below keeps them
-          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          # Inside first: the widgets (they share today's plan with the app) and the Apple Watch app, then the app itself
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          test -d "$APP/PlugIns/KasaWidget.appex" || { echo "::error::The widgets weren't built into the app."; exit 1; }
+          test -d "$APP/Watch/KasaWatch.app" || { echo "::error::The Apple Watch app wasn't built into the app."; exit 1; }
+          codesign --force --sign - --entitlements ios/App/KasaWidget/KasaWidget.entitlements "$APP/PlugIns/KasaWidget.appex"
+          codesign --force --sign - "$APP/Watch/KasaWatch.app"
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$APP"
           # 2. Sign for App Store distribution (Apple's cloud signing, using the Admin key) and package it
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist ios/ExportOptions.plist \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
@@ -137,6 +147,15 @@ jobs:
           # App notifications need the push permission too: warn (don't stop) if Apple's signing left it out
           grep -q "aps-environment" "$RUNNER_TEMP/ent.plist" && echo "::notice::App notifications permission included." \
             || echo "::warning::The signed app has no push notification permission, so app notifications won't arrive. Turn on Push Notifications for the uk.co.kasarx.web App ID in Apple Developer → Identifiers, then run this again."
+          # Apple Health, and the shared space the widgets read today's plan from
+          grep -q "com.apple.developer.healthkit" "$RUNNER_TEMP/ent.plist" && echo "::notice::Apple Health permission included." \
+            || { echo "::error::The signed app is missing the Apple Health permission. Turn on HealthKit for the uk.co.kasarx.web App ID in Apple Developer → Identifiers, then run this again."; exit 1; }
+          grep -q "group.uk.co.kasarx.web" "$RUNNER_TEMP/ent.plist" || { echo "::error::The signed app is missing the App Group group.uk.co.kasarx.web (the widgets need it). See SETUP.md, 'Widgets, Apple Watch and Apple Health'."; exit 1; }
+          codesign -d --entitlements :- "$RUNNER_TEMP"/check/Payload/*.app/PlugIns/KasaWidget.appex 2>/dev/null | grep -q "group.uk.co.kasarx.web" \
+            || { echo "::error::The signed widgets are missing the App Group group.uk.co.kasarx.web. See SETUP.md, 'Widgets, Apple Watch and Apple Health'."; exit 1; }
+          test -d "$RUNNER_TEMP"/check/Payload/App.app/Watch/KasaWatch.app || { echo "::error::The Apple Watch app is missing from the signed app."; exit 1; }
+          echo "::notice::Widgets and the Apple Watch app are signed and included."
+          if [ "${{ inputs.upload }}" = "false" ]; then echo "::notice::Built and signed. Not uploaded (upload was unticked)."; exit 0; fi
           # 4. Upload to App Store Connect
           xcrun altool --upload-app -f "$IPA" -t ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo "::notice::Build ${{ github.run_number }} uploaded. It appears in App Store Connect → TestFlight after Apple finishes processing (usually 5–30 minutes)."

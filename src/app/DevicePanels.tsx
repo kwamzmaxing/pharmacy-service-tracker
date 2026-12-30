@@ -5,6 +5,7 @@ import { Bell, Fingerprint } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { disableLock, enableLock, lockAvailable, lockSettings, setLockAfter } from "@/lib/appLock"
+import { apple } from "@/lib/apple"
 import { LEAVE_OPTIONS, buildReminders, notifyPermission, notifyPrefs, saveNotifyPrefs, syncReminders, turnOnNotifications, type NotifyPrefs } from "@/lib/reminders"
 import { isNative } from "@/lib/native"
 import { useApp } from "./ctx"
@@ -101,6 +102,21 @@ export function NotificationsPanel() {
           Reminders appear while KASA.Rx is open. With the app installed on Android or a computer, they can also arrive when it’s closed (your phone decides how often it checks). iPhones only allow that with server push, which isn’t set up yet. Overdue invoices and your next shift are always listed on the Home page.
         </p>}
       </div>
+    </Panel>
+  )
+}
+
+/** In the iPhone app: how to add the widgets and the Apple Watch app, and what Apple Health does. */
+export function ApplePanel() {
+  if (!apple.available()) return null
+  return (
+    <Panel title="Widgets, Apple Watch and Apple Health" aside="this iPhone">
+      <ul className="grid gap-3 text-[13.5px]">
+        <li><span className="font-medium">Widgets.</span> <span className="text-muted-foreground">Touch and hold an empty part of your Home Screen, tap Edit (or +), then Add Widget, and choose KASA.Rx. They show today’s habits (tick them off from there), the next planned time and tasks due. The Lock Screen ones show how many habits you’ve done.</span></li>
+        <li><span className="font-medium">Apple Watch.</span> <span className="text-muted-foreground">Open the Watch app on this iPhone, find KASA.Rx under Available Apps and tap Install. It shows today’s habits, planned time and tasks, and you can tick habits off on your wrist.</span></li>
+        <li><span className="font-medium">Apple Health.</span> <span className="text-muted-foreground">Open a habit under My journey → Habits and tap “Fill in from Apple Health” for steps, sleep, exercise, mindful minutes, water or workouts; or, on a goal tracked in kg, use your weight. KASA.Rx only reads the figures you link, and never changes your Health data.</span></li>
+      </ul>
+      <p className="mt-3 text-[12.5px] text-muted-foreground">Ticks on a widget or the watch reach your account the next time you open KASA.Rx on this iPhone. Widgets and the watch show what’s on this iPhone, and are cleared when you sign out.</p>
     </Panel>
   )
 }

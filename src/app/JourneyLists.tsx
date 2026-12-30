@@ -19,6 +19,7 @@ import { useApp } from "./ctx"
 import { Checklist } from "./JourneyGoals"
 import { GoalSelect, Meter, NONE, usePlan } from "./journeyShared"
 import { MeasureLine } from "./JourneyCharts"
+import { HabitHealth } from "./HealthLink"
 
 const MON_FIRST = [1, 2, 3, 4, 5, 6, 0]
 const goalName = (goals: { id: string; title: string }[], id?: string) => goals.find((g) => g.id === id)?.title
@@ -229,6 +230,7 @@ function HabitRow({ h, mon }: { h: Habit; mon: string }) {
             {avg7 ? ` · average ${avg7.avg} ${h.unit} over the last 7 days` : ""}
             {c.pct !== null ? ` · ${c.pct}% of the last 30 days (${c.done} of ${c.due})` : ""}
           </p>
+          <HabitHealth h={h} set={set} />
           {h.streakGoal ? <div className="mt-2 max-w-sm"><Meter pct={Math.min(100, Math.round((s.n / h.streakGoal) * 100))} label={`${h.title} streak towards ${h.streakGoal}`} /></div> : null}
           {h.kind === "number" && series.length >= 2 && (
             <details className="mt-3"><summary className="cursor-pointer text-[12.5px] text-muted-foreground">Last 30 days{avg30 ? ` · average ${avg30.avg} ${h.unit} over ${avg30.days} day${avg30.days === 1 ? "" : "s"} logged` : ""}</summary>
