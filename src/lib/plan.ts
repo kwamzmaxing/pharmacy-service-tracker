@@ -1,0 +1,239 @@
+// My journey: a goal-first planner. Life areas, a vision for each, then goals (with subgoals, a measurable
+// target, milestones and a deadline), and the projects, tasks, habits and time blocks that move them along.
+// Pure helpers here; the page is app/CareerTab.tsx. Goal ideas are only starting points to edit, not advice.
+import type { Goal, Habit, LifeArea, Plan, PlanTask, Profile, Repeat, SavingsGoal, TimeBlock } from "./model"
+
+export const AREAS: [LifeArea, string, string][] = [
+  ["health", "Health and fitness", "Sleep, exercise, food, how you feel"],
+  ["career", "Career", "Work, skills, where you’re heading"],
+  ["relationships", "Family and relationships", "The people who matter to you"],
+  ["growth", "Personal growth", "Learning, reading, faith, new skills"],
+  ["money", "Money", "Saving, debts, a home, the future"],
+  ["life", "Home and fun", "Hobbies, travel, rest, where you live"],
+]
+export const areaName = (a: LifeArea) => AREAS.find(([k]) => k === a)?.[1] || "Career"
+
+/** Goal ideas to start from, for an area and who they are. */
+export function ideas(p: Pick<Profile, "role">, area: LifeArea): string[] {
+  switch (area) {
+    case "health": return ["Walk 10,000 steps a day", "Sleep 7 hours a night", "Run a 5k", "Drink less alcohol"]
+    case "relationships": return ["Call family every week", "Plan a monthly date night", "See friends more often"]
+    case "growth": return p.role === "student" ? ["Pass my registration assessment", "Read 12 books this year", "Learn a language"]
+      : p.role === "money" ? ["Learn a new skill", "Read 12 books this year", "Take a course"]
+      : ["Train as an independent prescriber", "Read 12 books this year", "Learn a language"]
+    case "money": return ["Build an emergency fund", "Pay off my debts", "Save for a home deposit"]
+    case "life": return ["Take a proper holiday", "Start a hobby", "Take a career break"]
+    default:
+      if (p.role === "student") return ["Find a foundation training place", "Get my first job or locum shift"]
+      if (p.role === "money") return ["Change jobs", "Start my own business"]
+      if (p.role === "owner") return ["Open another branch", "Add a new service", "Mentor someone newer to pharmacy"]
+      return ["Get regular locum work", "Become a pharmacy manager", "Try a different area of pharmacy", "Own a pharmacy", "Mentor someone newer to pharmacy"]
+  }
+}
+
+/* ---------- dates (YYYY-MM-DD, worked out in UTC so clock changes don't matter) ---------- */
+const toUTC = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)))
+const fromUTC = (t: number) => new Date(t).toISOString().slice(0, 10)
+export const addDays = (d: string, n: number) => fromUTC(toUTC(d) + n * 86400000)
+export const weekday = (d: string) => new Date(toUTC(d)).getUTCDay()
+/** The Monday of that week. */
+export const weekStart = (d: string) => addDays(d, -((weekday(d) + 6) % 7))
+export function addMonths(d: string, n: number) {
+  const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)) - 1 + n, day = Number(d.slice(8, 10))
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+  return fromUTC(Date.UTC(y, m, Math.min(day, last)))
+}
+export const dayLabel = (d: string, opts: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) =>
+  new Date(toUTC(d)).toLocaleDateString("en-GB", { ...opts, timeZone: "UTC" })
+
+/** Whole months from this month (YYYY-MM) to the target; negative when it has passed. */
+export function monthsAway(by: string, now: string) {
+  const [y, m] = by.split("-").map(Number), [ny, nm] = now.split("-").map(Number)
+  return (y - ny) * 12 + (m - nm)
+}
+export function whenText(by: string | undefined, now: string) {
+  if (!by) return "No deadline"
+  const label = new Date(Number(by.slice(0, 4)), Number(by.slice(5, 7)) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+  const n = monthsAway(by, now)
+  if (n === 0) return `By ${label} · this month`
+  if (n < 0) return `By ${label} · ${-n} month${n === -1 ? "" : "s"} ago`
+  if (n < 24) return `By ${label} · in ${n} month${n === 1 ? "" : "s"}`
+  return `By ${label} · in about ${Math.round(n / 12)} years`
+}
+
+/* ---------- goals ---------- */
+const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)))
+export const subgoals = (plan: Plan, g: Goal) => plan.goals.filter((x) => x.parentId === g.id)
+/** One-off tasks for the goal, directly or through one of its projects. */
+export function goalTasks(plan: Plan, g: Goal) {
+  const projects = new Set(plan.projects.filter((p) => p.goalId === g.id).map((p) => p.id))
+  return plan.tasks.filter((t) => t.goalId === g.id || (t.projectId && projects.has(t.projectId)))
+}
+/**
+ * How far a goal has got, 0 to 100. A measurable target counts on its own. Otherwise it's the share of its
+ * milestones, one-off tasks and subgoals that are done (a subgoal counts as its own progress).
+ */
+export function goalProgress(plan: Plan, g: Goal, depth = 0): { pct: number; how: string } {
+  if (g.done) return { pct: 100, how: "Reached" }
+  if (g.measure) {
+    const m = g.measure
+    return { pct: clamp(((m.now - m.start) / (m.target - m.start)) * 100), how: `${fmt(m.now)} of ${fmt(m.target)} ${m.unit}` }
+  }
+  const parts: number[] = [...g.steps.map((s) => (s.done ? 100 : 0)), ...goalTasks(plan, g).filter((t) => !t.repeat).map((t) => (t.done ? 100 : 0))]
+  if (depth < 4) parts.push(...subgoals(plan, g).map((s) => goalProgress(plan, s, depth + 1).pct))
+  if (!parts.length) return { pct: 0, how: "Add milestones or tasks to track it" }
+  const done = parts.filter((x) => x === 100).length
+  return { pct: clamp(parts.reduce((a, b) => a + b, 0) / parts.length), how: `${done} of ${parts.length} done` }
+}
+const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")
+
+/** Top-level goals still open (soonest deadline first, undated last), then reached (most recent first). */
+export function ordered(list: Goal[]) {
+  const open = list.filter((m) => !m.done).sort((a, b) => (a.by || "9999-99").localeCompare(b.by || "9999-99") || a.created.localeCompare(b.created))
+  const reached = list.filter((m) => m.done).sort((a, b) => (b.done || "").localeCompare(a.done || ""))
+  return { open, reached }
+}
+
+/** The savings goal it's linked to, if it's still there, and how far it's got. */
+export function linkedGoal(m: Goal, goals: SavingsGoal[]) {
+  const g = m.goalId ? goals.find((x) => x.id === m.goalId) : undefined
+  if (!g) return null
+  return { goal: g, pct: g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0 }
+}
+
+/** Is this goal (or one above it) in the given goal's family: used to stop a goal being made a subgoal of its own subgoal. */
+export function isBelow(plan: Plan, id: string, ancestor: string) {
+  let g = plan.goals.find((x) => x.id === id)
+  for (let i = 0; g && i < 10; i++) {
+    if (g.parentId === ancestor) return true
+    g = plan.goals.find((x) => x.id === g!.parentId)
+  }
+  return false
+}
+
+/* ---------- tasks ---------- */
+export const REPEATS: [Repeat, string][] = [["daily", "Every day"], ["weekdays", "Weekdays"], ["weekly", "Every week"], ["monthly", "Every month"]]
+export function nextDate(from: string, r: Repeat) {
+  if (r === "daily") return addDays(from, 1)
+  if (r === "weekly") return addDays(from, 7)
+  if (r === "monthly") return addMonths(from, 1)
+  let d = addDays(from, 1)
+  while (weekday(d) === 0 || weekday(d) === 6) d = addDays(d, 1)
+  return d
+}
+/** Ticking a task: a one-off is done; a repeating one moves on to its next date, after today. */
+export function tick(t: PlanTask, today: string): PlanTask {
+  if (!t.repeat) return { ...t, done: today }
+  let due = nextDate(t.due || today, t.repeat)
+  while (due <= today) due = nextDate(due, t.repeat)
+  return { ...t, due, done: today, subtasks: t.subtasks.map((s) => ({ ...s, done: false })) }
+}
+export const openTask = (t: PlanTask) => !!t.repeat || !t.done
+/** Open tasks: overdue and dated ones by date, then undated; higher priority first on the same day. */
+export function sortTasks(list: PlanTask[]) {
+  return [...list].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority || a.created.localeCompare(b.created))
+}
+
+/* ---------- habits ---------- */
+export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+export function scheduleText(h: Habit) {
+  if (h.perWeek) return `${h.perWeek} day${h.perWeek === 1 ? "" : "s"} a week`
+  if (h.days.length === 7) return "Every day"
+  if (h.days.join() === "1,2,3,4,5") return "Weekdays"
+  if (h.days.join() === "0,6") return "Weekends"
+  return [...h.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAY_NAMES[d]).join(", ")
+}
+/** Is it meant for that day? (Any day counts for "N days a week".) */
+export const isFor = (h: Habit, d: string) => !!h.perWeek || h.days.includes(weekday(d))
+export const doneOn = (h: Habit, d: string) => h.log.includes(d)
+export const toggleDay = (h: Habit, d: string): Habit => ({ ...h, log: doneOn(h, d) ? h.log.filter((x) => x !== d) : [...h.log, d].sort().slice(-400) })
+const doneInWeek = (h: Habit, monday: string) => { let n = 0; for (let i = 0; i < 7; i++) if (doneOn(h, addDays(monday, i))) n++; return n }
+/** Done this week, against what it's meant to be. */
+export function weekCount(h: Habit, today: string) {
+  const mon = weekStart(today)
+  const want = h.perWeek || h.days.length
+  return { done: doneInWeek(h, mon), want }
+}
+
+/**
+ * How consistent a habit has been over the last `days` days up to today (but not before it was started):
+ * the share of the days it was meant for that it was done. For "N days a week", each week counts up to N.
+ * Today only counts once it's done, so a habit isn't marked down before the day is over.
+ */
+export function consistency(h: Habit, upTo: string, days = 30, today = upTo): { done: number; due: number; pct: number | null } {
+  const from = maxDay(addDays(upTo, -(days - 1)), (h.created || "").slice(0, 10))
+  let done = 0, due = 0
+  if (h.perWeek) {
+    for (let mon = weekStart(from); mon <= upTo; mon = addDays(mon, 7)) {
+      const start = maxDay(mon, from), end = minDay(addDays(mon, 6), upTo)
+      const span = Math.round((toUTC(end) - toUTC(start)) / 86400000) + 1
+      let n = 0
+      for (let d = start; d <= end; d = addDays(d, 1)) if (doneOn(h, d)) n++
+      // A part week asks for its share (rounded up), and the current week only what's possible so far
+      const want = end === today && n < h.perWeek ? Math.min(n, Math.ceil((h.perWeek * span) / 7)) : Math.ceil((h.perWeek * span) / 7)
+      done += Math.min(n, want); due += want
+    }
+  } else {
+    for (let d = from; d <= upTo; d = addDays(d, 1)) {
+      if (!isFor(h, d)) continue
+      if (doneOn(h, d)) { done++; due++ } else if (d < today) due++
+    }
+  }
+  return { done, due, pct: due ? Math.round((done / due) * 100) : null }
+}
+const maxDay = (a: string, b: string) => (/^\d{4}-\d{2}-\d{2}$/.test(b) && b > a ? b : a)
+const minDay = (a: string, b: string) => (a < b ? a : b)
+
+/** Days (or, for "N days a week", weeks) in a row it's been kept up. Today doesn't break it before it's done. */
+export function streak(h: Habit, today: string): { n: number; unit: "day" | "week" } {
+  if (h.perWeek) {
+    let n = 0, mon = weekStart(today)
+    if (doneInWeek(h, mon) >= h.perWeek) n++
+    for (mon = addDays(mon, -7); n < 520 && doneInWeek(h, mon) >= h.perWeek; mon = addDays(mon, -7)) n++
+    return { n, unit: "week" }
+  }
+  let n = 0, d = today
+  if (!doneOn(h, d)) d = addDays(d, -1)
+  for (let i = 0; i < 1000; i++, d = addDays(d, -1)) {
+    if (!isFor(h, d)) continue
+    if (!doneOn(h, d)) break
+    n++
+  }
+  return { n, unit: "day" }
+}
+
+/** Every active habit together, week by week (Monday to Sunday): the share of what was due that got done. */
+export function weeklyConsistency(habits: Habit[], today: string, weeks = 8) {
+  const active = habits.filter((h) => !h.paused)
+  const out: { week: string; done: number; due: number; pct: number | null }[] = []
+  for (let i = weeks - 1; i >= 0; i--) {
+    const mon = addDays(weekStart(today), -7 * i), end = minDay(addDays(mon, 6), today)
+    let done = 0, due = 0
+    for (const h of active) {
+      const span = Math.round((toUTC(end) - toUTC(mon)) / 86400000) + 1
+      const c = consistency(h, end, span, today)
+      done += c.done; due += c.due
+    }
+    out.push({ week: mon, done, due, pct: due ? Math.round((done / due) * 100) : null })
+  }
+  return out
+}
+
+/* ---------- a day's plan ---------- */
+export function agenda(plan: Plan, day: string, today: string) {
+  const tasks = sortTasks(plan.tasks.filter((t) => openTask(t) && t.due && (t.due === day || (day === today && t.due < today))))
+  const habits = plan.habits.filter((h) => !h.paused && isFor(h, day) && (!h.perWeek || weekCount(h, day).done < h.perWeek || doneOn(h, day)))
+  const blocks = plan.blocks.filter((b) => b.date === day).sort((a, b) => a.start.localeCompare(b.start))
+  return { tasks, habits, blocks }
+}
+
+/* ---------- calendar file (Outlook, Apple Calendar and others open it) ---------- */
+const icsText = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n")
+const stamp = (d: string, t: string) => `${d.replace(/-/g, "")}T${t.replace(":", "")}00`
+export function icsFor(blocks: TimeBlock[], made = new Date()) {
+  const now = made.toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z"
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KASA.Rx//My journey//EN", "CALSCALE:GREGORIAN"]
+  for (const b of blocks) lines.push("BEGIN:VEVENT", `UID:${b.id}@kasarx.co.uk`, `DTSTAMP:${now}`, `DTSTART:${stamp(b.date, b.start)}`, `DTEND:${stamp(b.date, b.end)}`, `SUMMARY:${icsText(b.title)}`, "DESCRIPTION:Planned in My journey on KASA.Rx", "END:VEVENT")
+  lines.push("END:VCALENDAR")
+  return lines.join("\r\n") + "\r\n"
+}

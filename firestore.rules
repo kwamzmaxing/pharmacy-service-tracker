@@ -129,6 +129,21 @@ service cloud.firestore {
       allow delete: if me(uid) || isAdmin();
     }
 
+    // Time capsule (My journey): one goal for a year from now, emailed back by the server a year after it was
+    // written. Only the person can read it. The date it was written is the server's clock, so it can't be
+    // backdated; the wording can be changed while it waits, and a new one can replace one that's been sent.
+    function capsule(d) {
+      return d.keys().hasOnly(['uid', 'goal', 'written', 'status']) && d.uid == request.auth.uid
+        && d.goal is string && d.goal.size() > 0 && d.goal.size() <= 1000 && d.status == 'waiting';
+    }
+    match /timeCapsules/{uid} {
+      allow read, delete: if me(uid);
+      allow create: if me(uid) && capsule(request.resource.data) && request.resource.data.written == request.time;
+      allow update: if me(uid) && capsule(request.resource.data) && (
+        (resource.data.status == 'waiting' && request.resource.data.written == resource.data.written)
+        || (resource.data.status != 'waiting' && request.resource.data.written == request.time));
+    }
+
     // Mentoring requests: one per person (the document is their user ID), asking for a mentor or offering to
     // be one. Only they and the admin can read it; they can send, update or withdraw it; the admin sets the status.
     match /mentorRequests/{uid} {

@@ -7,13 +7,15 @@ import { isNative } from "./native"
 import { earlyOf, hhmm, journeyMins, leaveBy, minsText } from "./trip"
 import { followUpsDue, money, nextFollowUp, type Data } from "./model"
 import { placeName, shiftTimes, upcoming } from "./shifts"
+import { addDays, doneOn, isFor, weekCount } from "./plan"
 
-export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" | "log" | "home" }
+export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" | "log" | "home" | "career" }
 /** leaveBefore: minutes before the leave-by time for the "time to leave" reminder (0 = at the leave-by time). */
 /** afterShift: Sella's "did you work it?" 15 minutes after a shift ends. weekly: her Monday wrap-up at 9am. */
-export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean; leave: boolean; leaveBefore: number; afterShift?: boolean; weekly?: boolean }
+/** plan: My journey habits (at the time set on each) and planned time blocks (at their start). */
+export type NotifyPrefs = { on: boolean; invoices: boolean; shifts: boolean; leave: boolean; leaveBefore: number; afterShift?: boolean; weekly?: boolean; plan?: boolean }
 const PREFS = "pst_notify"
-const DEFAULTS: NotifyPrefs = { on: false, invoices: true, shifts: true, leave: true, leaveBefore: 20, afterShift: true, weekly: true }
+const DEFAULTS: NotifyPrefs = { on: false, invoices: true, shifts: true, leave: true, leaveBefore: 20, afterShift: true, weekly: true, plan: true }
 export const LEAVE_OPTIONS: [string, string][] = [["0", "At leave time"], ["10", "10 min before"], ["20", "20 min before"], ["30", "30 min before"]]
 export function notifyPrefs(): NotifyPrefs {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS) || "{}") } } catch { return { ...DEFAULTS } }
@@ -90,6 +92,26 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
       id: `week-${key}`, at: mon.getTime(),
       title: "Sella: your week in numbers", body: "What you earned, invoiced and got paid last week, and what’s still owed. Open KASA.Rx to see it.", tab: "home",
     })
+  }
+  if (p.plan !== false && d.plan) {
+    // Habits with a reminder time, on the days they're for, unless already done (or the week's target is met)
+    const day0 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
+    for (const h of d.plan.habits) {
+      if (h.paused || !h.remind) continue
+      for (let i = 0; i < 14; i++) {
+        const day = addDays(day0, i)
+        if (!isFor(h, day) || doneOn(h, day) || (h.perWeek && i === 0 && weekCount(h, day).done >= h.perWeek)) continue
+        const when = at(day, h.remind)
+        if (when < now.getTime() - 60_000) continue
+        out.push({ id: `habit-${h.id}-${day}-${h.remind}`, at: when, title: h.title, body: "Your habit for today. Tap to tick it off in My journey.", tab: "career" })
+      }
+    }
+    // Planned time, as it starts
+    for (const b of d.plan.blocks) {
+      const when = at(b.date, b.start)
+      if (when < now.getTime() - 60_000) continue
+      out.push({ id: `block-${b.id}-${b.date}-${b.start}`, at: when, title: `Now: ${b.title}`, body: `Planned ${b.start}–${b.end} in My journey.`, tab: "career" })
+    }
   }
   const horizon = now.getTime() + 14 * 86_400_000
   return out.filter((r) => r.at <= horizon).sort((a, b) => a.at - b.at)

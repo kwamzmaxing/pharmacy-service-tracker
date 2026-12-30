@@ -152,7 +152,7 @@ function BottomNav({ tab, go, due, admin, profile }: { tab: Tab; go: (t: Tab) =>
 // The iPhone app links to sections kept on the website: kasarx.co.uk/?open=reports opens that section
 // once logged in (kept for the session, so it survives logging in first).
 const WEB_ONLY: Tab[] = ["blog"]
-const OPENABLE: string[] = [...WEB_ONLY, "wallet", "insights", "reports", "budget", "tax", "invoices", "expenses", "clients"]
+const OPENABLE: string[] = [...WEB_ONLY, "career", "wallet", "insights", "reports", "budget", "tax", "invoices", "expenses", "clients"]
 try {
   const want = new URLSearchParams(location.search).get("open")
   if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)
@@ -474,7 +474,7 @@ export default function App() {
     import("@capacitor/local-notifications").then(({ LocalNotifications }) =>
       LocalNotifications.addListener("localNotificationActionPerformed", (a) => {
         const t = a.notification.extra?.tab
-        if (t === "shifts" || t === "invoices" || t === "board" || t === "home") go(t)
+        if (t === "shifts" || t === "invoices" || t === "board" || t === "home" || t === "career") go(t)
         else if (t === "log") go("log", "service")
       })).then((h) => { off = () => void h.remove() }).catch(() => {})
     return () => off?.()
@@ -489,7 +489,7 @@ export default function App() {
   // Tapping a notification opens the right section
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return
-    const on = (e: MessageEvent) => { const t = e.data?.kasaGo; if (t === "invoices" || t === "shifts" || t === "home") go(t); else if (t === "log") go("log", "service") }
+    const on = (e: MessageEvent) => { const t = e.data?.kasaGo; if (t === "invoices" || t === "shifts" || t === "home" || t === "career") go(t); else if (t === "log") go("log", "service") }
     navigator.serviceWorker.addEventListener("message", on)
     return () => navigator.serviceWorker.removeEventListener("message", on)
   }, [go])
@@ -504,7 +504,7 @@ export default function App() {
   useEffect(() => {
     if (phase !== "ready") return
     const h = location.hash.slice(1)
-    if (h === "invoices" || h === "shifts" || h === "log" || h === "home") { go(h); history.replaceState(null, "", location.pathname + location.search) }
+    if (h === "invoices" || h === "shifts" || h === "log" || h === "home" || h === "career") { go(h); history.replaceState(null, "", location.pathname + location.search) }
   }, [phase, go])
   const leave = useCallback(async (notice: string) => {
     setInvoiceView(null); setEmailReq(null); setFollowOpen(false); setFeedbackOpen(false); setOutbox([])

@@ -88,8 +88,8 @@ export type Profile = {
   rated?: Record<string, string>
   /** Hide Sella the owl on Home. */
   sellaOff?: boolean
-  /** My journey: where they'd like to be, and the milestones on the way (lib/career.ts). Private to them. */
-  career?: Career
+  /** Before My journey had its own document: moved into Data.plan when it loads. */
+  career?: unknown
   /** The getting-started walkthrough (lib/walkthrough.ts): whether it's open, the step it's on, steps marked
    *  done or skipped by hand, and whether they've hidden it from Home. */
   tour?: { running?: boolean; at?: string; done?: string[]; skipped?: string[]; hidden?: boolean }
@@ -215,14 +215,22 @@ export type OtherIncome = { id: string; date: string; amount: number; kind: Inco
  * is tight, goals higher up the list are funded first.
  */
 /** `rate`: the yearly interest rate (AER, %) of the account it's saved in, if they give one. */
-/** My journey (the career and life planner). */
-export type MilestoneArea = "career" | "learning" | "money" | "life"
-export type MilestoneStep = { id: string; text: string; done: boolean }
-export type Milestone = {
-  id: string; title: string; area: MilestoneArea
-  /** Target month, YYYY-MM (optional). */
+/** My journey (the goal-first life planner, lib/plan.ts): life areas, a vision for each, goals (and subgoals)
+ *  with measurable targets and milestones, then projects, tasks, habits and time blocks that move them along. */
+export type LifeArea = "health" | "career" | "relationships" | "growth" | "money" | "life"
+export type Check = { id: string; text: string; done: boolean }
+/** A measurable target: from `start` to `target`, in `unit` (e.g. 0 to 10 kg, 0 to 5 courses). `log` keeps each update. */
+export type Measure = { unit: string; start: number; target: number; now: number; log: { d: string; v: number }[] }
+export type Goal = {
+  id: string; title: string; area: LifeArea
+  /** A subgoal of another goal. */
+  parentId?: string
+  why?: string
+  /** Deadline month, YYYY-MM (optional). */
   by?: string
-  steps: MilestoneStep[]
+  measure?: Measure
+  /** Milestones on the way, ticked off. */
+  steps: Check[]
   notes?: string
   /** A savings goal in the Financial hub that pays for it. */
   goalId?: string
@@ -230,7 +238,34 @@ export type Milestone = {
   done?: string
   created: string
 }
-export type Career = { vision?: string; milestones: Milestone[] }
+export type Project = { id: string; title: string; goalId?: string; done?: string; created: string }
+export type Repeat = "daily" | "weekdays" | "weekly" | "monthly"
+/** 1 high, 2 normal, 3 low. */
+export type Priority = 1 | 2 | 3
+export type PlanTask = {
+  id: string; title: string; goalId?: string; projectId?: string
+  /** YYYY-MM-DD */
+  due?: string
+  priority: Priority
+  subtasks: Check[]
+  /** Repeating tasks move to their next date when ticked, instead of being done. */
+  repeat?: Repeat
+  /** One-off tasks: when it was done. Repeating ones: the last time. */
+  done?: string
+  created: string
+}
+/** `days`: the weekdays it's for (0 Sunday to 6 Saturday). Or `perWeek`: any N days a week.
+ *  `log`: the days it was done (YYYY-MM-DD). `remind`: a reminder time on those days. */
+export type Habit = { id: string; title: string; goalId?: string; days: number[]; perWeek?: number; remind?: string; log: string[]; paused?: boolean; created: string }
+/** Time set aside in the calendar. `gcal`: its event in Google Calendar, once added. */
+export type TimeBlock = { id: string; title: string; date: string; start: string; end: string; goalId?: string; taskId?: string; gcal?: string }
+export type Plan = {
+  /** Where they'd like to be, overall. */
+  vision?: string
+  /** The life areas they've chosen to focus on, each with its own vision. */
+  areas: { id: LifeArea; vision?: string }[]
+  goals: Goal[]; projects: Project[]; tasks: PlanTask[]; habits: Habit[]; blocks: TimeBlock[]
+}
 export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; rate?: number; history?: GoalPayment[] }
 export type GoalPayment = { id: string; ym: string; amount: number }
 /**
@@ -501,6 +536,8 @@ export type Data = {
   invoices: Invoice[]
   /** Statement lines kept from bank statement uploads (lib/bank.ts), newest two years. */
   bankTxns: BankTxn[]
+  /** My journey (lib/plan.ts). Private to them. */
+  plan: Plan
   profile: Profile
   meta: { ratesV?: string; [k: string]: unknown }
 }
@@ -626,27 +663,57 @@ export function newData(name = ""): Data {
   const profile = defaultProfile()
   profile.fullName = name
   profile.accountName = name
-  return { shifts: [], shiftCal: normShiftCal(null), budget: defaultBudget(), services: STD_SERVICES(), clients: [], journeys: [], expenses: [], entries: [], invoices: [], bankTxns: [], profile, meta: { ratesV: "d1", mileage: 1, clients: 1 } }
+  return { shifts: [], shiftCal: normShiftCal(null), budget: defaultBudget(), services: STD_SERVICES(), clients: [], journeys: [], expenses: [], entries: [], invoices: [], bankTxns: [], plan: emptyPlan(), profile, meta: { ratesV: "d1", mileage: 1, clients: 1 } }
 }
-const AREAS: MilestoneArea[] = ["career", "learning", "money", "life"]
+export const emptyPlan = (): Plan => ({ areas: [], goals: [], projects: [], tasks: [], habits: [], blocks: [] })
+const LIFE_AREAS: LifeArea[] = ["health", "career", "relationships", "growth", "money", "life"]
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "")
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)
+const isMonth = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}$/.test(v)
+const isTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function normCareer(raw: any): Career {
+const objs = (v: unknown, max: number): any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object" && typeof x.id === "string" && x.id).slice(0, max) : [])
+const checks = (v: unknown, max: number): Check[] => objs(v, max).filter((x) => str(x.text, 200).trim()).map((x) => ({ id: x.id, text: str(x.text, 200), done: x.done === true }))
+const opt = <K extends string>(k: K, v: unknown) => (typeof v === "string" && v ? { [k]: v } : {}) as Partial<Record<K, string>>
+/** Older plans: "learning" became Personal growth, "life" stays as Home and life. */
+const areaOf = (a: unknown): LifeArea => (a === "learning" ? "growth" : LIFE_AREAS.includes(a as LifeArea) ? (a as LifeArea) : "career")
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normPlan(raw: any): Plan {
   const c = raw && typeof raw === "object" ? raw : {}
-  const ms: Milestone[] = (Array.isArray(c.milestones) ? c.milestones : [])
-    .filter((m: unknown) => m && typeof m === "object" && typeof (m as Milestone).id === "string" && str((m as Milestone).title, 120).trim())
-    .slice(0, 60)
-    .map((m: Milestone) => ({
-      id: m.id, title: str(m.title, 120), area: AREAS.includes(m.area) ? m.area : "career",
-      ...(/^\d{4}-\d{2}$/.test(m.by || "") ? { by: m.by } : {}),
-      steps: (Array.isArray(m.steps) ? m.steps : []).filter((x) => x && typeof x.id === "string" && str(x.text, 200).trim()).slice(0, 30)
-        .map((x) => ({ id: x.id, text: str(x.text, 200), done: x.done === true })),
-      ...(str(m.notes, 2000) ? { notes: str(m.notes, 2000) } : {}),
-      ...(typeof m.goalId === "string" && m.goalId ? { goalId: m.goalId } : {}),
-      ...(/^\d{4}-\d{2}-\d{2}$/.test(m.done || "") ? { done: m.done } : {}),
-      created: str(m.created, 40),
-    }))
-  return { ...(str(c.vision, 1500) ? { vision: str(c.vision, 1500) } : {}), milestones: ms }
+  const seen = new Set<string>()
+  const areas = (Array.isArray(c.areas) ? c.areas : []).filter((a: { id?: unknown }) => a && LIFE_AREAS.includes(a.id as LifeArea) && !seen.has(a.id as string) && seen.add(a.id as string))
+    .map((a: { id: LifeArea; vision?: unknown }) => ({ id: a.id, ...(str(a.vision, 1000).trim() ? { vision: str(a.vision, 1000) } : {}) }))
+  // Older plans kept goals as "milestones"
+  const goals: Goal[] = objs(c.goals ?? c.milestones, 100).filter((m) => str(m.title, 120).trim()).map((m) => {
+    const ms = m.measure && typeof m.measure === "object" ? m.measure : null
+    return {
+      id: m.id, title: str(m.title, 120), area: areaOf(m.area), ...opt("parentId", m.parentId), ...(str(m.why, 500).trim() ? { why: str(m.why, 500) } : {}),
+      ...(isMonth(m.by) ? { by: m.by } : {}),
+      ...(ms && str(ms.unit, 30).trim() && num(ms.target) !== num(ms.start) ? { measure: { unit: str(ms.unit, 30), start: num(ms.start), target: num(ms.target), now: num(ms.now), log: (Array.isArray(ms.log) ? ms.log : []).filter((x: { d?: unknown }) => x && isDay(x.d)).slice(-120).map((x: { d: string; v: unknown }) => ({ d: x.d, v: num(x.v) })) } } : {}),
+      steps: checks(m.steps, 30), ...(str(m.notes, 2000) ? { notes: str(m.notes, 2000) } : {}), ...opt("goalId", m.goalId),
+      ...(isDay(m.done) ? { done: m.done } : {}), created: str(m.created, 40),
+    }
+  })
+  const ids = new Set(goals.map((g) => g.id))
+  for (const g of goals) if (g.parentId && (!ids.has(g.parentId) || g.parentId === g.id)) delete g.parentId
+  const projects: Project[] = objs(c.projects, 100).filter((x) => str(x.title, 120).trim()).map((x) => ({ id: x.id, title: str(x.title, 120), ...opt("goalId", x.goalId), ...(isDay(x.done) ? { done: x.done } : {}), created: str(x.created, 40) }))
+  const tasks: PlanTask[] = objs(c.tasks, 500).filter((x) => str(x.title, 200).trim()).map((x) => ({
+    id: x.id, title: str(x.title, 200), ...opt("goalId", x.goalId), ...opt("projectId", x.projectId), ...(isDay(x.due) ? { due: x.due } : {}),
+    priority: x.priority === 1 || x.priority === 3 ? x.priority : 2, subtasks: checks(x.subtasks, 30),
+    ...(["daily", "weekdays", "weekly", "monthly"].includes(x.repeat) ? { repeat: x.repeat } : {}), ...(isDay(x.done) ? { done: x.done } : {}), created: str(x.created, 40),
+  }))
+  const habits: Habit[] = objs(c.habits, 40).filter((x) => str(x.title, 120).trim()).map((x) => {
+    const days = (Array.isArray(x.days) ? x.days : []).filter((d: unknown) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6)
+    return {
+      id: x.id, title: str(x.title, 120), ...opt("goalId", x.goalId), days: days.length ? [...new Set<number>(days)].sort() : [0, 1, 2, 3, 4, 5, 6],
+      ...(Number.isInteger(x.perWeek) && x.perWeek >= 1 && x.perWeek <= 6 ? { perWeek: x.perWeek } : {}), ...(isTime(x.remind) ? { remind: x.remind } : {}),
+      log: [...new Set<string>((Array.isArray(x.log) ? x.log : []).filter(isDay))].sort().slice(-400), ...(x.paused === true ? { paused: true } : {}), created: str(x.created, 40),
+    }
+  })
+  const blocks: TimeBlock[] = objs(c.blocks, 300).filter((x) => str(x.title, 120).trim() && isDay(x.date) && isTime(x.start) && isTime(x.end) && x.end > x.start)
+    .map((x) => ({ id: x.id, title: str(x.title, 120), date: x.date, start: x.start, end: x.end, ...opt("goalId", x.goalId), ...opt("taskId", x.taskId), ...opt("gcal", x.gcal) }))
+  return { ...(str(c.vision, 1500).trim() ? { vision: str(c.vision, 1500) } : {}), areas, goals, projects, tasks, habits, blocks }
 }
 
 /** Fill in anything missing, so old back-ups and older saved data still load. */
@@ -660,7 +727,9 @@ export function normalize(raw: any): Data {
   if (profile.sections !== undefined && !Array.isArray(profile.sections)) delete profile.sections
   if (Array.isArray(profile.sections)) profile.sections = profile.sections.filter((x) => typeof x === "string")
   if (!profile.billToName && meta.pharmacyName) profile.billToName = meta.pharmacyName
-  if (profile.career !== undefined) profile.career = normCareer(profile.career)
+  // My journey used to be kept in the profile: it now has its own document
+  const plan = normPlan(d.plan ?? profile.career)
+  delete profile.career
   const invoices: Invoice[] = (Array.isArray(d.invoices) ? d.invoices : []).map((i: Invoice) => ({
     ...i, reminders: i.reminders || [], to: i.to || { name: "", address: "", email: "" },
     from: i.from || ({} as Invoice["from"]), pay: i.pay || ({} as Invoice["pay"]), lines: i.lines || [],
@@ -697,6 +766,7 @@ export function normalize(raw: any): Data {
     entries: Array.isArray(d.entries) ? d.entries : [],
     invoices,
     bankTxns: Array.isArray(d.bankTxns) ? d.bankTxns.filter((t: BankTxn) => t && typeof t.date === "string" && typeof t.amount === "number") : [],
+    plan,
     profile,
     meta,
   }
@@ -907,6 +977,8 @@ export function buildDocs(d: Data): DocMap {
   docs.budget = { budget: d.budget }
   // Booked shifts too
   docs.shifts = { shifts: d.shifts, cal: d.shiftCal }
+  // My journey too
+  docs.plan = { plan: d.plan }
   const monthKey = (date: string) => "m-" + (/^\d{4}-\d{2}/.test(date || "") ? date.slice(0, 7) : "other")
   for (const e of d.entries) ((docs[monthKey(e.date)] ??= { entries: [] }).entries as Entry[]).push(e)
   for (const x of d.expenses) {
@@ -921,7 +993,7 @@ export function buildDocs(d: Data): DocMap {
 export function assembleDocs(docs: DocMap): Data | null {
   const core = docs.core
   if (!core) return null
-  const d = { services: core.services, clients: core.clients, profile: core.profile, meta: core.meta || {}, journeys: (docs.journeys?.journeys as Journey[]) || [], budget: docs.budget?.budget as Budget | undefined, shifts: (docs.shifts?.shifts as Shift[]) || [], shiftCal: docs.shifts?.cal, entries: [] as Entry[], expenses: [] as Expense[], invoices: [] as Invoice[], bankTxns: [] as BankTxn[] }
+  const d = { services: core.services, clients: core.clients, profile: core.profile, meta: core.meta || {}, journeys: (docs.journeys?.journeys as Journey[]) || [], budget: docs.budget?.budget as Budget | undefined, shifts: (docs.shifts?.shifts as Shift[]) || [], shiftCal: docs.shifts?.cal, plan: docs.plan?.plan, entries: [] as Entry[], expenses: [] as Expense[], invoices: [] as Invoice[], bankTxns: [] as BankTxn[] }
   for (const k of Object.keys(docs).sort()) {
     if (k.startsWith("m-")) {
       d.entries.push(...((docs[k].entries as Entry[]) || []))

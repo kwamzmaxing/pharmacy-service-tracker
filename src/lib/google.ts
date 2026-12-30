@@ -261,12 +261,15 @@ const localStamp = (t: Date) =>
   `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}T${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}:00`
 export type ShiftEvent = { shiftId: string; title: string; details: string; location: string; start: Date; end: Date }
 /** Add the shift to Google Calendar, or update the event it already has. Returns the event id. */
-export async function putShiftEvent(ev: ShiftEvent, existingId?: string, hint?: string): Promise<string> {
+export const putShiftEvent = (ev: ShiftEvent, existingId?: string, hint?: string) => putEvent(ev, { kasaShift: ev.shiftId }, existingId, hint)
+/** Time planned in My journey: added to Google Calendar the same way, marked as KASA's so it isn't listed back as their own. */
+export const putPlanEvent = (ev: Omit<ShiftEvent, "shiftId"> & { blockId: string }, existingId?: string, hint?: string) => putEvent(ev, { kasaPlan: ev.blockId }, existingId, hint)
+async function putEvent(ev: Omit<ShiftEvent, "shiftId">, tag: Record<string, string>, existingId?: string, hint?: string): Promise<string> {
   const zone = localZone()
   const body = {
     summary: ev.title, description: ev.details, location: ev.location || undefined,
     start: { dateTime: localStamp(ev.start), timeZone: zone }, end: { dateTime: localStamp(ev.end), timeZone: zone },
-    extendedProperties: { private: { kasaShift: ev.shiftId } },
+    extendedProperties: { private: tag },
   }
   if (existingId) {
     try {
@@ -280,6 +283,7 @@ export async function putShiftEvent(ev: ShiftEvent, existingId?: string, hint?: 
   const r = await api("calendar", EVENTS, { method: "POST", json: body }, hint)
   return (r as { id: string }).id
 }
+export const deletePlanEvent = (id: string, hint?: string) => deleteShiftEvent(id, hint)
 export async function deleteShiftEvent(id: string, hint?: string) {
   try { await api("calendar", `${EVENTS}/${encodeURIComponent(id)}`, { method: "DELETE" }, hint) }
   catch (e) { if (!(e instanceof GoogleError) || !/not found|deleted|gone/i.test(e.message)) throw e }
@@ -292,7 +296,7 @@ export async function listEvents(from: string, to: string, hint?: string): Promi
   const hhmm = (iso: string) => localStamp(new Date(iso)).slice(11, 16)
   const day = (iso: string) => localStamp(new Date(iso)).slice(0, 10)
   return (r.items || [])
-    .filter((e) => e.status !== "cancelled" && !e.extendedProperties?.private?.kasaShift)
+    .filter((e) => e.status !== "cancelled" && !e.extendedProperties?.private?.kasaShift && !e.extendedProperties?.private?.kasaPlan)
     .map((e) => {
       const allDay = !!e.start?.date
       return {

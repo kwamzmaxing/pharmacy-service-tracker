@@ -18,6 +18,7 @@ export { employerPharmacies, employerSetup } from "./employer.js"
 export { employerBranch, checkBranch, inviteLocums, shiftReminders } from "./employerTeam.js"
 export { pharmacyDataDaily, pharmacyDataNow, searchPharmacyData } from "./insights.js"
 export { walletEmails } from "./wallet.js"
+export { timeCapsules } from "./capsule.js"
 export { linkEventPush, addCompanyEmail, confirmCompanyEmail, removeCompanyEmail, syncCompanyInvoices, companyReminders } from "./company.js"
 
 initializeApp()

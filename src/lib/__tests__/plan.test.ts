@@ -1,0 +1,208 @@
+import { describe, expect, it } from "vitest"
+import {
+  agenda, consistency, goalProgress, icsFor, ideas, isBelow, linkedGoal, monthsAway, nextDate, ordered, scheduleText, streak, tick, weekStart, weeklyConsistency, whenText,
+} from "../plan"
+import { validGphc, sharedTopics, type MentorRequest } from "../mentor"
+import { buildDocs, assembleDocs, defaultProfile, emptyPlan, newData, normalize, type Goal, type Habit, type Plan, type PlanTask } from "../model"
+import { sectionsFor, shows, startGoals, toggleSection } from "../loadout"
+import { capsuleEmail, isDue, opensOn } from "../../../functions/src/capsuleText"
+
+const goal = (o: Partial<Goal>): Goal => ({ id: "g", title: "T", area: "career", steps: [], created: "2026-12-01", ...o })
+const task = (o: Partial<PlanTask>): PlanTask => ({ id: "t", title: "T", priority: 2, subtasks: [], created: "2026-12-01", ...o })
+const habit = (o: Partial<Habit>): Habit => ({ id: "h", title: "H", days: [0, 1, 2, 3, 4, 5, 6], log: [], created: "2026-11-01", ...o })
+const planOf = (o: Partial<Plan>): Plan => ({ ...emptyPlan(), ...o })
+
+describe("My journey: goals", () => {
+  it("a measurable goal counts from start to target", () => {
+    expect(goalProgress(planOf({}), goal({ measure: { unit: "km", start: 0, target: 5, now: 2, log: [] } }))).toEqual({ pct: 40, how: "2 of 5 km" })
+    // Going down works too: from 90 kg to 80 kg, now 85
+    expect(goalProgress(planOf({}), goal({ measure: { unit: "kg", start: 90, target: 80, now: 85, log: [] } })).pct).toBe(50)
+    expect(goalProgress(planOf({}), goal({ measure: { unit: "kg", start: 90, target: 80, now: 95, log: [] } })).pct).toBe(0)
+  })
+  it("otherwise: milestones, one-off tasks (in projects too) and subgoals, each counting the same", () => {
+    const g = goal({ steps: [{ id: "a", text: "x", done: true }, { id: "b", text: "y", done: false }] })
+    const p = planOf({
+      goals: [g, goal({ id: "s", parentId: "g", done: "2026-12-10" })],
+      projects: [{ id: "p", title: "P", goalId: "g", created: "" }],
+      tasks: [task({ id: "1", projectId: "p", done: "2026-12-02" }), task({ id: "2", goalId: "g" }), task({ id: "r", goalId: "g", repeat: "daily", due: "2026-12-30" })],
+    })
+    // 2 milestones (1 done), 2 one-off tasks (1 done), 1 subgoal reached; the repeating task isn't counted
+    expect(goalProgress(p, g)).toEqual({ pct: 60, how: "3 of 5 done" })
+    expect(goalProgress(planOf({}), goal({})).pct).toBe(0)
+    expect(goalProgress(planOf({}), goal({ done: "2026-12-01" })).pct).toBe(100)
+  })
+  it("orders soonest deadline first, undated last, reached separately", () => {
+    const { open, reached } = ordered([goal({ id: "u" }), goal({ id: "late", by: "2028-01" }), goal({ id: "soon", by: "2027-02" }), goal({ id: "r", done: "2026-11-01" })])
+    expect(open.map((m) => m.id)).toEqual(["soon", "late", "u"])
+    expect(reached.map((m) => m.id)).toEqual(["r"])
+  })
+  it("deadline wording", () => {
+    expect(monthsAway("2027-03", "2026-12")).toBe(3)
+    expect(whenText("2027-03", "2026-12")).toBe("By March 2027 · in 3 months")
+    expect(whenText("2026-10", "2026-12")).toBe("By October 2026 · 2 months ago")
+    expect(whenText(undefined, "2026-12")).toBe("No deadline")
+  })
+  it("knows which goals sit below another, so a goal can't go under its own subgoal", () => {
+    const p = planOf({ goals: [goal({ id: "a" }), goal({ id: "b", parentId: "a" }), goal({ id: "c", parentId: "b" })] })
+    expect(isBelow(p, "c", "a")).toBe(true)
+    expect(isBelow(p, "a", "c")).toBe(false)
+  })
+  it("a linked savings goal shows its progress, and a deleted one is ignored", () => {
+    const goals = [{ id: "s", name: "Course", target: 2000, saved: 500, by: "2027-06" }]
+    expect(linkedGoal(goal({ goalId: "s" }), goals)?.pct).toBe(25)
+    expect(linkedGoal(goal({ goalId: "gone" }), goals)).toBeNull()
+  })
+  it("ideas suit the area and the person", () => {
+    expect(ideas({ role: "student" }, "growth")).toContain("Pass my registration assessment")
+    expect(ideas({ role: "money" }, "career").some((t) => /pharmac/i.test(t))).toBe(false)
+    expect(ideas({ role: "locum" }, "health").length).toBeGreaterThan(0)
+  })
+})
+
+describe("My journey: tasks", () => {
+  it("repeating tasks move to their next date when ticked", () => {
+    expect(nextDate("2027-01-29", "weekdays")).toBe("2027-02-01") // Friday to Monday
+    expect(nextDate("2027-01-31", "monthly")).toBe("2027-02-28")
+    expect(tick(task({ repeat: "weekly", due: "2026-12-30", subtasks: [{ id: "s", text: "x", done: true }] }), "2026-12-30")).toMatchObject({ due: "2027-01-06", done: "2026-12-30", subtasks: [{ done: false }] })
+    // Long overdue: the next date is after today, not in the past
+    expect(tick(task({ repeat: "daily", due: "2026-12-01" }), "2026-12-30").due).toBe("2026-12-31")
+    expect(tick(task({}), "2026-12-30")).toMatchObject({ done: "2026-12-30" })
+  })
+  it("today's plan includes overdue tasks, habits for today, and planned time in order", () => {
+    const p = planOf({
+      tasks: [task({ id: "old", due: "2026-12-28" }), task({ id: "now", due: "2026-12-30", priority: 1 }), task({ id: "later", due: "2027-01-02" }), task({ id: "done", due: "2026-12-30", done: "2026-12-30" })],
+      habits: [habit({ id: "daily" }), habit({ id: "weekend", days: [0, 6] })],
+      blocks: [{ id: "b2", title: "B", date: "2026-12-30", start: "18:00", end: "19:00" }, { id: "b1", title: "A", date: "2026-12-30", start: "07:00", end: "08:00" }],
+    })
+    const a = agenda(p, "2026-12-30", "2026-12-30") // a Wednesday
+    expect(a.tasks.map((t) => t.id)).toEqual(["old", "now"])
+    expect(a.habits.map((h) => h.id)).toEqual(["daily"])
+    expect(a.blocks.map((b) => b.id)).toEqual(["b1", "b2"])
+  })
+})
+
+describe("My journey: habits", () => {
+  const wed = "2026-12-30"
+  it("describes the schedule", () => {
+    expect(scheduleText(habit({}))).toBe("Every day")
+    expect(scheduleText(habit({ days: [1, 2, 3, 4, 5] }))).toBe("Weekdays")
+    expect(scheduleText(habit({ days: [0, 1, 3] }))).toBe("Mon, Wed, Sun")
+    expect(scheduleText(habit({ perWeek: 3 }))).toBe("3 days a week")
+  })
+  it("streaks: today doesn't break it before it's done; days it isn't for are skipped", () => {
+    expect(streak(habit({ log: ["2026-12-28", "2026-12-29"] }), wed)).toEqual({ n: 2, unit: "day" })
+    expect(streak(habit({ log: ["2026-12-28", "2026-12-29", wed] }), wed).n).toBe(3)
+    expect(streak(habit({ log: ["2026-12-27"] }), wed).n).toBe(0)
+    // Mon, Wed, Fri: done Fri 25th, Mon 28th, today Wed 30th
+    expect(streak(habit({ days: [1, 3, 5], log: ["2026-12-25", "2026-12-28", wed] }), wed).n).toBe(3)
+    // 2 a week: met last week and the week before, not yet this week
+    expect(streak(habit({ perWeek: 2, log: ["2026-12-15", "2026-12-17", "2026-12-22", "2026-12-24"] }), wed)).toEqual({ n: 2, unit: "week" })
+  })
+  it("consistency: share of the days it was for, not counted before it was started or today before it's done", () => {
+    const h = habit({ created: "2026-12-21", log: ["2026-12-21", "2026-12-22", "2026-12-24", "2026-12-28"] })
+    // 21st to 29th = 9 days due (today not yet done), 4 done
+    expect(consistency(h, wed, 30)).toEqual({ done: 4, due: 9, pct: 44 })
+    expect(consistency(habit({ created: wed }), wed, 30)).toEqual({ done: 0, due: 0, pct: null })
+  })
+  it("consistency for N days a week: each week asks for N, the current week only what's done so far", () => {
+    const h = habit({ perWeek: 2, created: "2026-12-14", log: ["2026-12-15", "2026-12-17", "2026-12-22", wed] })
+    // weeks of 14th and 21st: 2 of 2 and 1 of 2; this week: 1 done so far
+    expect(consistency(h, wed, 17)).toEqual({ done: 4, due: 5, pct: 80 })
+  })
+  it("week by week, Monday to Sunday", () => {
+    expect(weekStart(wed)).toBe("2026-12-28")
+    const w = weeklyConsistency([habit({ created: "2026-12-21", log: ["2026-12-21", "2026-12-22"] })], wed, 3)
+    expect(w.map((x) => x.week)).toEqual(["2026-12-14", "2026-12-21", "2026-12-28"])
+    expect(w[0].pct).toBeNull()
+    expect(w[1]).toMatchObject({ done: 2, due: 7, pct: 29 })
+    expect(w[2]).toMatchObject({ done: 0, due: 2 })
+  })
+})
+
+describe("My journey: saving and older plans", () => {
+  it("keeps good data, drops bad, and turns older milestones into goals", () => {
+    const d = normalize({ profile: { career: { vision: "Prescriber", milestones: [
+      { id: "a", title: "Manager", area: "career", by: "2027-05", steps: [{ id: "s", text: "Ask", done: true }, { text: "no id" }], created: "x" },
+      { id: "b", title: "  ", area: "career", steps: [] },
+      { id: "c", title: "Course", area: "learning", by: "May", steps: "x", done: "yesterday" },
+    ] } } })
+    expect(d.profile.career).toBeUndefined()
+    expect(d.plan.vision).toBe("Prescriber")
+    expect(d.plan.goals.map((m) => m.id)).toEqual(["a", "c"])
+    expect(d.plan.goals[0].steps).toEqual([{ id: "s", text: "Ask", done: true }])
+    expect(d.plan.goals[1]).toMatchObject({ area: "growth", steps: [] })
+    expect(d.plan.goals[1].by).toBeUndefined()
+  })
+  it("checks habits, tasks and planned time", () => {
+    const p = normalize({ plan: {
+      areas: [{ id: "health", vision: "Fit" }, { id: "health" }, { id: "space" }],
+      goals: [{ id: "x", title: "X", area: "health", parentId: "missing", steps: [], measure: { unit: "km", start: 0, target: 0, now: 0 } }],
+      habits: [{ id: "h", title: "Run", days: [9, 1, 1], perWeek: 12, remind: "25:00", log: ["2026-12-01", "bad", "2026-12-01"] }],
+      tasks: [{ id: "t", title: "Do", priority: 7, repeat: "hourly", due: "soon" }],
+      blocks: [{ id: "b", title: "Ok", date: "2026-12-30", start: "09:00", end: "10:00" }, { id: "c", title: "Backwards", date: "2026-12-30", start: "10:00", end: "09:00" }],
+    } }).plan
+    expect(p.areas).toEqual([{ id: "health", vision: "Fit" }])
+    expect(p.goals[0].parentId).toBeUndefined()
+    expect(p.goals[0].measure).toBeUndefined() // a target the same as the start isn't measurable
+    expect(p.habits[0]).toMatchObject({ days: [1], log: ["2026-12-01"] })
+    expect(p.habits[0].perWeek).toBeUndefined()
+    expect(p.habits[0].remind).toBeUndefined()
+    expect(p.tasks[0]).toEqual({ id: "t", title: "Do", priority: 2, subtasks: [], created: "" })
+    expect(p.blocks.map((b) => b.id)).toEqual(["b"])
+  })
+  it("has its own saved document, and comes back the same", () => {
+    const d = newData("Sam")
+    d.plan.goals.push(goal({ id: "keep" }))
+    const docs = buildDocs(d)
+    expect(docs.plan).toBeDefined()
+    expect((docs.core.profile as { career?: unknown }).career).toBeUndefined()
+    expect(assembleDocs(docs)?.plan.goals.map((g) => g.id)).toEqual(["keep"])
+  })
+  it("calendar file for Outlook and others", () => {
+    const f = icsFor([{ id: "b1", title: "Study, chapter 2", date: "2027-01-05", start: "18:30", end: "19:30" }], new Date("2026-12-30T10:00:00Z"))
+    expect(f).toContain("DTSTART:20270105T183000")
+    expect(f).toContain("DTEND:20270105T193000")
+    expect(f).toContain("SUMMARY:Study\\, chapter 2")
+    expect(f.startsWith("BEGIN:VCALENDAR\r\n")).toBe(true)
+  })
+  it("shows for everyone, including people who picked their sections before it existed, until switched off", () => {
+    expect(shows({ sections: ["budget"] }, "career")).toBe(true)
+    expect(sectionsFor("locum", startGoals("locum"))).toBeUndefined()
+    const p = { ...defaultProfile(), sections: ["budget"] }
+    toggleSection(p, "career", false)
+    expect(shows(p, "career")).toBe(false)
+    toggleSection(p, "tax", true)
+    expect(shows(p, "career")).toBe(false)
+    toggleSection(p, "career", true)
+    expect(shows(p, "career")).toBe(true)
+  })
+})
+
+describe("time capsule", () => {
+  it("opens a year after it was written", () => {
+    expect(opensOn("2026-12-30")).toBe("2027-12-30")
+    expect(opensOn("2028-02-29")).toBe("2029-02-28")
+    expect(isDue("2026-12-30", "2027-12-29")).toBe(false)
+    expect(isDue("2026-12-30", "2027-12-30")).toBe(true)
+  })
+  it("the email quotes their goal and the date they wrote it", () => {
+    const { subject, text } = capsuleEmail("Finish my course\nWork 4 days", "2026-12-30", "Sam", "https://kasarx.co.uk/")
+    expect(subject).toBe("Your time capsule from a year ago")
+    expect(text).toContain("Hi Sam,")
+    expect(text).toContain("On 30 December 2026")
+    expect(text).toContain("    Finish my course\n    Work 4 days")
+    expect(text).toContain("https://kasarx.co.uk/?open=career")
+  })
+})
+
+describe("mentoring", () => {
+  it("GPhC numbers are 7 digits, or blank", () => {
+    expect(validGphc("")).toBe(true)
+    expect(validGphc("2012345")).toBe(true)
+    expect(validGphc("12345")).toBe(false)
+  })
+  it("finds shared topics for pairing", () => {
+    const r = (topics: string[]) => ({ topics }) as MentorRequest
+    expect(sharedTopics(r(["Revalidation", "Career direction"]), r(["Career direction"]))).toEqual(["Career direction"])
+  })
+})

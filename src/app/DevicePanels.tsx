@@ -91,6 +91,7 @@ export function NotificationsPanel() {
             <label className="flex items-center justify-between gap-3"><span>Overdue invoices</span><Switch checked={p.invoices} onCheckedChange={(v) => save({ ...p, invoices: v })} /></label>
             <label className="flex items-center justify-between gap-3"><span>After a shift: log your services <span className="block text-[12px] text-muted-foreground">From Sella, 15 minutes after it ends</span></span><Switch checked={!!p.afterShift} onCheckedChange={(v) => save({ ...p, afterShift: v })} /></label>
             <label className="flex items-center justify-between gap-3"><span>Monday wrap-up <span className="block text-[12px] text-muted-foreground">Sella’s look back at last week, 9am</span></span><Switch checked={!!p.weekly} onCheckedChange={(v) => save({ ...p, weekly: v })} /></label>
+            <label className="flex items-center justify-between gap-3"><span>My journey <span className="block text-[12px] text-muted-foreground">Habits at the time you set on each, and planned time as it starts</span></span><Switch checked={p.plan !== false} onCheckedChange={(v) => save({ ...p, plan: v })} /></label>
             <div><Button variant="outline" onClick={() => { save({ ...p, on: false }); toast("Reminders turned off on this device") }}>Turn off reminders</Button></div>
           </>
         )}

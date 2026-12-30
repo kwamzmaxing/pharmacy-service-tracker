@@ -109,6 +109,7 @@ export async function wipeOwnRecords(uid: string) {
   await deleteDoc(doc(db, "outboxQuota", uid)).catch(() => {})
   await deleteDoc(doc(db, "accountantRequests", uid)).catch(() => {})
   await deleteDoc(doc(db, "mentorRequests", uid)).catch(() => {})
+  await deleteDoc(doc(db, "timeCapsules", uid)).catch(() => {})
   await deleteDoc(doc(db, "boardAlerts", uid)).catch(() => {})
   await deleteDoc(doc(db, "pushTokens", uid)).catch(() => {})
   await deleteDoc(doc(db, "verifications", uid)).catch(() => {})

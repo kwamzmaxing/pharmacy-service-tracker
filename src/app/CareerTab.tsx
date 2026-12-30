@@ -1,211 +1,230 @@
-// My journey: a private plan of where they want their career and life to go (lib/career.ts).
-// A line or two about where they'd like to be, then milestones with small steps, each with an optional
-// target month. Money milestones can link to a savings goal; learning ones point to revalidation records.
+// My journey: a goal-first planner (lib/plan.ts). It starts with what matters (life areas and a vision),
+// turns that into goals, then into the habits, tasks and planned time that move each goal along.
+// Overview: getting started, today, progress insights and the time capsule. Private to the person.
 import { useEffect, useState } from "react"
-import { Check, ChevronDown, Compass, Flag, Pencil, PiggyBank, Plus, RotateCcw, Trash2, UsersRound } from "lucide-react"
+import { Check, Compass, Hourglass, Mail, UsersRound } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AREAS, areaName, careerOf, ideas, linkedGoal, ordered, stepProgress, whenText } from "@/lib/career"
-import { lingo, shows } from "@/lib/loadout"
-import { money, today, uid, type Career, type Milestone, type MilestoneArea } from "@/lib/model"
+import { myCapsule, openCapsuleEarly, rewordMine, sealCapsule, type Capsule } from "@/lib/capsule"
+import { lingo } from "@/lib/loadout"
+import { today } from "@/lib/model"
+import { agenda, areaName, consistency, dayLabel, doneOn, goalProgress, isFor, tick, toggleDay, weeklyConsistency } from "@/lib/plan"
 import { cn } from "@/lib/utils"
-import { AreaField, Chips, Empty, Field, Panel } from "./bits"
+import { AreaField, Ledger, Panel } from "./bits"
 import { useApp } from "./ctx"
+import { ConsistencyBars } from "./JourneyCharts"
+import { JourneyGoals } from "./JourneyGoals"
+import { JourneyCalendar, JourneyHabits, JourneyTasks } from "./JourneyLists"
+import { JOURNEY_TAB, Meter, openJourney, Tabs, usePlan, type JourneyView } from "./journeyShared"
 
-const NO_GOAL = "__none"
-type Draft = { id?: string; title: string; area: MilestoneArea; by: string; steps: string }
-const blankDraft = (title = "", area: MilestoneArea = "career"): Draft => ({ title, area, by: "", steps: "" })
+const VIEWS: [JourneyView, string][] = [["overview", "Overview"], ["goals", "Goals"], ["habits", "Habits"], ["tasks", "Tasks"], ["calendar", "Calendar"]]
+const saved = (): JourneyView => { try { const v = sessionStorage.getItem(JOURNEY_TAB); return VIEWS.some(([k]) => k === v) ? (v as JourneyView) : "overview" } catch { return "overview" } }
 
 export function CareerTab() {
-  const { data, commit, ask, go, openMentor: onMentor } = useApp()
-  const p = data.profile
-  const c = careerOf(p)
-  const now = today().slice(0, 7)
-  const setC = (fn: (c: Career) => void, message?: string) => commit((d) => { const x = careerOf(d.profile); const copy: Career = { ...x, milestones: [...x.milestones] }; fn(copy); d.profile.career = copy }, message)
-  const [draft, setDraft] = useState<Draft | null>(null)
-  const [vision, setVision] = useState(c.vision || "")
-  useEffect(() => setVision(c.vision || ""), [c.vision])
-  const { open, reached } = ordered(c.milestones)
-  const pharma = lingo(p).pharma
-
-  function save(d: Draft) {
-    const title = d.title.trim().slice(0, 120)
-    if (!title) return
-    const steps = d.steps.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 30)
-    setC((x) => {
-      if (d.id) {
-        const i = x.milestones.findIndex((m) => m.id === d.id)
-        if (i >= 0) x.milestones[i] = { ...x.milestones[i], title, area: d.area, by: d.by || undefined }
-      } else x.milestones.push({ id: uid(), title, area: d.area, ...(d.by ? { by: d.by } : {}), steps: steps.map((t) => ({ id: uid(), text: t.slice(0, 200), done: false })), created: new Date().toISOString() })
-    }, d.id ? "Saved ✓" : "Milestone added ✓")
-    setDraft(null)
-  }
-  const edit = (id: string, fn: (m: Milestone) => Milestone, message?: string) =>
-    setC((x) => { const i = x.milestones.findIndex((m) => m.id === id); if (i >= 0) x.milestones[i] = fn(x.milestones[i]) }, message)
-  async function remove(m: Milestone) {
-    if (!(await ask({ title: `Delete “${m.title}”?`, message: "Its steps and notes are deleted too.", ok: "Delete", danger: true }))) return
-    setC((x) => void (x.milestones = x.milestones.filter((y) => y.id !== m.id)), "Deleted")
-  }
-  const used = new Set(c.milestones.map((m) => m.title.toLowerCase()))
-  const starters = ideas(p).filter(([t]) => !used.has(t.toLowerCase()))
-
+  const [view, setView] = useState<JourneyView>(saved)
+  const show = (v: JourneyView) => { setView(v); try { sessionStorage.setItem(JOURNEY_TAB, v) } catch { /* private mode */ } }
+  useEffect(() => {
+    const on = (e: Event) => { show((e as CustomEvent<JourneyView>).detail); window.scrollTo({ top: 0 }) }
+    window.addEventListener("kasa-journey", on)
+    return () => window.removeEventListener("kasa-journey", on)
+  }, [])
   return (
     <div className="grid gap-5">
       <div className="grid gap-1">
         <h1 className="flex items-center gap-2 font-display text-[26px] font-medium"><Compass className="size-6 text-brand-ink" aria-hidden />My journey</h1>
-        <p className="max-w-[62ch] text-[14.5px] text-muted-foreground">Plan where you’d like your career and life to go, one step at a time. Only you can see this.</p>
+        <p className="max-w-[62ch] text-[14.5px] text-muted-foreground">Start with what matters to you, set goals for it, then the habits and tasks that get you there. Only you can see this.</p>
       </div>
+      <Tabs label="My journey sections" value={view} onChange={show} sections={VIEWS} />
+      {view === "overview" && <Overview />}
+      {view === "goals" && <JourneyGoals />}
+      {view === "habits" && <JourneyHabits />}
+      {view === "tasks" && <JourneyTasks />}
+      {view === "calendar" && <JourneyCalendar />}
+    </div>
+  )
+}
 
-      <Panel title="Where I’d like to be">
-        <AreaField id="cj-vision" label="In a few years’ time, I’d like to…" rows={3} maxLength={1500} value={vision} placeholder={pharma ? "e.g. be a confident independent prescriber, working three days a week, with time for family" : "e.g. run my own business, working four days a week"}
-          onChange={(e) => setVision(e.target.value)} onBlur={() => { if (vision.trim() !== (c.vision || "")) setC((x) => { if (vision.trim()) x.vision = vision.trim().slice(0, 1500); else delete x.vision }, "Saved ✓") }} />
+function Overview() {
+  const { data, openMentor } = useApp()
+  const { plan, setPlan } = usePlan()
+  const now = today()
+  const top = plan.goals.filter((g) => !g.parentId)
+  const open = top.filter((g) => !g.done)
+  const steps: [boolean, string, JourneyView][] = [
+    [plan.areas.length > 0, "Choose the parts of life that matter most to you", "goals"],
+    [!!plan.vision || plan.areas.some((a) => a.vision), "Write what you’d like them to look like", "goals"],
+    [plan.goals.length > 0, "Set your first goal", "goals"],
+    [plan.habits.length > 0 || plan.tasks.length > 0, "Add a habit or a task that moves it along", "habits"],
+  ]
+  const started = steps.every(([d]) => d)
+  const a = agenda(plan, now, now)
+  const habitsToday = plan.habits.filter((h) => !h.paused && isFor(h, now))
+  const doneToday = habitsToday.filter((h) => doneOn(h, now)).length
+  const month = plan.habits.filter((h) => !h.paused).map((h) => consistency(h, now, 30)).reduce((s, c) => ({ done: s.done + c.done, due: s.due + c.due }), { done: 0, due: 0 })
+  const avg = open.length ? Math.round(open.reduce((s, g) => s + goalProgress(plan, g).pct, 0) / open.length) : 0
+  // Weeks from when they started (up to 8), so the chart doesn't open with empty weeks
+  const all = weeklyConsistency(plan.habits, now, 8)
+  const first = all.findIndex((w) => w.due > 0 || w.done > 0)
+  const weeks = first < 0 ? all.slice(-1) : all.slice(first)
+
+  return (
+    <div className="grid gap-5">
+      {!started && (
+        <Panel title="Getting started" aside={`${steps.filter(([d]) => d).length} of ${steps.length}`}>
+          <ol className="grid gap-2.5">
+            {steps.map(([done, text, v], i) => (
+              <li key={text} className="flex items-center gap-3">
+                <span className={cn("grid size-7 flex-none place-items-center rounded-full text-[13px] font-medium", done ? "bg-ok-tint text-ok-ink" : "bg-secondary text-muted-foreground")}>{done ? <Check className="size-4" aria-label="Done" /> : i + 1}</span>
+                <span className={cn("flex-1 text-[14px]", done && "text-muted-foreground")}>{text}</span>
+                {!done && <Button size="sm" variant="outline" onClick={() => openJourney(v)}>Start</Button>}
+              </li>
+            ))}
+          </ol>
+        </Panel>
+      )}
+
+      <Panel title={`Today · ${dayLabel(now, { weekday: "long", day: "numeric", month: "long" })}`}>
+        {!a.habits.length && !a.tasks.length && !a.blocks.length
+          ? <p className="text-[14px] text-muted-foreground">Nothing planned for today. Add habits, tasks with a date, or planned time, and they’ll show here.</p>
+          : (
+            <ul className="grid gap-2 text-[14px]" aria-label="Today">
+              {a.blocks.map((b) => <li key={b.id} className="flex gap-2"><span className="num w-24 flex-none text-[12.5px] text-muted-foreground">{b.start}–{b.end}</span>{b.title}</li>)}
+              {a.habits.map((h) => (
+                <li key={h.id} className="flex items-center gap-2.5">
+                  <Checkbox id={`oh-${h.id}`} checked={doneOn(h, now)} onCheckedChange={() => setPlan((p) => { const i = p.habits.findIndex((x) => x.id === h.id); if (i >= 0) p.habits[i] = toggleDay(p.habits[i], now) }, doneOn(h, now) ? undefined : "Done ✓")} />
+                  <label htmlFor={`oh-${h.id}`} className={cn("flex-1 cursor-pointer", doneOn(h, now) && "text-muted-foreground line-through")}>{h.title}</label>
+                  <span className="text-[12px] text-muted-foreground">Habit</span>
+                </li>
+              ))}
+              {a.tasks.map((t) => (
+                <li key={t.id} className="flex items-center gap-2.5">
+                  <Checkbox id={`ot-${t.id}`} checked={false} onCheckedChange={() => setPlan((p) => { const i = p.tasks.findIndex((x) => x.id === t.id); if (i >= 0) p.tasks[i] = tick(p.tasks[i], now) }, t.repeat ? "Done ✓ Next one set" : "Done ✓")} />
+                  <label htmlFor={`ot-${t.id}`} className="flex-1 cursor-pointer">{t.title}</label>
+                  <span className={cn("text-[12px]", t.due && t.due < now ? "text-warn" : "text-muted-foreground")}>{t.due && t.due < now ? "Overdue" : "Task"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
       </Panel>
 
-      <Panel title="Milestones" aside={c.milestones.length ? `${reached.length} of ${c.milestones.length} reached` : undefined}>
-        {!draft && <Button onClick={() => setDraft(blankDraft())}><Plus /> Add a milestone</Button>}
-        {draft && <MilestoneForm draft={draft} onChange={setDraft} onSave={() => save(draft)} onCancel={() => setDraft(null)} />}
-        {!draft && starters.length > 0 && (
-          <div className="mt-4 grid gap-2">
-            <p className="text-[12.5px] text-muted-foreground">Ideas to start from (change them to suit you)</p>
-            <div className="flex flex-wrap gap-1.5">
-              {starters.map(([t, a]) => <button key={t} type="button" onClick={() => setDraft(blankDraft(t, a))} className="rounded-full bg-secondary px-3.5 py-2 text-left text-[13px] font-medium text-muted-foreground hover:text-foreground"><Plus className="mr-1 inline size-3.5" aria-hidden />{t}</button>)}
+      {(plan.goals.length > 0 || plan.habits.length > 0) && (
+        <Panel title="How it’s going">
+          <Ledger cells={[
+            { label: "Goals in progress", value: String(open.length), sub: `${top.length - open.length} reached` },
+            { label: "Average progress", value: open.length ? `${avg}%` : "–", sub: "Across goals in progress" },
+            { label: "Habits today", value: habitsToday.length ? `${doneToday} of ${habitsToday.length}` : "–" },
+            { label: "Habits, last 30 days", value: month.due ? `${Math.round((month.done / month.due) * 100)}%` : "–", sub: month.due ? `${month.done} of ${month.due} done` : "Nothing due yet" },
+          ]} />
+          {plan.habits.length > 0 && (
+            <div className="mt-6 grid gap-2">
+              <p className="text-[13px] font-medium">Habit consistency, week by week</p>
+              <p className="text-[12.5px] text-muted-foreground">The share of the habits due each week that you ticked off{weeks.length < 8 ? ", since you started" : ", over the last 8 weeks"}.</p>
+              <ConsistencyBars weeks={weeks} />
             </div>
-          </div>
-        )}
-        {!c.milestones.length && !draft && <Empty title="No milestones yet">Add the first thing you’d like to reach, then break it into small steps.</Empty>}
-        {open.length > 0 && <ul className="mt-5 grid gap-3" aria-label="Milestones to reach">{open.map((m) => <MilestoneCard key={m.id} m={m} now={now} edit={edit} onEdit={() => setDraft({ id: m.id, title: m.title, area: m.area, by: m.by || "", steps: "" })} onDelete={() => remove(m)} />)}</ul>}
-        {reached.length > 0 && (
-          <details className="mt-5">
-            <summary className="cursor-pointer text-[13.5px] font-medium text-brand-ink">Reached ({reached.length})</summary>
-            <ul className="mt-3 grid gap-3" aria-label="Milestones reached">{reached.map((m) => <MilestoneCard key={m.id} m={m} now={now} edit={edit} onEdit={() => setDraft({ id: m.id, title: m.title, area: m.area, by: m.by || "", steps: "" })} onDelete={() => remove(m)} />)}</ul>
-          </details>
-        )}
-      </Panel>
+          )}
+          {open.length > 0 && (
+            <div className="mt-6 grid gap-3">
+              <p className="text-[13px] font-medium">Goals</p>
+              <ul className="grid gap-3">
+                {open.map((g) => { const pr = goalProgress(plan, g); return (
+                  <li key={g.id} className="grid gap-1">
+                    <div className="flex flex-wrap justify-between gap-x-2 text-[14px]"><span>{g.title}</span><span className="text-[12.5px] text-muted-foreground">{areaName(g.area)} · {pr.how}</span></div>
+                    <Meter pct={pr.pct} label={`${g.title} progress`} />
+                  </li>
+                ) })}
+              </ul>
+              <div><Button size="sm" variant="outline" onClick={() => openJourney("goals")}>Open my goals</Button></div>
+            </div>
+          )}
+        </Panel>
+      )}
 
-      {pharma && (
+      <TimeCapsule />
+
+      {lingo(data.profile).pharma && (
         <Panel title={<span className="flex items-center gap-2"><UsersRound className="size-4" aria-hidden />Talk it through with a mentor</span>}>
           <p className="max-w-[62ch] text-[14px] text-muted-foreground">Ask to be paired with a more experienced pharmacist who can help with questions as you go. Or, if you’ve been in pharmacy a while, offer to mentor someone.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button onClick={() => onMentor("mentee")}>Find a mentor</Button>
-            <Button variant="outline" onClick={() => onMentor("mentor")}>Become a mentor</Button>
+            <Button onClick={() => openMentor("mentee")}>Find a mentor</Button>
+            <Button variant="outline" onClick={() => openMentor("mentor")}>Become a mentor</Button>
           </div>
         </Panel>
-      )}
-      {shows(p, "budget") && c.milestones.some((m) => m.area === "money" && !m.goalId) && (
-        <p className="text-[13px] text-muted-foreground">Saving up for a milestone? Add it as a savings goal in the <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => { try { sessionStorage.setItem("kasa_hub", "goals"); sessionStorage.setItem("kasa_hub_app", "goals") } catch { /* private mode */ } go("budget") }}>Financial hub</button>, then link it here.</p>
       )}
     </div>
   )
 }
 
-function MilestoneForm({ draft, onChange, onSave, onCancel }: { draft: Draft; onChange: (d: Draft) => void; onSave: () => void; onCancel: () => void }) {
-  return (
-    <form className="grid gap-4 rounded-xl bg-secondary/50 p-4" onSubmit={(e) => { e.preventDefault(); onSave() }}>
-      <Field id="cj-title" label="Milestone" maxLength={120} value={draft.title} placeholder="e.g. Become a pharmacy manager" onChange={(e) => onChange({ ...draft, title: e.target.value })} autoFocus />
-      <div className="grid gap-1.5">
-        <span className="text-[12.5px] text-muted-foreground">What kind</span>
-        <Chips<MilestoneArea> label="What kind" value={draft.area} options={AREAS} onChange={(v) => onChange({ ...draft, area: v })} />
-      </div>
-      <div className="grid max-w-xs gap-1.5">
-        <Label htmlFor="cj-by" className="text-[12.5px] font-normal text-muted-foreground">By when (optional)</Label>
-        <Input id="cj-by" type="month" className="h-11 bg-field" value={draft.by} min={today().slice(0, 7)} onChange={(e) => onChange({ ...draft, by: e.target.value })} />
-      </div>
-      {!draft.id && <AreaField id="cj-steps" label="First steps (optional, one per line)" rows={3} value={draft.steps} placeholder={"e.g. Talk to my manager about it\nLook up courses"} onChange={(e) => onChange({ ...draft, steps: e.target.value })} />}
+const longDate = (d: string) => dayLabel(d, { day: "numeric", month: "long", year: "numeric" })
+const daysUntil = (d: string, now: string) => Math.round((Date.parse(d) - Date.parse(now)) / 86400000)
+/** A year from today, as the server works it out (29 February opens on 28 February). */
+const yearOn = (d: string) => `${Number(d.slice(0, 4)) + 1}-${d.slice(5, 7)}-${d.slice(5, 10) === "02-29" ? "28" : d.slice(8, 10)}`
+
+function TimeCapsule() {
+  const { me, ask } = useApp()
+  const now = today()
+  const [c, setC] = useState<Capsule | null | undefined>(undefined)
+  const [text, setText] = useState("")
+  const [writing, setWriting] = useState(false)
+  const [showIt, setShowIt] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const load = () => myCapsule(me.uid).then(setC).catch(() => setC(null))
+  useEffect(() => { void load() }, [me.uid]) // eslint-disable-line react-hooks/exhaustive-deps
+  async function seal() {
+    const goal = text.trim()
+    if (!goal) return
+    setBusy(true)
+    try {
+      if (c?.status === "waiting") await rewordMine(me.uid, goal); else await sealCapsule(me.uid, goal)
+      toast.success(c?.status === "waiting" ? "Time capsule updated ✓" : "Time capsule sealed ✓")
+      setWriting(false); setShowIt(false); setText(""); await load()
+    } catch { toast.error("Couldn’t save it. Check your connection and try again.") } finally { setBusy(false) }
+  }
+  async function remove() {
+    if (!(await ask({ title: "Delete your time capsule?", message: "It won’t be emailed to you. You can write a new one, which opens a year after you write it.", ok: "Delete", danger: true }))) return
+    await openCapsuleEarly(me.uid).then(() => { toast("Time capsule deleted"); setC(null) }).catch(() => toast.error("Couldn’t delete it. Try again."))
+  }
+  const form = (
+    <form className="grid gap-3" onSubmit={(e) => { e.preventDefault(); void seal() }}>
+      <AreaField id="tc-goal" label="A year from now, I’d like to have…" rows={3} maxLength={1000} value={text} placeholder="e.g. finished my prescribing course and moved to working four days a week" onChange={(e) => setText(e.target.value)} />
+      <p className="text-[12.5px] text-muted-foreground">
+        {c?.status === "waiting" ? `It still opens on ${longDate(c.opens)}.` : `We’ll email it to ${me.email || "you"} on ${longDate(yearOn(now))}.`} Only you can read it.
+      </p>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!draft.title.trim()}>{draft.id ? "Save" : "Add milestone"}</Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button type="submit" disabled={!text.trim() || busy}>{c?.status === "waiting" ? "Save changes" : "Seal my time capsule"}</Button>
+        {writing && <Button type="button" variant="ghost" onClick={() => { setWriting(false); setText("") }}>Cancel</Button>}
       </div>
     </form>
   )
-}
-
-function MilestoneCard({ m, now, edit, onEdit, onDelete }: {
-  m: Milestone; now: string; onEdit: () => void; onDelete: () => void
-  edit: (id: string, fn: (m: Milestone) => Milestone, message?: string) => void
-}) {
-  const { data, go } = useApp()
-  const [openCard, setOpenCard] = useState(false)
-  const [step, setStep] = useState("")
-  const [notes, setNotes] = useState(m.notes || "")
-  useEffect(() => setNotes(m.notes || ""), [m.notes])
-  const pr = stepProgress(m)
-  const goals = data.budget.goals || []
-  const lg = linkedGoal(m, goals)
-  const late = !m.done && m.by && m.by < now
-  const addStep = () => { const t = step.trim(); if (!t) return; edit(m.id, (x) => ({ ...x, steps: [...x.steps, { id: uid(), text: t.slice(0, 200), done: false }].slice(0, 30) })); setStep("") }
-  const reval = m.area === "learning" && shows(data.profile, "wallet")
-
   return (
-    <li className={cn("rounded-xl border p-4", m.done && "bg-secondary/40")}>
-      <div className="flex items-start gap-3">
-        <span className={cn("mt-0.5 grid size-8 flex-none place-items-center rounded-full", m.done ? "bg-ok-tint text-ok-ink" : "bg-primary/15 text-brand-ink")}>{m.done ? <Check className="size-4" aria-hidden /> : <Flag className="size-4" aria-hidden />}</span>
-        <div className="min-w-0 flex-1">
-          <button type="button" className="tap flex w-full items-start justify-between gap-2 text-left" aria-expanded={openCard} onClick={() => setOpenCard(!openCard)}>
-            <span className="min-w-0">
-              <span className={cn("block font-medium", m.done && "text-muted-foreground line-through decoration-muted-foreground/50")}>{m.title}</span>
-              <span className={cn("block text-[12.5px]", late ? "text-warn" : "text-muted-foreground")}>
-                {areaName(m.area)} · {m.done ? `Reached ${new Date(m.done).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : whenText(m.by, now)}{pr.total ? ` · ${pr.done} of ${pr.total} steps` : ""}
-              </span>
-            </span>
-            <ChevronDown className={cn("mt-1 size-4 flex-none text-muted-foreground transition-transform", openCard && "rotate-180")} aria-hidden />
-          </button>
-          {pr.total > 0 && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden><div className="h-full rounded-full bg-brand-teal" style={{ width: `${pr.pct}%` }} /></div>}
-          {lg && <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><PiggyBank className="size-3.5" aria-hidden />{lg.goal.name}: {money(lg.goal.saved)} of {money(lg.goal.target)} saved ({lg.pct}%)</p>}
+    <Panel title={<span className="flex items-center gap-2"><Hourglass className="size-4" aria-hidden />Time capsule</span>} id="time-capsule">
+      {c === undefined && <p className="text-[13.5px] text-muted-foreground">Loading…</p>}
+      {c === null && (
+        <div className="grid gap-3">
+          <p className="max-w-[62ch] text-[14px] text-muted-foreground">Write one goal you’d like to have reached a year from today. We’ll keep it sealed and email it back to you in a year, so you can look back on how far you’ve come.</p>
+          {form}
         </div>
-      </div>
-
-      {openCard && (
-        <div className="mt-4 grid gap-4 pl-11">
-          <div className="grid gap-2">
-            <p className="text-[12.5px] text-muted-foreground">Steps</p>
-            {m.steps.length > 0 && (
-              <ul className="grid gap-1.5">
-                {m.steps.map((s) => (
-                  <li key={s.id} className="flex items-center gap-2.5 text-[14px]">
-                    <Checkbox id={`st-${s.id}`} checked={s.done} onCheckedChange={(v) => edit(m.id, (x) => ({ ...x, steps: x.steps.map((y) => (y.id === s.id ? { ...y, done: v === true } : y)) }))} />
-                    <label htmlFor={`st-${s.id}`} className={cn("min-w-0 flex-1 cursor-pointer", s.done && "text-muted-foreground line-through")}>{s.text}</label>
-                    <button type="button" aria-label={`Remove step: ${s.text}`} className="tap text-muted-foreground hover:text-foreground" onClick={() => edit(m.id, (x) => ({ ...x, steps: x.steps.filter((y) => y.id !== s.id) }))}><Trash2 className="size-3.5" /></button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); addStep() }}>
-              <Input aria-label={`Add a step to ${m.title}`} placeholder="Add a step" maxLength={200} className="h-10 bg-field" value={step} onChange={(e) => setStep(e.target.value)} />
-              <Button type="submit" size="sm" variant="outline" disabled={!step.trim()}>Add</Button>
-            </form>
-          </div>
-
-          <AreaField id={`nt-${m.id}`} label="Notes" rows={2} maxLength={2000} value={notes} placeholder="Who could help, what you’ve found out, how it’s going…" onChange={(e) => setNotes(e.target.value)}
-            onBlur={() => { if (notes.trim() !== (m.notes || "")) edit(m.id, (x) => { const y = { ...x }; if (notes.trim()) y.notes = notes.trim().slice(0, 2000); else delete y.notes; return y }, "Saved ✓") }} />
-
-          {shows(data.profile, "budget") && (
-            <div className="grid max-w-sm gap-1.5">
-              <Label className="text-[12.5px] font-normal text-muted-foreground">Savings goal for this (optional)</Label>
-              {goals.length ? (
-                <Select value={lg ? m.goalId : NO_GOAL} onValueChange={(v) => edit(m.id, (x) => { const y = { ...x }; if (v === NO_GOAL) delete y.goalId; else y.goalId = v; return y }, v === NO_GOAL ? "Unlinked" : "Linked to your savings goal ✓")}>
-                  <SelectTrigger aria-label="Savings goal for this" className="h-10 bg-field"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NO_GOAL}>None</SelectItem>
-                    {goals.map((g) => <SelectItem key={g.id} value={g.id}>{g.name || "Unnamed goal"} ({money(g.target)})</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              ) : <p className="text-[13px] text-muted-foreground">No savings goals yet. <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => { try { sessionStorage.setItem("kasa_hub", "goals"); sessionStorage.setItem("kasa_hub_app", "goals") } catch { /* private mode */ } go("budget") }}>Add one in the Financial hub</button></p>}
-            </div>
-          )}
-          {reval && <p className="text-[13px] text-muted-foreground">Keep a note of what you learn in your <button type="button" className="tap font-medium text-brand-ink hover:underline" onClick={() => go("wallet")}>revalidation records</button>, in the Compliance wallet.</p>}
-
+      )}
+      {c?.status === "waiting" && !writing && (
+        <div className="grid gap-3">
+          <p className="flex items-start gap-2 text-[14px]"><Mail className="mt-0.5 size-4 flex-none text-brand-ink" aria-hidden />
+            <span>Sealed on {longDate(c.written)}. We’ll email it to you on <span className="font-medium">{longDate(c.opens)}</span>{daysUntil(c.opens, now) > 0 ? ` (in ${daysUntil(c.opens, now)} days)` : ""}.</span></p>
+          {showIt && <blockquote className="whitespace-pre-wrap rounded-lg bg-secondary/60 px-4 py-3 text-[14px]">{c.goal}</blockquote>}
           <div className="flex flex-wrap gap-2">
-            {m.done
-              ? <Button size="sm" variant="outline" onClick={() => edit(m.id, (x) => { const y = { ...x }; delete y.done; return y }, "Moved back to your milestones")}><RotateCcw /> Not reached yet</Button>
-              : <Button size="sm" onClick={() => edit(m.id, (x) => ({ ...x, done: today() }), "Milestone reached 🎉")}><Check /> I’ve reached this</Button>}
-            <Button size="sm" variant="ghost" onClick={onEdit}><Pencil /> Edit</Button>
-            <Button size="sm" variant="ghost" className="text-danger-ink" onClick={onDelete}><Trash2 /> Delete</Button>
+            <Button size="sm" variant="outline" onClick={() => setShowIt(!showIt)}>{showIt ? "Hide it" : "Read it"}</Button>
+            <Button size="sm" variant="ghost" onClick={() => { setText(c.goal); setWriting(true) }}>Change the wording</Button>
+            <Button size="sm" variant="ghost" className="text-danger-ink" onClick={remove}>Delete</Button>
           </div>
         </div>
       )}
-    </li>
+      {c?.status === "waiting" && writing && form}
+      {c && c.status !== "waiting" && (
+        <div className="grid gap-3">
+          <p className="text-[14px]">{c.status === "sent" ? `Your time capsule from ${longDate(c.written)} opened on ${longDate(c.opens)}, and we emailed it to you.` : `Your time capsule from ${longDate(c.written)} opened on ${longDate(c.opens)}, but we couldn’t email it, as there was no confirmed email address.`}</p>
+          <blockquote className="whitespace-pre-wrap rounded-lg bg-secondary/60 px-4 py-3 text-[14px]">{c.goal}</blockquote>
+          {writing ? form : <div><Button onClick={() => { setText(""); setWriting(true) }}>Write my next one</Button></div>}
+        </div>
+      )}
+    </Panel>
   )
 }
