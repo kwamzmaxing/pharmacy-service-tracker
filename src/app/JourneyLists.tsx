@@ -2,20 +2,17 @@
 // priorities, repeating) and Calendar (a week of planned time, tasks and habits; time blocks can go to
 // Google Calendar, or to Outlook and other calendars as a calendar file).
 import { useState } from "react"
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Download, Pause, Play, Plus, Repeat as RepeatIcon, Trash2 } from "lucide-react"
-import { toast } from "sonner"
+import { ChevronDown, ChevronLeft, ChevronRight, Pause, Play, Plus, Repeat as RepeatIcon, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { deletePlanEvent, GoogleError, GOOGLE_HELP, putPlanEvent } from "@/lib/google"
-import { today, uid, type Habit, type PlanTask, type Priority, type Repeat, type TimeBlock } from "@/lib/model"
+import { today, uid, type Habit, type PlanTask, type Priority, type Repeat } from "@/lib/model"
 import {
-  addDays, agenda, amountPct, average, consistency, countOn, DAY_NAMES, dayLabel, doneOn, icsFor, isFor, meetsAim, openTask, REPEATS, running, scheduleText, setValue, slipped,
-  sortTasks, streak, tick, toggleDay, updateAmount, weekCount, weekday, weekStart,
+  addDays, amountPct, average, consistency, countOn, DAY_NAMES, dayLabel, doneOn,  isFor, meetsAim, openTask, REPEATS, running, scheduleText, setValue, slipped,
+  sortTasks, streak, tick, toggleDay, updateAmount, weekCount, weekStart,
 } from "@/lib/plan"
-import { saveFile } from "@/lib/store"
 import { cn } from "@/lib/utils"
 import { AreaField, Chips, Empty, Field, Panel } from "./bits"
 import { useApp } from "./ctx"
@@ -135,7 +132,7 @@ export function JourneyHabits() {
   const dueToday = active.filter((h) => isFor(h, now) && h.kind !== "avoid")
   return (
     <div className="grid gap-5">
-      <Panel title="Habits" aside={dueToday.length ? `${dueToday.filter((h) => doneOn(h, now)).length} of ${dueToday.length} done today` : undefined}>
+      <Panel id="jw-habits" title="Habits" aside={dueToday.length ? `${dueToday.filter((h) => doneOn(h, now)).length} of ${dueToday.length} done today` : undefined}>
         <p className="mb-4 max-w-[62ch] text-[13.5px] text-muted-foreground">Small things you do regularly that move a goal along, or habits you want to cut out.</p>
         {!d && <Button onClick={() => setD(blankHabit())}><Plus /> Add a habit</Button>}
         {d && <HabitForm draft={d} onChange={setD} onDone={() => setD(null)} />}
@@ -283,7 +280,7 @@ export function JourneyTasks() {
     setF(!due ? "someday" : due > now && !(t.start && t.start <= now) ? "upcoming" : "today")
   }
   return (
-    <Panel title="Tasks" aside={`${lists.today.length} for today`}>
+    <Panel id="jw-tasks" title="Tasks" aside={`${lists.today.length} for today`}>
       {!d && <Button onClick={() => setD(blankTask())}><Plus /> Add a task</Button>}
       {d && (
         <form className="grid gap-4 rounded-xl bg-secondary/50 p-4" aria-label="New task" onSubmit={(e) => { e.preventDefault(); save(d) }}>
@@ -386,168 +383,5 @@ export function TaskRow({ t }: { t: PlanTask }) {
         </div>
       </div>
     </li>
-  )
-}
-
-/* ---------- calendar ---------- */
-const LENGTHS: [string, string][] = [["30", "30 min"], ["60", "1 hour"], ["90", "1½ hours"], ["120", "2 hours"]]
-const plusMins = (hhmm: string, mins: number) => { const t = Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5)) + mins; return t >= 24 * 60 ? "23:59" : `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}` }
-const nextHour = () => { const d = new Date(); return `${String(Math.min(23, d.getHours() + 1)).padStart(2, "0")}:00` }
-
-export function JourneyCalendar() {
-  const { google, connect, me, ask } = useApp()
-  const { plan, setPlan } = usePlan()
-  const now = today()
-  const [day, setDay] = useState(now)
-  const [adding, setAdding] = useState(false)
-  const [title, setTitle] = useState("")
-  const [start, setStart] = useState(nextHour())
-  const [len, setLen] = useState("60")
-  const [goalId, setGoalId] = useState<string | undefined>()
-  const [openId, setOpenId] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const mon = weekStart(day)
-  const days = Array.from({ length: 7 }, (_, i) => addDays(mon, i))
-  const a = agenda(plan, day, now)
-  const timedTasks = a.tasks.filter((t) => t.time && t.due === day)
-  const anyTasks = a.tasks.filter((t) => !(t.time && t.due === day))
-  const timeline: { at: string; b?: TimeBlock; t?: PlanTask }[] = [...a.blocks.map((b) => ({ at: b.start, b })), ...timedTasks.map((t) => ({ at: t.time!, t }))].sort((x, y) => x.at.localeCompare(y.at))
-  const weekBlocks = plan.blocks.filter((b) => b.date >= mon && b.date <= days[6]).sort((x, y) => (x.date + x.start).localeCompare(y.date + y.start))
-  const gOk = google.calendar !== "unavailable"
-  const busyDay = (d: string) => { const g = agenda(plan, d, now); return g.blocks.length + g.tasks.length > 0 }
-
-  function add() {
-    const t = title.trim().slice(0, 120)
-    if (!t || !start) return
-    const end = plusMins(start, Number(len))
-    if (end <= start) return
-    setPlan((p) => void p.blocks.push({ id: uid(), title: t, date: day, start, end, ...(goalId ? { goalId } : {}) }), "Time planned ✓")
-    setTitle(""); setAdding(false); setGoalId(undefined)
-  }
-  async function toGoogle(b: TimeBlock) {
-    setBusy(true)
-    try {
-      if (google.calendar !== "ready" && !(await connect("calendar"))) return
-      const goal = goalName(plan.goals, b.goalId)
-      const id = await putPlanEvent({ blockId: b.id, title: b.title, details: `Planned in My journey on KASA.Rx${goal ? `, for: ${goal}` : ""}.`, location: "", start: new Date(`${b.date}T${b.start}:00`), end: new Date(`${b.date}T${b.end}:00`) }, b.gcal, me.email)
-      setPlan((p) => { const x = p.blocks.find((y) => y.id === b.id); if (x) x.gcal = id })
-      toast.success(b.gcal ? "Updated in Google Calendar ✓" : "Added to Google Calendar ✓")
-    } catch (e) {
-      toast.error(e instanceof GoogleError ? GOOGLE_HELP[e.kind] : "Couldn’t reach Google Calendar. Try again.")
-    } finally { setBusy(false) }
-  }
-  async function remove(b: TimeBlock) {
-    if (!(await ask({ title: `Delete “${b.title}”?`, message: b.gcal ? "It’s taken out of Google Calendar too, if you’re connected." : "This planned time is removed.", ok: "Delete", danger: true }))) return
-    if (b.gcal && google.calendar === "ready") await deletePlanEvent(b.gcal, me.email).catch(() => {})
-    setPlan((p) => void (p.blocks = p.blocks.filter((x) => x.id !== b.id)), "Deleted")
-    setOpenId(null)
-  }
-  const ics = (list: TimeBlock[], name: string) => saveFile(name, new Blob([icsFor(list)], { type: "text/calendar" }))
-  const tickTask = (id: string) => setPlan((p) => { const i = p.tasks.findIndex((x) => x.id === id); if (i >= 0) p.tasks[i] = tick(p.tasks[i], now) }, "Done ✓")
-  const tapHabit = (id: string) => setPlan((p) => { const i = p.habits.findIndex((x) => x.id === id); if (i >= 0) p.habits[i] = toggleDay(p.habits[i], day) })
-
-  return (
-    <Panel title="Calendar" aside={dayLabel(mon, { day: "numeric", month: "short" }) + " – " + dayLabel(days[6], { day: "numeric", month: "short" })}>
-      {/* The week: pick a day */}
-      <div className="flex items-center gap-1">
-        <Button size="icon" variant="ghost" aria-label="Week before" onClick={() => setDay(addDays(day, -7))}><ChevronLeft /></Button>
-        <div role="tablist" aria-label="Days" className="grid flex-1 grid-cols-7 gap-1">
-          {days.map((d) => (
-            <button key={d} type="button" role="tab" aria-selected={d === day} onClick={() => { setDay(d); setOpenId(null) }}
-              aria-label={`${dayLabel(d, { weekday: "long", day: "numeric", month: "long" })}${d === now ? ", today" : ""}${busyDay(d) ? ", has plans" : ""}`}
-              className={cn("grid place-items-center gap-0.5 rounded-xl py-2 text-[12px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                d === day ? "bg-foreground text-background" : "hover:bg-secondary", d === now && d !== day && "text-brand-ink")}>
-              <span>{DAY_NAMES[weekday(d)]}</span>
-              <span className="num text-[15px] font-medium">{Number(d.slice(8))}</span>
-              <span className={cn("size-1.5 rounded-full", busyDay(d) ? (d === day ? "bg-background" : "bg-primary") : "bg-transparent")} aria-hidden />
-            </button>
-          ))}
-        </div>
-        <Button size="icon" variant="ghost" aria-label="Week after" onClick={() => setDay(addDays(day, 7))}><ChevronRight /></Button>
-      </div>
-      {day !== now && <div className="mt-2 text-center"><Button size="sm" variant="ghost" onClick={() => setDay(now)}>Back to today</Button></div>}
-
-      <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="font-display text-[18px] font-medium">{day === now ? "Today" : dayLabel(day, { weekday: "long" })} <span className="text-[14px] font-normal text-muted-foreground">{dayLabel(day, { day: "numeric", month: "long" })}</span></h3>
-        {!adding && <Button size="sm" onClick={() => setAdding(true)}><Plus /> Plan time</Button>}
-      </div>
-
-      {adding && (
-        <form className="mt-3 grid gap-3 rounded-xl bg-secondary/50 p-4" aria-label="Plan time" onSubmit={(e) => { e.preventDefault(); add() }}>
-          <Field id="jb-title" label={`What for, on ${dayLabel(day, { weekday: "long", day: "numeric", month: "short" })}`} maxLength={120} value={title} placeholder="e.g. Study for my prescribing course" onChange={(e) => setTitle(e.target.value)} autoFocus />
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="jb-start" className="text-[12.5px] font-normal text-muted-foreground">Starts at</Label><Input id="jb-start" type="time" className="h-11 w-32 bg-field" value={start} onChange={(e) => setStart(e.target.value)} /></div>
-            <div className="grid gap-1.5"><span className="text-[12.5px] text-muted-foreground">For</span><Chips<string> label="How long" value={len} onChange={setLen} options={LENGTHS} /></div>
-          </div>
-          <p className="text-[12.5px] text-muted-foreground">{start ? `${start} to ${plusMins(start, Number(len))}` : ""}</p>
-          <div className="grid max-w-sm gap-1.5"><Label className="text-[12.5px] font-normal text-muted-foreground">For which goal (optional)</Label><GoalSelect value={goalId} onChange={setGoalId} /></div>
-          <div className="flex flex-wrap gap-2"><Button type="submit" disabled={!title.trim() || !start}>Add</Button><Button type="button" variant="ghost" onClick={() => setAdding(false)}>Cancel</Button></div>
-        </form>
-      )}
-
-      {/* The day */}
-      {!timeline.length && !anyTasks.length && !a.habits.length && !adding && (
-        <p className="mt-3 text-[14px] text-muted-foreground">Nothing planned. Use “Plan time” to set some aside for a goal.</p>
-      )}
-      {timeline.length > 0 && (
-        <ol className="mt-3 grid gap-2" aria-label="Planned">
-          {timeline.map((x) => x.b ? (
-            <li key={x.b.id} className="rounded-xl bg-primary/10">
-              <button type="button" className="flex w-full items-center gap-3 px-3.5 py-3 text-left" aria-expanded={openId === x.b.id} onClick={() => setOpenId(openId === x.b!.id ? null : x.b!.id)}>
-                <span className="num w-[6.5rem] flex-none text-[13px] text-muted-foreground">{x.b.start}–{x.b.end}</span>
-                <span className="min-w-0 flex-1 text-[14.5px] font-medium">{x.b.title}{x.b.gcal && <span className="block text-[12px] font-normal text-muted-foreground">In Google Calendar</span>}{x.b.goalId && <span className="block text-[12px] font-normal text-muted-foreground">For {goalName(plan.goals, x.b.goalId)}</span>}</span>
-                <ChevronDown className={cn("size-4 flex-none text-muted-foreground transition-transform", openId === x.b.id && "rotate-180")} aria-hidden />
-              </button>
-              {openId === x.b.id && (
-                <div className="flex flex-wrap gap-1 px-2.5 pb-3">
-                  {gOk && <Button size="sm" variant="outline" disabled={busy} onClick={() => toGoogle(x.b!)}><CalendarDays /> {x.b.gcal ? "Update in Google Calendar" : "Add to Google Calendar"}</Button>}
-                  <Button size="sm" variant="ghost" onClick={() => ics([x.b!], `${x.b!.title.slice(0, 40)}.ics`)}><Download /> Save for Outlook or Apple</Button>
-                  <Button size="sm" variant="ghost" className="text-danger-ink" onClick={() => remove(x.b!)}><Trash2 /> Delete</Button>
-                </div>
-              )}
-            </li>
-          ) : (
-            <li key={x.t!.id} className="flex items-center gap-3 rounded-xl border px-3.5 py-3">
-              <span className="num w-[6.5rem] flex-none text-[13px] text-muted-foreground">{x.t!.time}</span>
-              <Checkbox id={`ct-${x.t!.id}`} checked={false} onCheckedChange={() => tickTask(x.t!.id)} disabled={day > now} />
-              <label htmlFor={`ct-${x.t!.id}`} className="flex-1 cursor-pointer text-[14.5px]">{x.t!.title}</label>
-            </li>
-          ))}
-        </ol>
-      )}
-      {(anyTasks.length > 0 || a.habits.length > 0) && (
-        <div className="mt-4 grid gap-2">
-          <p className="text-[12.5px] text-muted-foreground">Any time</p>
-          <ul className="grid gap-1.5 text-[14.5px]" aria-label="Any time">
-            {anyTasks.map((t) => (
-              <li key={t.id} className="flex items-center gap-2.5">
-                <Checkbox id={`ca-${t.id}`} checked={false} onCheckedChange={() => tickTask(t.id)} disabled={day > now} />
-                <label htmlFor={`ca-${t.id}`} className={cn("flex-1 cursor-pointer", t.due && t.due < day && "text-warn")}>{t.title}</label>
-                <span className="text-[12px] text-muted-foreground">{t.due && t.due < day ? "Overdue" : running(t, day) ? `Until ${dayLabel(t.due!)}` : "Task"}</span>
-              </li>
-            ))}
-            {a.habits.map((h) => {
-              const kept = doneOn(h, day)
-              return (
-                <li key={h.id} className="flex items-center gap-2.5">
-                  {h.kind === "number" || h.kind === "avoid" || h.times
-                    ? <span className={cn("grid size-4 place-items-center rounded-full border", kept && "border-primary bg-primary")} aria-hidden />
-                    : <Checkbox id={`ch-${h.id}-${day}`} checked={kept} onCheckedChange={() => tapHabit(h.id)} disabled={day > now} />}
-                  <label htmlFor={`ch-${h.id}-${day}`} className={cn("flex-1", kept && h.kind !== "avoid" && "text-muted-foreground line-through")}>{h.title}</label>
-                  <span className="text-[12px] text-muted-foreground">{h.kind === "avoid" ? "Cut out" : h.times ? `${countOn(h, day)} of ${h.times}` : "Habit"}</span>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
-
-      {weekBlocks.length > 0 && (
-        <div className="mt-6 flex flex-wrap items-center gap-2 border-t pt-4 text-[12.5px] text-muted-foreground">
-          <Button size="sm" variant="outline" onClick={() => ics(weekBlocks, `My journey week of ${mon}.ics`)}><Download /> Save this week for Outlook or Apple</Button>
-          <span>A calendar file with this week’s planned time. It’s a copy: changes here don’t update it.</span>
-        </div>
-      )}
-    </Panel>
   )
 }

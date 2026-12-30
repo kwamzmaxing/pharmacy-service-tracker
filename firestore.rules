@@ -144,6 +144,69 @@ service cloud.firestore {
         || (resource.data.status != 'waiting' && request.resource.data.written == request.time));
     }
 
+    // Shared goals (My journey): a goal someone shares with an accountability partner ("partner") or works on
+    // with others ("together"). Only the people in it can read it, plus anyone signed in who has the link while
+    // invites are open (to see what they're joining). Up to 6 people; nobody can be added except by joining
+    // themselves. The owner changes it; in a "together" goal everyone can change the milestones and measure.
+    // Each person can only change their own name, progress and email setting. sharedGoalMail is server-only.
+    match /sharedGoals/{gid} {
+      function sg(d) {
+        return d.keys().hasOnly(['owner', 'members', 'names', 'mode', 'title', 'why', 'by', 'steps', 'measure', 'open', 'progress', 'emailOff', 'created', 'updated'])
+          && d.owner is string && d.members is list && d.members.size() >= 1 && d.members.size() <= 6 && d.owner in d.members
+          && d.mode in ['partner', 'together'] && str(d.title, 120) && d.title.size() > 0 && d.open is bool
+          && d.names is map && d.names.keys().hasOnly(d.members) && d.progress is map && d.progress.keys().hasOnly(d.members)
+          && d.emailOff is list && d.emailOff.hasOnly(d.members)
+          && d.steps is list && d.steps.size() <= 50
+          && (!('why' in d) || str(d.why, 1000)) && (!('by' in d) || (str(d.by, 7) && d.by.matches('^[0-9]{4}-[0-9]{2}$')))
+          && (!('measure' in d) || d.measure is map)
+          && d.updated == request.time;
+      }
+      function was() { return resource.data; }
+      function now() { return request.resource.data; }
+      function inIt() { return signedIn() && request.auth.uid in was().members; }
+      function fixed() { return now().owner == was().owner && now().mode == was().mode && now().created == was().created; }
+      function onlyKeys(k) { return now().diff(was()).affectedKeys().hasOnly(k); }
+      function ownKeyOnly(field) { return now()[field].diff(was()[field]).affectedKeys().hasOnly([request.auth.uid]); }
+      function ownEmailOnly() {
+        return now().emailOff.toSet().difference(was().emailOff.toSet()).union(was().emailOff.toSet().difference(now().emailOff.toSet())).hasOnly([request.auth.uid]);
+      }
+      allow get: if signedIn() && (request.auth.uid in resource.data.members || resource.data.open == true);
+      allow list: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && sg(now()) && now().owner == request.auth.uid && now().members == [request.auth.uid]
+        && now().emailOff.size() == 0 && now().created == request.time;
+      allow update: if signedIn() && sg(now()) && fixed() && (
+        // The owner: anything, but people can only be taken out, not added
+        (request.auth.uid == was().owner && now().members.hasOnly(was().members)
+          && now().names.diff(was().names).affectedKeys().hasOnly(was().members.removeAll(now().members).concat([request.auth.uid]))
+          && now().progress.diff(was().progress).affectedKeys().hasOnly(was().members.removeAll(now().members).concat([request.auth.uid])))
+        // Anyone in a "together" goal: the milestones, the measure, and their own name, progress and emails
+        || (inIt() && was().mode == 'together' && now().members == was().members && onlyKeys(['steps', 'measure', 'names', 'progress', 'emailOff', 'updated'])
+          && ownKeyOnly('names') && ownKeyOnly('progress') && ownEmailOnly())
+        // Anyone in it: their own name, progress and emails
+        || (inIt() && now().members == was().members && onlyKeys(['names', 'progress', 'emailOff', 'updated'])
+          && ownKeyOnly('names') && ownKeyOnly('progress') && ownEmailOnly())
+        // Joining with the link, while invites are open
+        || (signedIn() && !(request.auth.uid in was().members) && was().open == true && now().members == was().members.concat([request.auth.uid])
+          && onlyKeys(['members', 'names', 'updated']) && ownKeyOnly('names'))
+        // Leaving (not the owner)
+        || (inIt() && request.auth.uid != was().owner && now().members == was().members.removeAll([request.auth.uid])
+          && onlyKeys(['members', 'names', 'progress', 'emailOff', 'updated']) && ownKeyOnly('names') && ownKeyOnly('progress') && ownEmailOnly())
+      );
+      allow delete: if signedIn() && request.auth.uid == resource.data.owner;
+
+      // Messages: cheers, nudges and notes between the people in it. Each person posts as themselves;
+      // they can delete their own, and the owner can delete any.
+      match /feed/{fid} {
+        function goal() { return get(/databases/$(database)/documents/sharedGoals/$(gid)).data; }
+        allow read: if signedIn() && request.auth.uid in goal().members;
+        allow create: if signedIn() && request.auth.uid in goal().members
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'kind', 'text', 'at']) && request.resource.data.uid == request.auth.uid
+          && request.resource.data.kind in ['cheer', 'nudge', 'note', 'done', 'joined'] && str(request.resource.data.text, 500)
+          && str(request.resource.data.name, 60) && request.resource.data.at == request.time;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || goal().owner == request.auth.uid);
+      }
+    }
+
     // Mentoring requests: one per person (the document is their user ID), asking for a mentor or offering to
     // be one. Only they and the admin can read it; they can send, update or withdraw it; the admin sets the status.
     match /mentorRequests/{uid} {

@@ -13,21 +13,15 @@ export const AREAS: [LifeArea, string, string][] = [
 ]
 export const areaName = (a: LifeArea) => AREAS.find(([k]) => k === a)?.[1] || "Career"
 
-/** Goal ideas to start from, for an area and who they are. */
-export function ideas(p: Pick<Profile, "role">, area: LifeArea): string[] {
+/** Goal ideas to start from, for an area. They suit any job or career, and are only starting points to edit. */
+export function ideas(_p: Pick<Profile, "role">, area: LifeArea): string[] {
   switch (area) {
-    case "health": return ["Walk 10,000 steps a day", "Sleep 7 hours a night", "Run a 5k", "Drink less alcohol"]
+    case "health": return ["Walk more every day", "Get more sleep", "Run a 5k", "Drink less alcohol"]
     case "relationships": return ["Call family every week", "Plan a monthly date night", "See friends more often"]
-    case "growth": return p.role === "student" ? ["Pass my registration assessment", "Read 12 books this year", "Learn a language"]
-      : p.role === "money" ? ["Learn a new skill", "Read 12 books this year", "Take a course"]
-      : ["Train as an independent prescriber", "Read 12 books this year", "Learn a language"]
+    case "growth": return ["Take a course", "Read 12 books this year", "Learn a language", "Learn a new skill"]
     case "money": return ["Build an emergency fund", "Pay off my debts", "Save for a home deposit"]
     case "life": return ["Take a proper holiday", "Start a hobby", "Take a career break"]
-    default:
-      if (p.role === "student") return ["Find a foundation training place", "Get my first job or locum shift"]
-      if (p.role === "money") return ["Change jobs", "Start my own business"]
-      if (p.role === "owner") return ["Open another branch", "Add a new service", "Mentor someone newer to pharmacy"]
-      return ["Get regular locum work", "Become a pharmacy manager", "Try a different area of pharmacy", "Own a pharmacy", "Mentor someone newer to pharmacy"]
+    default: return ["Get a promotion", "Change career", "Get a qualification for work", "Start my own business", "Ask for a pay rise", "Mentor someone"]
   }
 }
 
@@ -268,7 +262,7 @@ export function weeklyConsistency(habits: Habit[], today: string, weeks = 8) {
 export function agenda(plan: Plan, day: string, today: string) {
   const tasks = sortTasks(plan.tasks.filter((t) => openTask(t) && t.due && (t.due === day || (day === today && t.due < today) || running(t, day))))
   const habits = plan.habits.filter((h) => !h.paused && isFor(h, day) && (!h.perWeek || weekCount(h, day).done < h.perWeek || doneOn(h, day)))
-  const blocks = plan.blocks.filter((b) => b.date === day).sort((a, b) => a.start.localeCompare(b.start))
+  const blocks = blocksOn(plan.blocks, day)
   return { tasks, habits, blocks }
 }
 
@@ -278,7 +272,46 @@ const stamp = (d: string, t: string) => `${d.replace(/-/g, "")}T${t.replace(":",
 export function icsFor(blocks: TimeBlock[], made = new Date()) {
   const now = made.toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z"
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//KASA.Rx//My journey//EN", "CALSCALE:GREGORIAN"]
-  for (const b of blocks) lines.push("BEGIN:VEVENT", `UID:${b.id}@kasarx.co.uk`, `DTSTAMP:${now}`, `DTSTART:${stamp(b.date, b.start)}`, `DTEND:${stamp(b.date, b.end)}`, `SUMMARY:${icsText(b.title)}`, "DESCRIPTION:Planned in My journey on KASA.Rx", "END:VEVENT")
+  for (const b of blocks) {
+    lines.push("BEGIN:VEVENT", `UID:${b.id}@kasarx.co.uk`, `DTSTAMP:${now}`, `DTSTART:${stamp(b.date, b.start)}`, `DTEND:${stamp(b.date, b.end)}`, `SUMMARY:${icsText(b.title)}`, "DESCRIPTION:Planned in My journey on KASA.Rx")
+    const r = rrule(b)
+    if (r) lines.push(r)
+    if (b.repeat && b.skip?.length) lines.push(`EXDATE:${b.skip.map((d) => stamp(d, b.start)).join(",")}`)
+    lines.push("END:VEVENT")
+  }
   lines.push("END:VCALENDAR")
   return lines.join("\r\n") + "\r\n"
 }
+
+/* ---------- planned time that repeats ---------- */
+export const BLOCK_REPEATS: [NonNullable<TimeBlock["repeat"]>, string][] = [["daily", "Every day"], ["weekdays", "Every weekday"], ["weekly", "Every week"]]
+/** Does this block happen on that day? */
+export function occursOn(b: TimeBlock, day: string) {
+  if (!b.repeat) return b.date === day
+  if (day < b.date || (b.until && day > b.until) || b.skip?.includes(day)) return false
+  if (b.repeat === "daily") return true
+  if (b.repeat === "weekdays") return weekday(day) >= 1 && weekday(day) <= 5
+  return weekday(day) === weekday(b.date)
+}
+/** The planned time on a day, in time order (a repeating block shows with that day's date). */
+export const blocksOn = (blocks: TimeBlock[], day: string): TimeBlock[] =>
+  blocks.filter((b) => occursOn(b, day)).map((b) => (b.date === day ? b : { ...b, date: day })).sort((a, b) => a.start.localeCompare(b.start))
+/** The calendar rule for a repeating block (for .ics files and Google Calendar). */
+export function rrule(b: TimeBlock) {
+  if (!b.repeat) return ""
+  const until = b.until ? `;UNTIL=${b.until.replace(/-/g, "")}T235959` : ""
+  return b.repeat === "daily" ? `RRULE:FREQ=DAILY${until}` : b.repeat === "weekdays" ? `RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR${until}` : `RRULE:FREQ=WEEKLY${until}`
+}
+export const toMins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5))
+export const fromMins = (m: number) => { const c = Math.max(0, Math.min(23 * 60 + 59, Math.round(m))); return `${String(Math.floor(c / 60)).padStart(2, "0")}:${String(c % 60).padStart(2, "0")}` }
+/** Move a block (or a whole repeating series) to a new start, keeping its length; days moves it to another day. */
+export function moveBlock(b: TimeBlock, startMins: number, days = 0): TimeBlock {
+  const len = toMins(b.end) - toMins(b.start)
+  const s = Math.max(0, Math.min(24 * 60 - len, startMins))
+  // Daily and weekday series keep their days; a weekly one (or a one-off) can move to another day
+  const date = days && b.repeat !== "daily" && b.repeat !== "weekdays" ? addDays(b.date, days) : b.date
+  const next: TimeBlock = { ...b, date, start: fromMins(s), end: fromMins(Math.min(24 * 60 - 1, s + len)) }
+  if (next.until && next.until < next.date) delete next.until
+  return next
+}
+export const resizeBlock = (b: TimeBlock, endMins: number): TimeBlock => ({ ...b, end: fromMins(Math.max(toMins(b.start) + 15, Math.min(24 * 60 - 1, endMins))) })

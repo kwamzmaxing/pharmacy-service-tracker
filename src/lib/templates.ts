@@ -1,4 +1,4 @@
-// Ready-made starting points for My journey, by category. Each fills in a form the person then edits:
+// Ready-made starting points for My journey, by category, for any job or career. Each fills in a form the person then edits:
 // nothing here is advice, and numbers to aim for are left for them to choose (except a simple
 // "times a day" count, which they can change).
 import type { LifeArea } from "./model"
@@ -56,19 +56,20 @@ export const CATEGORIES: Category[] = [
     { title: "No social media before work", kind: "avoid" },
     { title: "Work on a side project", kind: "habit", days: [6] },
   ] },
-  { id: "career", name: "Work and pharmacy", area: "career", items: [
-    { title: "Write a CPD reflection", kind: "habit", days: [5] },
-    { title: "Read a clinical update", kind: "habit", days: [1, 4] },
-    { title: "Contact pharmacies for shifts", kind: "times", times: 3, days: WEEKDAYS },
-    { title: "Shifts booked", kind: "target", unit: "shifts" },
-    { title: "Get ready for revalidation", kind: "project", steps: ["Check what’s needed", "Gather my records", "Write my reflections", "Submit"] },
+  { id: "career", name: "Career", area: "career", items: [
+    { title: "Reflect on what I learned at work", kind: "habit", days: [5] },
+    { title: "Read about my field", kind: "habit", days: [1, 4] },
+    { title: "Reach out to someone in my network", kind: "times", times: 2, days: WEEKDAYS },
+    { title: "Job applications sent", kind: "target", unit: "applications" },
+    { title: "Prepare for my appraisal", kind: "project", steps: ["Note what I’ve achieved", "Ask for feedback", "Write down what I’d like next"] },
     { title: "Update my CV", kind: "project", steps: ["List recent roles and skills", "Ask someone to read it", "Send it out"] },
     { title: "Apply for a course", kind: "project", steps: ["Compare courses", "Check the entry requirements", "Apply"] },
+    { title: "Ask for a pay rise", kind: "project", steps: ["Find out what the role usually pays", "List what I’ve achieved", "Book a meeting"] },
   ] },
   { id: "money", name: "Money", area: "money", items: [
     { title: "Check my spending", kind: "habit", days: [0] },
     { title: "No spend day", kind: "habit", days: [2, 4] },
-    { title: "Log my shifts and expenses", kind: "habit", days: WEEKDAYS },
+    { title: "Log my income and spending", kind: "habit", days: [0] },
     { title: "Save", kind: "target", unit: "£" },
     { title: "Pay off a card", kind: "target", unit: "£ left" },
     { title: "No takeaways", kind: "avoid" },

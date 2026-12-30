@@ -7,7 +7,7 @@ import { isNative } from "./native"
 import { earlyOf, hhmm, journeyMins, leaveBy, minsText } from "./trip"
 import { followUpsDue, money, nextFollowUp, type Data } from "./model"
 import { placeName, shiftTimes, upcoming } from "./shifts"
-import { addDays, doneOn, isFor, slipped, weekCount } from "./plan"
+import { addDays, blocksOn, doneOn, isFor, slipped, weekCount } from "./plan"
 
 export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" | "log" | "home" | "career" }
 /** leaveBefore: minutes before the leave-by time for the "time to leave" reminder (0 = at the leave-by time). */
@@ -120,10 +120,12 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
       out.push({ id: `task-${t.id}-${t.due}-${t.time}`, at: when, title: t.title, body: `Due ${t.time} today. Tap to tick it off in My journey.`, tab: "career" })
     }
     // Planned time, as it starts
-    for (const b of d.plan.blocks) {
-      const when = at(b.date, b.start)
-      if (when < now.getTime() - 60_000) continue
-      out.push({ id: `block-${b.id}-${b.date}-${b.start}`, at: when, title: `Now: ${b.title}`, body: `Planned ${b.start}–${b.end} in My journey.`, tab: "career" })
+    for (let i = 0; i < 14; i++) {
+      for (const b of blocksOn(d.plan.blocks, addDays(day0, i))) {
+        const when = at(b.date, b.start)
+        if (when < now.getTime() - 60_000) continue
+        out.push({ id: `block-${b.id}-${b.date}-${b.start}`, at: when, title: `Now: ${b.title}`, body: `Planned ${b.start}–${b.end} in My journey.`, tab: "career" })
+      }
     }
   }
   const horizon = now.getTime() + 14 * 86_400_000

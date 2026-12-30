@@ -156,6 +156,12 @@ const OPENABLE: string[] = [...WEB_ONLY, "career", "wallet", "insights", "report
 try {
   const want = new URLSearchParams(location.search).get("open")
   if (want && OPENABLE.includes(want)) sessionStorage.setItem("pst_open", want)
+  // An invite to a shared goal (kasarx.co.uk/?join=<id>), or a link to one from an email (?shared=<id>)
+  const join = new URLSearchParams(location.search).get("join"), sharedId = new URLSearchParams(location.search).get("shared")
+  if (join && /^[A-Za-z0-9]{10,40}$/.test(join)) { sessionStorage.setItem("kasa_join", join); sessionStorage.setItem("pst_open", "career") }
+  if (sharedId && /^[A-Za-z0-9]{10,40}$/.test(sharedId)) { sessionStorage.setItem("kasa_journey", "goals"); sessionStorage.setItem("pst_open", "career") }
+  // Take them out of the address, so a reload or a shared screenshot doesn't carry the invite
+  if (join || sharedId) { const u = new URL(location.href); u.searchParams.delete("join"); u.searchParams.delete("shared"); history.replaceState(history.state, "", u.pathname + u.search + u.hash) }
   // From the iPhone app's walkthrough: which part of the Financial hub to open and highlight
   const hub = new URLSearchParams(location.search).get("hub"), focus = new URLSearchParams(location.search).get("focus")
   if (want === "budget" && hub && ["overview", "cashflow", "bank", "plan", "goals", "worth"].includes(hub)) sessionStorage.setItem("kasa_hub", hub)

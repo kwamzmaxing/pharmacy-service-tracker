@@ -23,7 +23,9 @@ const SERIES = "hsl(var(--primary))"
 const GRID = "hsl(var(--border))"
 
 /** Weekly habit consistency, 0–100%. Weeks with nothing due have no bar. */
-export function ConsistencyBars({ weeks }: { weeks: { week: string; done: number; due: number; pct: number | null }[] }) {
+export function ConsistencyBars({ weeks, labels, title, col = "Week of" }: { weeks: { week: string; done: number; due: number; pct: number | null }[]; labels?: [string, string][]; title?: string; col?: string }) {
+  const short = (i: number) => labels?.[i]?.[0] ?? dayLabel(weeks[i].week, { day: "numeric", month: "short" })
+  const long = (i: number) => labels?.[i]?.[1] ?? `Week of ${dayLabel(weeks[i].week, { day: "numeric", month: "long" })}`
   const [hot, setHot] = useState<number | null>(null)
   const [ref, W] = useWidth()
   const H = 150, top = 10, base = 124, left = 34, gap = 2
@@ -33,7 +35,7 @@ export function ConsistencyBars({ weeks }: { weeks: { week: string; done: number
   return (
     <figure className="grid gap-2">
       <div className="relative max-w-[720px]" ref={ref}>
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block overflow-visible" role="img" aria-label={`Habit consistency over the last ${weeks.length} week${weeks.length === 1 ? "" : "s"}`}>
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block overflow-visible" role="img" aria-label={title || `Habit consistency over the last ${weeks.length} week${weeks.length === 1 ? "" : "s"}`}>
           {[0, 50, 100].map((p) => (
             <g key={p}>
               <line x1={left} x2={W} y1={y(p)} y2={y(p)} stroke={GRID} strokeWidth={1} />
@@ -47,10 +49,10 @@ export function ConsistencyBars({ weeks }: { weeks: { week: string; done: number
               <g key={w.week}>
                 {w.pct !== null && ht > 0 && <path d={bar(cx - bw / 2, base - ht, bw, ht - gap / 2)} fill={SERIES} opacity={hot === null || hot === i ? 1 : 0.45} />}
                 {w.pct === null && <text x={cx} y={base - 4} textAnchor="middle" className="fill-muted-foreground text-[11px]">–</text>}
-                <text x={cx} y={H - 8} textAnchor="middle" className="fill-muted-foreground text-[11px]">{dayLabel(w.week, { day: "numeric", month: "short" })}</text>
+                <text x={cx} y={H - 8} textAnchor="middle" className="fill-muted-foreground text-[11px]">{short(i)}</text>
                 {/* Hit area: the whole column, bigger than the bar */}
                 <rect x={left + slot * i} y={top} width={slot} height={H - top} fill="transparent" tabIndex={0} role="button"
-                  aria-label={`Week of ${dayLabel(w.week, { day: "numeric", month: "long" })}: ${w.pct === null ? "nothing due" : `${w.done} of ${w.due} done, ${w.pct}%`}`}
+                  aria-label={`${long(i)}: ${w.pct === null ? "nothing due" : `${w.done} of ${w.due} done, ${w.pct}%`}`}
                   onPointerEnter={() => setHot(i)} onPointerLeave={() => setHot(null)} onFocus={() => setHot(i)} onBlur={() => setHot(null)} />
               </g>
             )
@@ -59,7 +61,7 @@ export function ConsistencyBars({ weeks }: { weeks: { week: string; done: number
         {h && hot !== null && (
           <div className="pointer-events-none absolute -top-2 rounded-md border bg-popover px-2.5 py-1.5 text-[12px] text-popover-foreground shadow-sm"
             style={{ left: `${((left + slot * hot + slot / 2) / W) * 100}%`, transform: "translate(-50%, -100%)" }}>
-            <div className="font-medium">Week of {dayLabel(h.week, { day: "numeric", month: "short" })}</div>
+            <div className="font-medium">{long(hot)}</div>
             <div className="num text-muted-foreground">{h.pct === null ? "Nothing due" : `${h.done} of ${h.due} done · ${h.pct}%`}</div>
           </div>
         )}
@@ -67,8 +69,8 @@ export function ConsistencyBars({ weeks }: { weeks: { week: string; done: number
       <details className="text-[12.5px]">
         <summary className="cursor-pointer text-muted-foreground">Show as a table</summary>
         <table className="mt-2 w-full text-left">
-          <thead><tr className="text-muted-foreground"><th className="py-1 font-normal">Week of</th><th className="font-normal">Done</th><th className="font-normal">Due</th><th className="font-normal">Consistency</th></tr></thead>
-          <tbody>{weeks.map((w) => <tr key={w.week} className="num border-t"><td className="py-1">{dayLabel(w.week, { day: "numeric", month: "short" })}</td><td>{w.done}</td><td>{w.due}</td><td>{w.pct === null ? "–" : `${w.pct}%`}</td></tr>)}</tbody>
+          <thead><tr className="text-muted-foreground"><th className="py-1 font-normal">{col}</th><th className="font-normal">Done</th><th className="font-normal">Due</th><th className="font-normal">Consistency</th></tr></thead>
+          <tbody>{weeks.map((w, i) => <tr key={w.week} className="num border-t"><td className="py-1">{short(i)}</td><td>{w.done}</td><td>{w.due}</td><td>{w.pct === null ? "–" : `${w.pct}%`}</td></tr>)}</tbody>
         </table>
       </details>
     </figure>

@@ -1,5 +1,5 @@
 // Admin tools that need the server: every account with its kind (pharmacist, employer, other), and deleting an account.
-import { getFirestore, type DocumentReference } from "firebase-admin/firestore"
+import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore"
 import { getAuth, type UserRecord } from "firebase-admin/auth"
 import { HttpsError, onCall, type CallableRequest } from "firebase-functions/v2/https"
 import { logger } from "firebase-functions"
@@ -81,6 +81,12 @@ async function wipe(uid: string) {
       refs.push(d.ref)
       if (c === "boardShifts") refs.push(store.doc(`boardShiftPrivate/${d.id}`))
     }
+  }
+  // Shared goals: the ones they started are deleted (with their messages); they're taken out of the others
+  const shared = await store.collection("sharedGoals").where("members", "array-contains", uid).get()
+  for (const d of shared.docs) {
+    if (d.data().owner === uid) { refs.push(d.ref); refs.push(store.doc(`sharedGoalMail/${d.id}`)) }
+    else await d.ref.update({ members: FieldValue.arrayRemove(uid), [`names.${uid}`]: FieldValue.delete(), [`progress.${uid}`]: FieldValue.delete(), emailOff: FieldValue.arrayRemove(uid) }).catch(() => {})
   }
   // recursiveDelete also removes sub-collections: the tracker, receipts, compliance documents, a company's invoices and reviews, invoice link events
   for (const ref of refs) await store.recursiveDelete(ref)

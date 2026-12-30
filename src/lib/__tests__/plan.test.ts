@@ -8,6 +8,11 @@ import { sectionsFor, shows, startGoals, toggleSection } from "../loadout"
 import { capsuleEmail, isDue, opensOn } from "../../../functions/src/capsuleText"
 import { average, countOn, doneOn, running, setValue, slipped, sortTasks, toggleDay, updateAmount } from "../plan"
 import { CATEGORIES, searchTemplates } from "../templates"
+import { blocksOn, moveBlock, occursOn, resizeBlock, rrule } from "../plan"
+import { bestStreak, habitTrends, reviewText, weekdayRates, weekSummary, withSnapshot } from "../journeyInsights"
+import { readShared } from "../shared"
+import { canMail, GAP_MS, sharedEmail } from "../../../functions/src/sharedText"
+import { GUIDE, guideDone, guideOn } from "../../app/JourneyGuide"
 
 const goal = (o: Partial<Goal>): Goal => ({ id: "g", title: "T", area: "career", steps: [], created: "2026-12-01", ...o })
 const task = (o: Partial<PlanTask>): PlanTask => ({ id: "t", title: "T", priority: 2, subtasks: [], created: "2026-12-01", ...o })
@@ -55,8 +60,9 @@ describe("My journey: goals", () => {
     expect(linkedGoal(goal({ goalId: "gone" }), goals)).toBeNull()
   })
   it("ideas suit the area and the person", () => {
-    expect(ideas({ role: "student" }, "growth")).toContain("Pass my registration assessment")
-    expect(ideas({ role: "money" }, "career").some((t) => /pharmac/i.test(t))).toBe(false)
+    // Ideas suit any career: nothing about pharmacy, whoever they are
+    for (const role of ["student", "money", "locum", "owner", "employed"] as const) for (const a of ["career", "growth", "health", "money", "life", "relationships"] as const)
+      expect(ideas({ role }, a).some((t) => /pharmac|locum|prescrib|GPhC|registration/i.test(t))).toBe(false)
     expect(ideas({ role: "locum" }, "health").length).toBeGreaterThan(0)
   })
 })
@@ -268,5 +274,120 @@ describe("templates", () => {
       expect(t).not.toHaveProperty("aim")
     }
     expect(searchTemplates("water").map((t) => t.title)).toEqual(["Drink water"])
+  })
+})
+
+describe("templates and ideas suit any career", () => {
+  it("no template mentions pharmacy", () => {
+    for (const c of CATEGORIES) {
+      expect(c.name).not.toMatch(/pharmac/i)
+      for (const t of c.items) expect(`${t.title} ${(t.steps || []).join(" ")}`).not.toMatch(/pharmac|locum|CPD|revalidation|shift/i)
+    }
+  })
+})
+
+describe("planned time that repeats", () => {
+  const b = (o = {}) => ({ id: "b", title: "Study", date: "2026-12-28", start: "18:00", end: "19:00", ...o }) // a Monday
+  it("happens on the right days, until its end, skipping days left out", () => {
+    expect(occursOn(b({ repeat: "weekdays" as const }), "2026-12-30")).toBe(true)
+    expect(occursOn(b({ repeat: "weekdays" as const }), "2027-01-02")).toBe(false) // Saturday
+    expect(occursOn(b({ repeat: "weekly" as const }), "2027-01-04")).toBe(true)
+    expect(occursOn(b({ repeat: "weekly" as const }), "2027-01-05")).toBe(false)
+    expect(occursOn(b({ repeat: "daily" as const, until: "2026-12-31" }), "2027-01-01")).toBe(false)
+    expect(occursOn(b({ repeat: "daily" as const, skip: ["2026-12-29"] }), "2026-12-29")).toBe(false)
+    expect(occursOn(b({ repeat: "daily" as const }), "2026-12-27")).toBe(false) // before it starts
+    expect(blocksOn([b({ repeat: "daily" as const })], "2026-12-31")[0].date).toBe("2026-12-31")
+  })
+  it("writes calendar rules", () => {
+    expect(rrule(b({ repeat: "weekdays" as const, until: "2027-03-31" }))).toBe("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;UNTIL=20270331T235959")
+    const ics = icsFor([b({ repeat: "daily" as const, skip: ["2026-12-29"] })])
+    expect(ics).toContain("RRULE:FREQ=DAILY")
+    expect(ics).toContain("EXDATE:20261229T180000")
+  })
+  it("moves and resizes, keeping the length; daily series keep their days", () => {
+    expect(moveBlock(b(), 9 * 60 + 30, 2)).toMatchObject({ date: "2026-12-30", start: "09:30", end: "10:30" })
+    expect(moveBlock(b({ repeat: "daily" as const }), 7 * 60, 2)).toMatchObject({ date: "2026-12-28", start: "07:00" })
+    expect(moveBlock(b(), 23 * 60 + 45)).toMatchObject({ start: "23:00", end: "23:59" })
+    expect(resizeBlock(b(), 18 * 60 + 5)).toMatchObject({ end: "18:15" }) // at least 15 minutes
+    expect(resizeBlock(b(), 20 * 60 + 30)).toMatchObject({ end: "20:30" })
+  })
+  it("old saved blocks still load, and bad repeat data is dropped", () => {
+    const p = normalize({ plan: { blocks: [{ id: "x", title: "A", date: "2026-12-28", start: "09:00", end: "10:00", repeat: "hourly" }, { id: "y", title: "B", date: "2026-12-28", start: "09:00", end: "10:00", repeat: "weekly", until: "2026-01-01", skip: ["nope", "2027-01-04"] }] } }).plan
+    expect(p.blocks[0].repeat).toBeUndefined()
+    expect(p.blocks[1]).toMatchObject({ repeat: "weekly", skip: ["2027-01-04"] })
+    expect(p.blocks[1].until).toBeUndefined()
+  })
+})
+
+describe("insights", () => {
+  const wed = "2026-12-30"
+  it("best streak and trends compare you with yourself", () => {
+    const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => { const d = new Date(from + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10) })
+    const h = habit({ created: "2026-10-01", log: [...days("2026-10-01", 10), ...days("2026-12-20", 11)] })
+    expect(bestStreak(h, wed)).toBe(11)
+    const t = habitTrends([h], wed)[0]
+    expect(t.streak).toBe(11)
+    expect(t.now).toBe(37) // 11 of 30 days
+    expect(t.before).toBe(0)
+    expect(t.change).toBe(37)
+  })
+  it("best days of the week", () => {
+    const h = habit({ created: "2026-11-02", log: ["2026-12-28", "2026-12-21", "2026-12-14"] }) // Mondays
+    const r = weekdayRates([h], wed)
+    expect(r[0]).toMatchObject({ name: "Mon", done: 3 })
+    expect(r[1].done).toBe(0)
+  })
+  it("a week: tasks done, time planned, and a text review with your answers", () => {
+    const p = planOf({ tasks: [task({ done: "2026-12-29" }), task({ id: "u", done: "2026-12-20" })], blocks: [{ id: "b", title: "S", date: "2026-12-28", start: "18:00", end: "19:30", repeat: "daily" }],
+      reviews: [{ w: "2026-12-28", well: "Kept going", focus: "Sleep earlier" }], goals: [goal({ title: "Run a 5k" })] })
+    const s = weekSummary(p, "2026-12-28", wed)
+    expect(s.tasksDone).toBe(1)
+    expect(s.plannedMins).toBe(3 * 90)
+    const text = reviewText(p, "2026-12-28", wed)
+    expect(text).toContain("Tasks done: 1")
+    expect(text).toContain("Sleep earlier")
+    expect(text).toContain("Run a 5k: 0%")
+  })
+  it("one snapshot a week", () => {
+    const p = planOf({ goals: [goal({ id: "g" })] })
+    const h = withSnapshot(p, wed)!
+    expect(h).toHaveLength(1)
+    expect(h[0]).toMatchObject({ w: "2026-12-28", goals: { g: 0 } })
+    expect(withSnapshot({ ...p, history: h }, "2027-01-01")).toBeNull()
+    expect(normalize({ plan: { history: [{ w: "2026-12-28", goals: { g: 140 }, habits: 50 }, { w: "bad" }] } }).plan.history).toEqual([{ w: "2026-12-28", goals: {}, habits: 50 }])
+  })
+})
+
+describe("shared goals", () => {
+  it("reads only what's expected from a shared goal", () => {
+    const g = readShared("abc1234567", { owner: "a", members: ["a", "b", 3], names: { a: "Amy" }, mode: "weird", title: "", steps: [{ id: "s", text: "Shoes", done: true }, { text: "no id" }], progress: { a: { pct: 140 } }, open: "yes" })
+    expect(g).toMatchObject({ members: ["a", "b"], mode: "partner", title: "Shared goal", open: false, progress: { a: { pct: 100 } } })
+    expect(g.steps).toEqual([{ id: "s", text: "Shoes", done: true }])
+  })
+  it("emails: at most one an hour per person, with a way to turn them off", () => {
+    expect(canMail(undefined, 1000)).toBe(true)
+    expect(canMail(1000, 1000 + GAP_MS - 1)).toBe(false)
+    expect(canMail(1000, 1000 + GAP_MS)).toBe(true)
+    const e = sharedEmail("cheer", "Ben", "Run a 5k", "You've got this", "Amy", "https://kasarx.co.uk/?open=career&shared=x")
+    expect(e.subject).toBe("Ben cheered you on")
+    expect(e.text).toContain("Hi Amy,")
+    expect(e.text).toContain("    You've got this")
+    expect(e.text).toContain("Email me when they post")
+  })
+  it("a goal's share link survives saving; a bad one doesn't", () => {
+    const p = normalize({ plan: { goals: [{ id: "g", title: "A", shareId: "abcDEF123456" }, { id: "h", title: "B", shareId: "../bad" }] } }).plan
+    expect(p.goals[0].shareId).toBe("abcDEF123456")
+    expect(p.goals[1].shareId).toBeUndefined()
+  })
+})
+
+describe("the My journey guide", () => {
+  it("ticks steps off from what you've done, and can be hidden", () => {
+    const p = planOf({ areas: [{ id: "health" }], goals: [goal({})] })
+    expect(guideDone(p, GUIDE[0])).toBe(true)
+    expect(guideDone(p, GUIDE[1])).toBe(false)
+    expect(guideOn(p)).toBe(true)
+    expect(guideOn({ ...p, guide: { off: true } })).toBe(false)
+    expect(normalize({ plan: { guide: { done: ["capsule", 5], off: "no" } } }).plan.guide).toEqual({ done: ["capsule"] })
   })
 })

@@ -2,7 +2,7 @@
 // turns that into goals, then into the habits, tasks and planned time that move each goal along.
 // Overview: getting started, today, progress insights and the time capsule. Private to the person.
 import { useEffect, useState } from "react"
-import { Check, Compass, Hourglass, Mail, Plus, UsersRound } from "lucide-react"
+import { Compass, Hourglass, Mail, Plus, UsersRound } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -15,16 +15,24 @@ import { AreaField, Ledger, Panel } from "./bits"
 import { useApp } from "./ctx"
 import { ConsistencyBars } from "./JourneyCharts"
 import { JourneyAdd } from "./JourneyAdd"
+import { JOIN_KEY, JoinPanel, SharedSync } from "./JourneyShare"
+import { HistoryKeeper, JourneyReview } from "./JourneyReview"
+import { guideOn, JourneyGuide } from "./JourneyGuide"
 import { JourneyGoals } from "./JourneyGoals"
-import { JourneyCalendar, JourneyHabits, JourneyTasks } from "./JourneyLists"
-import { JOURNEY_TAB, Meter, openJourney, Tabs, usePlan, type JourneyView } from "./journeyShared"
+import { JourneyCalendar } from "./JourneyCalendar"
+import { JourneyHabits, JourneyTasks } from "./JourneyLists"
+import { JOURNEY_TAB, Meter, openJourney, Tabs, usePlan, useSharedGoals, type JourneyView } from "./journeyShared"
 
-const VIEWS: [JourneyView, string][] = [["overview", "Overview"], ["goals", "Goals"], ["habits", "Habits"], ["tasks", "Tasks"], ["calendar", "Calendar"]]
+const VIEWS: [JourneyView, string][] = [["overview", "Overview"], ["goals", "Goals"], ["habits", "Habits"], ["tasks", "Tasks"], ["calendar", "Calendar"], ["review", "Review"]]
 const saved = (): JourneyView => { try { const v = sessionStorage.getItem(JOURNEY_TAB); return VIEWS.some(([k]) => k === v) ? (v as JourneyView) : "overview" } catch { return "overview" } }
 
 export function CareerTab() {
+  const { plan, setPlan } = usePlan()
   const [view, setView] = useState<JourneyView>(saved)
   const [adding, setAdding] = useState(false)
+  // An invite from a link: kept until it's answered, so it survives the page loading in stages
+  const [joining, setJoining] = useState<string | null>(() => { try { const j = sessionStorage.getItem(JOIN_KEY); return j && /^[A-Za-z0-9]{10,40}$/.test(j) ? j : null } catch { return null } })
+  const doneJoining = () => { try { sessionStorage.removeItem(JOIN_KEY) } catch { /* private mode */ } setJoining(null); show("goals") }
   const show = (v: JourneyView) => { setView(v); try { sessionStorage.setItem(JOURNEY_TAB, v) } catch { /* private mode */ } }
   useEffect(() => {
     const on = (e: Event) => { const v = (e as CustomEvent<JourneyView | "add">).detail; if (v === "add") setAdding(true); else show(v); window.scrollTo({ top: 0 }) }
@@ -39,14 +47,22 @@ export function CareerTab() {
       </div>
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 flex-1"><Tabs label="My journey sections" value={view} onChange={(v) => { show(v); setAdding(false) }} sections={VIEWS} /></div>
-        {!adding && <Button className="self-start" onClick={() => setAdding(true)}><Plus /> Add to my journey</Button>}
+        <div className="flex flex-wrap gap-2 self-start">
+          {!guideOn(plan) && <Button variant="ghost" onClick={() => setPlan((p) => { p.guide = { done: p.guide?.done || [] } })}><Compass /> How it works</Button>}
+          {!adding && <Button id="jw-add" onClick={() => setAdding(true)}><Plus /> Add to my journey</Button>}
+        </div>
       </div>
+      {guideOn(plan) && <JourneyGuide />}
+      <SharedSync />
+      <HistoryKeeper />
+      {joining && <JoinPanel id={joining} onDone={doneJoining} />}
       {adding && <JourneyAdd onClose={() => setAdding(false)} />}
       {view === "overview" && <Overview />}
       {view === "goals" && <JourneyGoals />}
       {view === "habits" && <JourneyHabits />}
       {view === "tasks" && <JourneyTasks />}
       {view === "calendar" && <JourneyCalendar />}
+      {view === "review" && <JourneyReview />}
     </div>
   )
 }
@@ -57,13 +73,6 @@ function Overview() {
   const now = today()
   const top = plan.goals.filter((g) => !g.parentId)
   const open = top.filter((g) => !g.done)
-  const steps: [boolean, string, JourneyView][] = [
-    [plan.areas.length > 0, "Choose the parts of life that matter most to you", "goals"],
-    [!!plan.vision || plan.areas.some((a) => a.vision), "Write what you’d like them to look like", "goals"],
-    [plan.goals.length > 0, "Set your first goal", "goals"],
-    [plan.habits.length > 0 || plan.tasks.length > 0, "Add a habit or a task that moves it along", "habits"],
-  ]
-  const started = steps.every(([d]) => d)
   const a = agenda(plan, now, now)
   const habitsToday = plan.habits.filter((h) => !h.paused && isFor(h, now))
   const doneToday = habitsToday.filter((h) => doneOn(h, now)).length
@@ -76,20 +85,6 @@ function Overview() {
 
   return (
     <div className="grid gap-5">
-      {!started && (
-        <Panel title="Getting started" aside={`${steps.filter(([d]) => d).length} of ${steps.length}`}>
-          <ol className="grid gap-2.5">
-            {steps.map(([done, text, v], i) => (
-              <li key={text} className="flex items-center gap-3">
-                <span className={cn("grid size-7 flex-none place-items-center rounded-full text-[13px] font-medium", done ? "bg-ok-tint text-ok-ink" : "bg-secondary text-muted-foreground")}>{done ? <Check className="size-4" aria-label="Done" /> : i + 1}</span>
-                <span className={cn("flex-1 text-[14px]", done && "text-muted-foreground")}>{text}</span>
-                {!done && <Button size="sm" variant="outline" onClick={() => openJourney(v)}>Start</Button>}
-              </li>
-            ))}
-          </ol>
-        </Panel>
-      )}
-
       <Panel title={`Today · ${dayLabel(now, { weekday: "long", day: "numeric", month: "long" })}`}>
         {!a.habits.length && !a.tasks.length && !a.blocks.length
           ? <p className="text-[14px] text-muted-foreground">Nothing planned for today. Add habits, tasks with a date, or planned time, and they’ll show here.</p>
@@ -147,6 +142,8 @@ function Overview() {
           )}
         </Panel>
       )}
+
+      <SharedSummary />
 
       <TimeCapsule />
 
@@ -233,6 +230,31 @@ function TimeCapsule() {
           {writing ? form : <div><Button onClick={() => { setText(""); setWriting(true) }}>Write my next one</Button></div>}
         </div>
       )}
+    </Panel>
+  )
+}
+
+/** Goals shared with others: yours and the ones you support, with everyone's progress. */
+function SharedSummary() {
+  const { me } = useApp()
+  const sh = useSharedGoals()
+  if (!sh.list.length) return null
+  return (
+    <Panel title={<span className="flex items-center gap-2"><UsersRound className="size-4" aria-hidden />Shared goals</span>} aside={String(sh.list.length)}>
+      <ul className="grid gap-4">
+        {sh.list.map((g) => {
+          const people = g.mode === "partner" ? [g.owner] : g.members
+          const others = g.members.filter((u) => u !== me.uid).map((u) => g.names[u] || "Someone")
+          return (
+            <li key={g.id} className="grid gap-1.5">
+              <div className="flex flex-wrap justify-between gap-x-2 text-[14px]"><span className="font-medium">{g.title}</span>
+                <span className="text-[12.5px] text-muted-foreground">{g.mode === "partner" ? (g.owner === me.uid ? (others.length ? `Partner: ${others.join(", ")}` : "Waiting for your partner to join") : `Supporting ${g.names[g.owner] || "them"}`) : `With ${others.join(", ") || "nobody yet"}`}</span></div>
+              {people.map((u) => g.progress[u] && <div key={u} className="grid grid-cols-[6rem_1fr] items-center gap-2 text-[12.5px]"><span className="truncate text-muted-foreground">{u === me.uid ? "You" : g.names[u]}</span><Meter pct={g.progress[u].pct} label={`${u === me.uid ? "Your" : `${g.names[u]}’s`} progress on ${g.title}`} /></div>)}
+            </li>
+          )
+        })}
+      </ul>
+      <div className="mt-4"><Button size="sm" variant="outline" onClick={() => openJourney("goals")}>Open goals, messages and cheers</Button></div>
     </Panel>
   )
 }

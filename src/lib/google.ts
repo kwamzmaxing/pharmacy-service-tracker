@@ -263,13 +263,15 @@ export type ShiftEvent = { shiftId: string; title: string; details: string; loca
 /** Add the shift to Google Calendar, or update the event it already has. Returns the event id. */
 export const putShiftEvent = (ev: ShiftEvent, existingId?: string, hint?: string) => putEvent(ev, { kasaShift: ev.shiftId }, existingId, hint)
 /** Time planned in My journey: added to Google Calendar the same way, marked as KASA's so it isn't listed back as their own. */
-export const putPlanEvent = (ev: Omit<ShiftEvent, "shiftId"> & { blockId: string }, existingId?: string, hint?: string) => putEvent(ev, { kasaPlan: ev.blockId }, existingId, hint)
-async function putEvent(ev: Omit<ShiftEvent, "shiftId">, tag: Record<string, string>, existingId?: string, hint?: string): Promise<string> {
+export const putPlanEvent = (ev: Omit<ShiftEvent, "shiftId"> & { blockId: string; rrule?: string; skip?: string[] }, existingId?: string, hint?: string) => putEvent(ev, { kasaPlan: ev.blockId }, existingId, hint)
+async function putEvent(ev: Omit<ShiftEvent, "shiftId"> & { rrule?: string; skip?: string[] }, tag: Record<string, string>, existingId?: string, hint?: string): Promise<string> {
   const zone = localZone()
+  const hms = localStamp(ev.start).slice(11).replace(/:/g, "")
+  const recurrence = ev.rrule ? [ev.rrule, ...(ev.skip?.length ? [`EXDATE;TZID=${zone}:${ev.skip.map((d) => `${d.replace(/-/g, "")}T${hms}`).join(",")}`] : [])] : undefined
   const body = {
     summary: ev.title, description: ev.details, location: ev.location || undefined,
     start: { dateTime: localStamp(ev.start), timeZone: zone }, end: { dateTime: localStamp(ev.end), timeZone: zone },
-    extendedProperties: { private: tag },
+    extendedProperties: { private: tag }, ...(recurrence ? { recurrence } : existingId && "rrule" in ev ? { recurrence: [] } : {}),
   }
   if (existingId) {
     try {
@@ -305,4 +307,22 @@ export async function listEvents(from: string, to: string, hint?: string): Promi
         start: allDay ? "" : hhmm(e.start.dateTime), end: allDay ? "" : hhmm(e.end.dateTime),
       }
     })
+}
+
+/** Time planned in My journey that was added to Google: where it is now in Google (moved there, or deleted). */
+export type PlanEventState = { id: string; gone: boolean; date: string; start: string; end: string; title: string }
+export async function getPlanEvent(id: string, hint?: string): Promise<PlanEventState> {
+  const none = { id, date: "", start: "", end: "", title: "" }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const e = (await api("calendar", `${EVENTS}/${encodeURIComponent(id)}`, { method: "GET" }, hint)) as any
+    if (!e || e.status === "cancelled") return { ...none, gone: true }
+    if (!e.start?.dateTime || !e.end?.dateTime) return { ...none, gone: false }
+    const s = localStamp(new Date(e.start.dateTime)), en = localStamp(new Date(e.end.dateTime))
+    if (s.slice(0, 10) !== en.slice(0, 10)) return { ...none, gone: false }
+    return { id, gone: false, date: s.slice(0, 10), start: s.slice(11, 16), end: en.slice(11, 16), title: typeof e.summary === "string" ? e.summary.slice(0, 120) : "" }
+  } catch (err) {
+    if (err instanceof GoogleError && /not found|deleted|gone/i.test(err.message)) return { ...none, gone: true }
+    throw err
+  }
 }

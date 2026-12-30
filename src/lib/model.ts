@@ -236,6 +236,8 @@ export type Goal = {
   goalId?: string
   /** When it was reached, YYYY-MM-DD. */
   done?: string
+  /** Shared with others (sharedGoals/{shareId}): its title, why, deadline, milestones and measure live there. */
+  shareId?: string
   created: string
 }
 export type Project = { id: string; title: string; goalId?: string; done?: string; created: string }
@@ -280,13 +282,25 @@ export type Habit = {
   notes?: Record<string, string>
 }
 /** Time set aside in the calendar. `gcal`: its event in Google Calendar, once added. */
-export type TimeBlock = { id: string; title: string; date: string; start: string; end: string; goalId?: string; taskId?: string; gcal?: string }
+export type BlockRepeat = "daily" | "weekdays" | "weekly"
+export type TimeBlock = {
+  id: string; title: string; date: string; start: string; end: string; goalId?: string; taskId?: string; gcal?: string
+  /** Repeats from `date`, until `until` (YYYY-MM-DD) if set, leaving out the days in `skip`. */
+  repeat?: BlockRepeat; until?: string; skip?: string[]
+}
+/** A weekly look back: what went well, what got in the way, one thing to focus on. `w` is the Monday. */
+export type Review = { w: string; well?: string; hard?: string; focus?: string }
+/** Where things stood at the start of each week, for trends: goal progress, and the share of habits kept the week before. */
+export type Snapshot = { w: string; goals: Record<string, number>; habits: number | null }
 export type Plan = {
   /** Where they'd like to be, overall. */
   vision?: string
   /** The life areas they've chosen to focus on, each with its own vision. */
   areas: { id: LifeArea; vision?: string }[]
   goals: Goal[]; projects: Project[]; tasks: PlanTask[]; habits: Habit[]; blocks: TimeBlock[]
+  reviews?: Review[]; history?: Snapshot[]
+  /** Walkthrough progress for My journey: step ids done, or finished/hidden. */
+  guide?: { done?: string[]; off?: boolean }
 }
 export type SavingsGoal = { id: string; name: string; target: number; saved: number; by: string; lastAdded?: string; monthly?: number; rate?: number; history?: GoalPayment[] }
 export type GoalPayment = { id: string; ym: string; amount: number }
@@ -695,11 +709,13 @@ const isMonth = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d
 const isTime = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const objs = (v: unknown, max: number): any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object" && typeof x.id === "string" && x.id).slice(0, max) : [])
+const objs = (v: unknown, max: number, needId = true): any[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === "object" && (!needId || (typeof x.id === "string" && x.id))).slice(needId ? 0 : -max, needId ? max : undefined) : [])
 const checks = (v: unknown, max: number): Check[] => objs(v, max).filter((x) => str(x.text, 200).trim()).map((x) => ({ id: x.id, text: str(x.text, 200), done: x.done === true }))
 const opt = <K extends string>(k: K, v: unknown) => (typeof v === "string" && v ? { [k]: v } : {}) as Partial<Record<K, string>>
 /** Older plans: "learning" became Personal growth, "life" stays as Home and life. */
 const areaOf = (a: unknown): LifeArea => (a === "learning" ? "growth" : LIFE_AREAS.includes(a as LifeArea) ? (a as LifeArea) : "career")
+/** One entry per week (the last one wins), oldest first. */
+function dedupeW<T extends { w: string }>(list: T[]): T[] { const m = new Map<string, T>(); for (const x of list) m.set(x.w, x); return [...m.values()].sort((a, b) => a.w.localeCompare(b.w)) }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normPlan(raw: any): Plan {
   const c = raw && typeof raw === "object" ? raw : {}
@@ -714,7 +730,7 @@ export function normPlan(raw: any): Plan {
       ...(isMonth(m.by) ? { by: m.by } : {}),
       ...(ms && str(ms.unit, 30).trim() && num(ms.target) !== num(ms.start) ? { measure: { unit: str(ms.unit, 30), start: num(ms.start), target: num(ms.target), now: num(ms.now), log: (Array.isArray(ms.log) ? ms.log : []).filter((x: { d?: unknown }) => x && isDay(x.d)).slice(-120).map((x: { d: string; v: unknown }) => ({ d: x.d, v: num(x.v) })) } } : {}),
       steps: checks(m.steps, 30), ...(str(m.notes, 2000) ? { notes: str(m.notes, 2000) } : {}), ...opt("goalId", m.goalId),
-      ...(isDay(m.done) ? { done: m.done } : {}), created: str(m.created, 40),
+      ...(isDay(m.done) ? { done: m.done } : {}), ...(typeof m.shareId === "string" && /^[A-Za-z0-9]{10,40}$/.test(m.shareId) ? { shareId: m.shareId } : {}), created: str(m.created, 40),
     }
   })
   const ids = new Set(goals.map((g) => g.id))
@@ -752,8 +768,22 @@ export function normPlan(raw: any): Plan {
     }
   })
   const blocks: TimeBlock[] = objs(c.blocks, 300).filter((x) => str(x.title, 120).trim() && isDay(x.date) && isTime(x.start) && isTime(x.end) && x.end > x.start)
-    .map((x) => ({ id: x.id, title: str(x.title, 120), date: x.date, start: x.start, end: x.end, ...opt("goalId", x.goalId), ...opt("taskId", x.taskId), ...opt("gcal", x.gcal) }))
-  return { ...(str(c.vision, 1500).trim() ? { vision: str(c.vision, 1500) } : {}), areas, goals, projects, tasks, habits, blocks }
+    .map((x) => ({
+      id: x.id, title: str(x.title, 120), date: x.date, start: x.start, end: x.end, ...opt("goalId", x.goalId), ...opt("taskId", x.taskId), ...opt("gcal", x.gcal),
+      ...(["daily", "weekdays", "weekly"].includes(x.repeat) ? { repeat: x.repeat as BlockRepeat, ...(isDay(x.until) && x.until >= x.date ? { until: x.until } : {}),
+        ...(Array.isArray(x.skip) && x.skip.some(isDay) ? { skip: [...new Set<string>(x.skip.filter(isDay))].sort().slice(-200) } : {}) } : {}),
+    }))
+  const reviews: Review[] = objs(c.reviews, 104, false).filter((r) => isDay(r.w)).map((r) => ({ w: r.w, ...(str(r.well, 1000).trim() ? { well: str(r.well, 1000) } : {}), ...(str(r.hard, 1000).trim() ? { hard: str(r.hard, 1000) } : {}), ...(str(r.focus, 300).trim() ? { focus: str(r.focus, 300) } : {}) }))
+  const history: Snapshot[] = objs(c.history, 104, false).filter((h) => isDay(h.w)).map((h) => {
+    const g: Record<string, number> = {}
+    if (h.goals && typeof h.goals === "object") for (const k of Object.keys(h.goals).slice(0, 100)) if (typeof h.goals[k] === "number" && h.goals[k] >= 0 && h.goals[k] <= 100) g[k] = Math.round(h.goals[k])
+    return { w: h.w, goals: g, habits: typeof h.habits === "number" && h.habits >= 0 && h.habits <= 100 ? Math.round(h.habits) : null }
+  })
+  const guide = c.guide && typeof c.guide === "object" ? { ...(Array.isArray(c.guide.done) ? { done: [...new Set<string>(c.guide.done.filter((x: unknown) => typeof x === "string" && x.length <= 30))].slice(0, 30) } : {}), ...(c.guide.off === true ? { off: true } : {}) } : null
+  return {
+    ...(str(c.vision, 1500).trim() ? { vision: str(c.vision, 1500) } : {}), areas, goals, projects, tasks, habits, blocks,
+    ...(reviews.length ? { reviews: dedupeW(reviews) } : {}), ...(history.length ? { history: dedupeW(history) } : {}), ...(guide && Object.keys(guide).length ? { guide } : {}),
+  }
 }
 
 /** Fill in anything missing, so old back-ups and older saved data still load. */

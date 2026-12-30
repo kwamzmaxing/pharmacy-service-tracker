@@ -10,6 +10,7 @@ import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, getDocsFromCache, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
   type Unsubscribe,
 } from "firebase/firestore"
+import { leaveAllShared } from "./shared"
 import { db } from "./firebase"
 import { assembleDocs, buildDocs, type Data, type DocMap } from "./model"
 
@@ -110,6 +111,7 @@ export async function wipeOwnRecords(uid: string) {
   await deleteDoc(doc(db, "accountantRequests", uid)).catch(() => {})
   await deleteDoc(doc(db, "mentorRequests", uid)).catch(() => {})
   await deleteDoc(doc(db, "timeCapsules", uid)).catch(() => {})
+  await leaveAllShared(uid).catch(() => {})
   await deleteDoc(doc(db, "boardAlerts", uid)).catch(() => {})
   await deleteDoc(doc(db, "pushTokens", uid)).catch(() => {})
   await deleteDoc(doc(db, "verifications", uid)).catch(() => {})

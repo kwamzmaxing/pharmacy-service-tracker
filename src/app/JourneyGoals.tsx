@@ -2,29 +2,30 @@
 // goals in each area. A goal can have a measurable target, milestones, subgoals, projects with tasks,
 // tasks of its own and habits, so day-to-day actions sit under the bigger aim they're for.
 import { useEffect, useState } from "react"
-import { Check, ChevronDown, Flag, Pencil, PiggyBank, Plus, RotateCcw, Ruler, Trash2 } from "lucide-react"
+import { Check, ChevronDown, Flag, Pencil, PiggyBank, Plus, RotateCcw, Ruler, Trash2, UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { lingo, shows } from "@/lib/loadout"
+import { shows } from "@/lib/loadout"
 import { money, today, uid, type Goal, type LifeArea, type Plan } from "@/lib/model"
 import { AREAS, areaName, goalProgress, ideas, linkedGoal, openTask, ordered, scheduleText, streak, subgoals, tick, whenText } from "@/lib/plan"
 import { cn } from "@/lib/utils"
 import { AreaField, Chips, Empty, Field, Panel } from "./bits"
 import { useApp } from "./ctx"
 import { MeasureLine } from "./JourneyCharts"
-import { Meter, NONE, usePlan } from "./journeyShared"
+import { Meter, NONE, usePlan, useSharedGoals } from "./journeyShared"
+import { ShareSection, Supporting } from "./JourneyShare"
+import { removeMember, stopSharing } from "@/lib/shared"
+import { toast } from "sonner"
 
 export type Draft = { id?: string; parentId?: string; title: string; area: LifeArea; by: string; why: string; steps: string; measured: boolean; unit: string; start: string; target: string }
 export const blank = (area: LifeArea, title = "", parentId?: string): Draft => ({ title, area, parentId, by: "", why: "", steps: "", measured: false, unit: "", start: "0", target: "" })
 const toHub = (go: (t: "budget") => void) => { try { sessionStorage.setItem("kasa_hub", "goals"); sessionStorage.setItem("kasa_hub_app", "goals") } catch { /* private mode */ } go("budget") }
 
 export function JourneyGoals() {
-  const { data } = useApp()
   const { plan, setPlan } = usePlan()
-  const p = data.profile
   const [vision, setVision] = useState(plan.vision || "")
   useEffect(() => setVision(plan.vision || ""), [plan.vision])
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -35,13 +36,14 @@ export function JourneyGoals() {
 
   return (
     <div className="grid gap-5">
-      <Panel title="Where I’d like to be">
+      <Supporting />
+      <Panel id="jw-vision" title="Where I’d like to be">
         <AreaField id="cj-vision" label="In a few years’ time, I’d like to…" rows={3} maxLength={1500} value={vision}
-          placeholder={lingo(p).pharma ? "e.g. be a confident independent prescriber, working three days a week, with time for family" : "e.g. run my own business, working four days a week"}
+          placeholder="e.g. be doing work I enjoy, four days a week, with more time for family"
           onChange={(e) => setVision(e.target.value)} onBlur={() => { if (vision.trim() !== (plan.vision || "")) setPlan((x) => { if (vision.trim()) x.vision = vision.trim().slice(0, 1500); else delete x.vision }, "Saved ✓") }} />
       </Panel>
 
-      <Panel title="What matters most to me" aside={chosen.length ? `${chosen.length} area${chosen.length === 1 ? "" : "s"}` : undefined}>
+      <Panel id="jw-areas" title="What matters most to me" aside={chosen.length ? `${chosen.length} area${chosen.length === 1 ? "" : "s"}` : undefined}>
         <p className="mb-3 text-[13.5px] text-muted-foreground">Choose the parts of life you want to focus on. You can change these any time.</p>
         <div role="group" aria-label="Life areas" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {AREAS.map(([k, name, hint]) => (
@@ -124,7 +126,7 @@ export function GoalForm({ draft, onChange, onDone }: { draft: Draft; onChange: 
   }
   return (
     <form className="grid gap-4 rounded-xl bg-secondary/50 p-4" onSubmit={(e) => { e.preventDefault(); save() }} aria-label={draft.parentId ? "New subgoal" : draft.id ? "Edit goal" : "New goal"}>
-      <Field id="jg-title" label={draft.parentId ? "Subgoal" : "Goal"} maxLength={120} value={draft.title} placeholder="e.g. Become a pharmacy manager" onChange={(e) => onChange({ ...draft, title: e.target.value })} autoFocus />
+      <Field id="jg-title" label={draft.parentId ? "Subgoal" : "Goal"} maxLength={120} value={draft.title} placeholder="e.g. Get promoted to team leader" onChange={(e) => onChange({ ...draft, title: e.target.value })} autoFocus />
       {!draft.parentId && (
         <div className="grid gap-1.5">
           <span className="text-[12.5px] text-muted-foreground">Area of life</span>
@@ -160,7 +162,8 @@ export function GoalForm({ draft, onChange, onDone }: { draft: Draft; onChange: 
 const clean = (g: Goal): Goal => { const y = { ...g }; if (!y.by) delete y.by; if (!y.why) delete y.why; return y }
 
 export function GoalCard({ g, depth = 0 }: { g: Goal; depth?: number }) {
-  const { data, go, ask } = useApp()
+  const { data, go, ask, me } = useApp()
+  const sh = useSharedGoals()
   const { plan, setPlan } = usePlan()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<Draft | null>(null)
@@ -171,7 +174,13 @@ export function GoalCard({ g, depth = 0 }: { g: Goal; depth?: number }) {
   const late = !g.done && g.by && g.by < now.slice(0, 7)
   const edit = (fn: (x: Goal) => Goal, message?: string) => setPlan((x) => { const i = x.goals.findIndex((y) => y.id === g.id); if (i >= 0) x.goals[i] = fn(x.goals[i]) }, message)
   async function remove() {
-    if (!(await ask({ title: `Delete “${g.title}”?`, message: kids.length ? "Its subgoals stay, moved up a level. Its tasks, projects and habits stay too, just not linked to it." : "Its milestones and notes are deleted. Its tasks and habits stay, just not linked to it.", ok: "Delete", danger: true }))) return
+    const sg = g.shareId ? sh.list.find((x) => x.id === g.shareId) : undefined
+    const sharedNote = sg ? (sg.owner === me.uid ? " It also stops being shared, and its messages are deleted." : " You also leave the shared goal.") : ""
+    if (!(await ask({ title: `Delete “${g.title}”?`, message: (kids.length ? "Its subgoals stay, moved up a level. Its tasks, projects and habits stay too, just not linked to it." : "Its milestones and notes are deleted. Its tasks and habits stay, just not linked to it.") + sharedNote, ok: "Delete", danger: true }))) return
+    if (sg) {
+      try { if (sg.owner === me.uid) await stopSharing(sg.id); else await removeMember(sg.id, me.uid) }
+      catch { toast.error("Couldn’t update the shared goal. Check your connection and try again."); return }
+    }
     setPlan((x) => {
       x.goals = x.goals.filter((y) => y.id !== g.id).map((y) => (y.parentId === g.id ? (g.parentId ? { ...y, parentId: g.parentId } : (() => { const z = { ...y }; delete z.parentId; return z })()) : y))
       for (const t of x.tasks) if (t.goalId === g.id) delete t.goalId
@@ -188,7 +197,7 @@ export function GoalCard({ g, depth = 0 }: { g: Goal; depth?: number }) {
         <div className="min-w-0 flex-1">
           <button type="button" className="tap flex w-full items-start justify-between gap-2 text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
             <span className="min-w-0">
-              <span className={cn("block font-medium", g.done && "text-muted-foreground line-through decoration-muted-foreground/50")}>{g.title}</span>
+              <span className={cn("block font-medium", g.done && "text-muted-foreground line-through decoration-muted-foreground/50")}>{g.title}{g.shareId && <span className="ml-1.5 inline-flex items-center gap-1 rounded bg-primary/15 px-1.5 py-0.5 align-middle text-[11px] font-medium text-brand-ink"><UsersRound className="size-3" aria-hidden />Shared</span>}</span>
               <span className={cn("block text-[12.5px]", late ? "text-warn" : "text-muted-foreground")}>
                 {depth ? "Subgoal" : areaName(g.area)} · {g.done ? `Reached ${new Date(g.done).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : whenText(g.by, now.slice(0, 7))} · {pr.how}
               </span>
@@ -213,6 +222,7 @@ export function GoalCard({ g, depth = 0 }: { g: Goal; depth?: number }) {
             </div>
           )}
           <GoalWork g={g} />
+          {depth === 0 && !g.done && <ShareSection g={g} />}
           <AreaFieldOnBlur id={`nt-${g.id}`} label="Notes" value={g.notes || ""} max={2000} placeholder="Who could help, what you’ve found out, how it’s going…"
             onSave={(v) => edit((x) => { const y = { ...x }; if (v) y.notes = v; else delete y.notes; return y }, "Saved ✓")} />
           {shows(data.profile, "budget") && (g.area === "money" || g.goalId) && <SavingsLink g={g} edit={edit} />}
