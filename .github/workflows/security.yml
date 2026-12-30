@@ -1,0 +1,29 @@
+name: Security check
+
+# Every Monday (and on demand): are any of the packages the website or the server functions use known to
+# be unsafe? If so this fails, and GitHub emails you. Fix by updating the package named in the log.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Website packages
+        run: pnpm audit --prod --audit-level=high
+      - name: Server function packages
+        if: always()
+        working-directory: functions
+        run: npm audit --omit=dev --audit-level=high

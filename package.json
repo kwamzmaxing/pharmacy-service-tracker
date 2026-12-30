@@ -32,7 +32,7 @@
     "clsx": "^2.1.1",
     "exceljs": "4.4.0",
     "firebase": "13.4.0",
-    "jspdf": "3.0.1",
+    "jspdf": "4.2.1",
     "leaflet": "1.9.4",
     "lucide-react": "^1.76.0",
     "pdfjs-dist": "4.10.38",
@@ -61,5 +61,14 @@
     "vitest": "^3.2.7",
     "workbox-build": "^7.4.1",
     "workbox-window": "^7.4.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "@grpc/grpc-js": ">=1.14.7",
+      "websocket-driver": ">=0.8.3",
+      "unzipper": ">=0.12.5",
+      "uuid@<11.1.1": "11.1.1",
+      "dompurify": ">=3.5.0"
+    }
   }
 }

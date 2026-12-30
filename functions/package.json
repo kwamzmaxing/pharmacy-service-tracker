@@ -14,10 +14,10 @@
     "@types/nodemailer": "8.0.2",
     "firebase-admin": "14.5.1",
     "firebase-functions": "7.4.0",
-    "nodemailer": "7.0.13"
+    "nodemailer": "11.4.1"
   },
   "devDependencies": {
-    "typescript": "5.9.3",
-    "@types/nodemailer": "8.0.2"
+    "@types/nodemailer": "8.0.2",
+    "typescript": "5.9.3"
   }
 }

@@ -43,7 +43,8 @@ function signedIn(req: CallableRequest) {
   return req.auth
 }
 /** Same test as the database rules: an admin record, and signed in with Google. */
-async function isAdmin(auth: NonNullable<CallableRequest["auth"]>) {
+/** An admin, signed in with Google this session (Google's 2-Step Verification guards admin powers). */
+export async function isAdmin(auth: NonNullable<CallableRequest["auth"]>) {
   if ((auth.token.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider !== "google.com") return false
   return (await db().doc(`admins/${auth.uid}`).get()).exists
 }
@@ -209,7 +210,9 @@ export const readShift = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], 
 
 /** Re-check the pharmacy after the locum corrects the name or postcode (a full postcode, or just the area). */
 export const findPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
-  await requireVerified(signedIn(req))
+  const auth = signedIn(req)
+  await requireVerified(auth)
+  await allowance("pharmacyFinds", auth.uid, 60, "pharmacy lookups")
   const d = (req.data || {}) as { name?: string; postcode?: string }
   return matchPlace(d.name?.trim().slice(0, 80) || null, null, d.postcode || null)
 })
@@ -532,6 +535,7 @@ export const updateInterest = onCall({ region: REGION, secrets: MAIL, timeoutSec
 export const pinPharmacy = onCall({ region: REGION, secrets: [ANTHROPIC_API_KEY], timeoutSeconds: 60, maxInstances: 10 }, async (req) => {
   const auth = signedIn(req)
   await requireVerified(auth)
+  await allowance("pharmacyFinds", auth.uid, 60, "pharmacy lookups")
   const d = (req.data || {}) as { shiftId?: string; name?: string; postcode?: string }
   const shiftRef = db().doc(`boardShifts/${String(d.shiftId)}`)
   const shift = (await shiftRef.get()).data()
@@ -632,6 +636,7 @@ export const verificationEmails = onDocumentWritten({ document: "verifications/{
     return
   }
   if (!after || before?.status === after.status || (after.status !== "verified" && after.status !== "rejected")) return
+  logger.info("admin action", { action: `verification ${after.status}`, uid: ev.params.uid })
   // A pharmacy's shifts that were waiting for this check go on the board now
   let listed = 0
   if (after.status === "verified") listed = await releaseHeld(ev.params.uid)

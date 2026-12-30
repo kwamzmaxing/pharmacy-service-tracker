@@ -33,6 +33,8 @@ const iso = (s?: string) => (s ? new Date(s).toISOString() : null)
 
 export const adminAccounts = onCall({ region: REGION, timeoutSeconds: 60, maxInstances: 3 }, async (req) => {
   await needAdmin(req)
+  // Every admin action is written to the activity log (Google Cloud → Logging), so there's a record of who did what
+  logger.info("admin action", { action: "list accounts", by: req.auth?.uid })
   const [users, records, companies, verifications, types, admins] = await Promise.all([
     allAuthUsers(), byId("users"), byId("companies"), byId("verifications"), byId("accountTypes"), byId("admins"),
   ])
@@ -58,6 +60,7 @@ export const setAccountKind = onCall({ region: REGION, maxInstances: 3 }, async 
   await needAdmin(req)
   const { uid, kind } = (req.data || {}) as { uid?: string; kind?: string }
   if (!uid || typeof uid !== "string" || uid.length > 128 || !kind || !(KINDS as string[]).includes(kind)) throw new HttpsError("invalid-argument", "Pick a type.")
+  logger.info("admin action", { action: "set account type", uid, kind, by: req.auth?.uid })
   const ref = db().doc(`accountTypes/${uid}`)
   if (kind === "unknown") await ref.delete()
   else await ref.set({ kind, at: new Date().toISOString() })
@@ -69,7 +72,7 @@ async function wipe(uid: string) {
   const store = db()
   const refs: DocumentReference[] = [
     "users", "companies", "verifications", "boardAlerts", "pushTokens", "outboxQuota", "accountantRequests", "mentorRequests", "timeCapsules", "accountTypes",
-    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "employerLookups", "employerSetups", "wallet", "walletMail",
+    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "bookReads", "pharmacyFinds", "inviteSends", "payeeUsage", "employerLookups", "employerSetups", "wallet", "walletMail",
   ].map((c) => store.doc(`${c}/${uid}`))
   const queries: [string, string][] = [
     ["feedback", "uid"], ["outbox", "uid"], ["errors", "uid"], ["boardInterests", "uid"], ["pharmacyReviews", "uid"],
@@ -120,7 +123,7 @@ export const adminDeleteAccount = onCall({ region: REGION, secrets: MAIL, timeou
 
   await wipe(uid)
   if (user) await getAuth().deleteUser(uid)
-  logger.info("account deleted by admin", { uid, by: me.uid })
+  logger.info("admin action", { action: "delete account", uid, by: me.uid })
 
   let emailed = false
   if (notify && email) emailed = await sendEmail(email, "Your KASA.Rx account has been deleted", deletedEmail(name, why))
