@@ -5,7 +5,7 @@ import { getAuth } from "firebase-admin/auth"
 import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { onSchedule } from "firebase-functions/v2/scheduler"
 import { logger } from "firebase-functions"
-import { MAIL, allowance, releaseHeld, sendEmail, sendPush, withGeo } from "./board.js"
+import { MAIL, allowance, isAdmin, releaseHeld, sendEmail, sendPush, withGeo } from "./board.js"
 import { canWork, staffName } from "./boardParse.js"
 import { ukMobile } from "./employerParse.js"
 import { odsRecord, type Pharmacy } from "./pharmacies.js"
@@ -68,12 +68,14 @@ export const employerBranch = onCall({ region: REGION, secrets: MAIL, timeoutSec
 /** The admin checks a branch. Once checked, shifts held for it go on the board. */
 export const checkBranch = onCall({ region: REGION, secrets: MAIL, timeoutSeconds: 60, maxInstances: 5 }, async (req) => {
   if (!req.auth) throw new HttpsError("unauthenticated", "Log in again.")
-  if (!(req.auth.token.email_verified && (await db().doc(`admins/${req.auth.uid}`).get()).exists)) throw new HttpsError("permission-denied", "Admins only.")
+  // Like every admin power: only when the admin signed in with Google (see board.ts, isAdmin)
+  if (!(await isAdmin(req.auth))) throw new HttpsError("permission-denied", "Admins only, signed in with Google.")
   const d = (req.data || {}) as { id?: string; ok?: boolean; note?: string }
   const ref = db().doc(`branches/${String(d.id)}`)
   const b = (await ref.get()).data()
   if (!b) throw new HttpsError("not-found", "That branch wasn’t found.")
   const note = String(d.note || "").trim().slice(0, 500) || null
+  logger.info("admin action", { action: d.ok ? "branch checked" : "branch rejected", branch: ref.id, uid: b.uid, by: req.auth.uid })
   await ref.update({ status: d.ok ? "verified" : "rejected", note, checkedAt: FieldValue.serverTimestamp() })
   const listed = d.ok ? await releaseHeld(b.uid) : 0
   const user = await getAuth().getUser(b.uid).catch(() => null)

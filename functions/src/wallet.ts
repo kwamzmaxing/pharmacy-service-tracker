@@ -1,6 +1,7 @@
 // Compliance wallet emails. When someone sends a document for checking, the admin gets an email (at most one every
 // 15 minutes per person). When the admin has checked everything that was waiting, the person gets one email
 // saying what was checked, plus an app notification.
+import { logger } from "firebase-functions"
 import { getFirestore } from "firebase-admin/firestore"
 import { onDocumentWritten } from "firebase-functions/v2/firestore"
 import { MAIL, sendEmail, sendPush } from "./board.js"
@@ -24,6 +25,8 @@ export const walletEmails = onDocumentWritten({ document: "wallet/{uid}/items/{k
   const before = ev.data?.before.data(), after = ev.data?.after.data()
   if (!after) return
   const uid = ev.params.uid
+  if (before?.status !== after.status && (after.status === "verified" || after.status === "rejected"))
+    logger.info("admin action", { action: `wallet ${ev.params.key} ${after.status}`, uid, by: String(after.checkedBy || "") })
   const mailRef = db().doc(`walletMail/${uid}`)
   const person = (await db().doc(`wallet/${uid}`).get()).data() || {}
   const name = String(person.name || ""), email = String(person.email || "")
