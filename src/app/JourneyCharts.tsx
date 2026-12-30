@@ -81,11 +81,11 @@ function bar(x: number, y: number, w: number, h: number) {
 }
 
 /** Progress towards a measurable goal: each update, with the target as a dashed line. */
-export function MeasureLine({ log, start, target, unit }: { log: { d: string; v: number }[]; start: number; target: number; unit: string }) {
+export function MeasureLine({ log, start, target, unit, targetLabel = "Target" }: { log: { d: string; v: number }[]; start?: number; target: number; unit: string; targetLabel?: string }) {
   const [hot, setHot] = useState<number | null>(null)
   const [ref, W] = useWidth()
   const H = 150, top = 12, base = 122, left = 40, right = 8
-  const vals = [start, target, ...log.map((p) => p.v)]
+  const vals = [...(start === undefined ? [] : [start]), target, ...log.map((p) => p.v)]
   let lo = Math.min(...vals), hi = Math.max(...vals)
   if (lo === hi) { lo -= 1; hi += 1 }
   const t0 = Date.parse(log[0].d), t1 = Date.parse(log[log.length - 1].d)
@@ -97,7 +97,7 @@ export function MeasureLine({ log, start, target, unit }: { log: { d: string; v:
   return (
     <figure className="grid gap-2">
       <div className="relative max-w-[720px]" ref={ref}>
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block overflow-visible" role="img" aria-label={`Progress in ${unit}, from ${short(start)} towards ${short(target)}`}
+        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="block overflow-visible" role="img" aria-label={start === undefined ? `${unit} each day, with your aim of ${short(target)}` : `Progress in ${unit}, from ${short(start)} towards ${short(target)}`}
           onPointerLeave={() => setHot(null)}
           onPointerMove={(e) => {
             const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect()
@@ -109,8 +109,8 @@ export function MeasureLine({ log, start, target, unit }: { log: { d: string; v:
           <line x1={left} x2={W - right} y1={base} y2={base} stroke={GRID} strokeWidth={1} />
           <line x1={left} x2={W - right} y1={y(target)} y2={y(target)} stroke="hsl(var(--muted-foreground))" strokeWidth={1} strokeDasharray="4 3" />
           <text x={left - 6} y={y(target) + 3.5} textAnchor="end" className="fill-muted-foreground text-[11px]">{short(target)}</text>
-          <text x={W - right} y={y(target) - 4} textAnchor="end" className="fill-muted-foreground text-[11px]">Target</text>
-          <text x={left - 6} y={y(start) + 3.5} textAnchor="end" className="fill-muted-foreground text-[11px]">{short(start)}</text>
+          <text x={W - right} y={y(target) - 4} textAnchor="end" className="fill-muted-foreground text-[11px]">{targetLabel}</text>
+          {start !== undefined && start !== target && <text x={left - 6} y={y(start) + 3.5} textAnchor="end" className="fill-muted-foreground text-[11px]">{short(start)}</text>}
           <path d={path} fill="none" stroke={SERIES} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {h && hot !== null && <line x1={x(h.d)} x2={x(h.d)} y1={top} y2={base} stroke={GRID} strokeWidth={1} />}
           {log.map((p, i) => (

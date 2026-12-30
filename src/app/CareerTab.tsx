@@ -2,18 +2,19 @@
 // turns that into goals, then into the habits, tasks and planned time that move each goal along.
 // Overview: getting started, today, progress insights and the time capsule. Private to the person.
 import { useEffect, useState } from "react"
-import { Check, Compass, Hourglass, Mail, UsersRound } from "lucide-react"
+import { Check, Compass, Hourglass, Mail, Plus, UsersRound } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { myCapsule, openCapsuleEarly, rewordMine, sealCapsule, type Capsule } from "@/lib/capsule"
 import { lingo } from "@/lib/loadout"
 import { today } from "@/lib/model"
-import { agenda, areaName, consistency, dayLabel, doneOn, goalProgress, isFor, tick, toggleDay, weeklyConsistency } from "@/lib/plan"
+import { agenda, areaName, consistency, countOn, dayLabel, doneOn, goalProgress, isFor, tick, toggleDay, weeklyConsistency } from "@/lib/plan"
 import { cn } from "@/lib/utils"
 import { AreaField, Ledger, Panel } from "./bits"
 import { useApp } from "./ctx"
 import { ConsistencyBars } from "./JourneyCharts"
+import { JourneyAdd } from "./JourneyAdd"
 import { JourneyGoals } from "./JourneyGoals"
 import { JourneyCalendar, JourneyHabits, JourneyTasks } from "./JourneyLists"
 import { JOURNEY_TAB, Meter, openJourney, Tabs, usePlan, type JourneyView } from "./journeyShared"
@@ -23,9 +24,10 @@ const saved = (): JourneyView => { try { const v = sessionStorage.getItem(JOURNE
 
 export function CareerTab() {
   const [view, setView] = useState<JourneyView>(saved)
+  const [adding, setAdding] = useState(false)
   const show = (v: JourneyView) => { setView(v); try { sessionStorage.setItem(JOURNEY_TAB, v) } catch { /* private mode */ } }
   useEffect(() => {
-    const on = (e: Event) => { show((e as CustomEvent<JourneyView>).detail); window.scrollTo({ top: 0 }) }
+    const on = (e: Event) => { const v = (e as CustomEvent<JourneyView | "add">).detail; if (v === "add") setAdding(true); else show(v); window.scrollTo({ top: 0 }) }
     window.addEventListener("kasa-journey", on)
     return () => window.removeEventListener("kasa-journey", on)
   }, [])
@@ -35,7 +37,11 @@ export function CareerTab() {
         <h1 className="flex items-center gap-2 font-display text-[26px] font-medium"><Compass className="size-6 text-brand-ink" aria-hidden />My journey</h1>
         <p className="max-w-[62ch] text-[14.5px] text-muted-foreground">Start with what matters to you, set goals for it, then the habits and tasks that get you there. Only you can see this.</p>
       </div>
-      <Tabs label="My journey sections" value={view} onChange={show} sections={VIEWS} />
+      <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 flex-1"><Tabs label="My journey sections" value={view} onChange={(v) => { show(v); setAdding(false) }} sections={VIEWS} /></div>
+        {!adding && <Button className="self-start" onClick={() => setAdding(true)}><Plus /> Add to my journey</Button>}
+      </div>
+      {adding && <JourneyAdd onClose={() => setAdding(false)} />}
       {view === "overview" && <Overview />}
       {view === "goals" && <JourneyGoals />}
       {view === "habits" && <JourneyHabits />}
@@ -92,9 +98,11 @@ function Overview() {
               {a.blocks.map((b) => <li key={b.id} className="flex gap-2"><span className="num w-24 flex-none text-[12.5px] text-muted-foreground">{b.start}–{b.end}</span>{b.title}</li>)}
               {a.habits.map((h) => (
                 <li key={h.id} className="flex items-center gap-2.5">
-                  <Checkbox id={`oh-${h.id}`} checked={doneOn(h, now)} onCheckedChange={() => setPlan((p) => { const i = p.habits.findIndex((x) => x.id === h.id); if (i >= 0) p.habits[i] = toggleDay(p.habits[i], now) }, doneOn(h, now) ? undefined : "Done ✓")} />
+                  <Checkbox id={`oh-${h.id}`} disabled={h.kind === "number"} checked={doneOn(h, now)} aria-label={h.kind === "avoid" ? `${h.title}: kept today` : h.times ? `${h.title}: add one` : undefined} onCheckedChange={() => setPlan((p) => { const i = p.habits.findIndex((x) => x.id === h.id); if (i >= 0) p.habits[i] = toggleDay(p.habits[i], now) }, h.kind === "avoid" ? (doneOn(h, now) ? "Marked as slipped" : undefined) : doneOn(h, now) ? undefined : "Done ✓")} />
                   <label htmlFor={`oh-${h.id}`} className={cn("flex-1 cursor-pointer", doneOn(h, now) && "text-muted-foreground line-through")}>{h.title}</label>
-                  <span className="text-[12px] text-muted-foreground">Habit</span>
+                  {h.kind === "number"
+                    ? <Button size="sm" variant="ghost" onClick={() => openJourney("habits")}>{h.n?.[now] !== undefined ? `${h.n[now]} ${h.unit}` : "Log it"}</Button>
+                    : <span className="text-[12px] text-muted-foreground">{h.kind === "avoid" ? (doneOn(h, now) ? "Cut out · kept today" : "Cut out · slipped") : h.times ? `${countOn(h, now)} of ${h.times}` : "Habit"}</span>}
                 </li>
               ))}
               {a.tasks.map((t) => (

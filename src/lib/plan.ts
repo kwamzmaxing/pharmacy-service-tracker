@@ -129,14 +129,33 @@ export function tick(t: PlanTask, today: string): PlanTask {
   return { ...t, due, done: today, subtasks: t.subtasks.map((s) => ({ ...s, done: false })) }
 }
 export const openTask = (t: PlanTask) => !!t.repeat || !t.done
-/** Open tasks: overdue and dated ones by date, then undated; higher priority first on the same day. */
+/** Open tasks: important ones first, then by date (undated last), then priority. */
 export function sortTasks(list: PlanTask[]) {
-  return [...list].sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority || a.created.localeCompare(b.created))
+  return [...list].sort((a, b) => Number(b.priority === 1) - Number(a.priority === 1) || (a.due || "9999").localeCompare(b.due || "9999") || a.priority - b.priority || a.created.localeCompare(b.created))
 }
+/** A counted task: add to it (or set the new total); a one-off is ticked off once it reaches its target. */
+export function updateAmount(t: PlanTask, value: number, today: string): PlanTask {
+  if (!t.amount || !Number.isFinite(value)) return t
+  const now = t.amount.mode === "set" ? value : t.amount.now + value
+  const next = { ...t, amount: { ...t.amount, now } }
+  const reached = t.amount.target >= t.amount.start ? now >= t.amount.target : now <= t.amount.target
+  if (reached && !t.repeat) next.done = today
+  if (!reached && !t.repeat) delete next.done
+  return next
+}
+export const amountPct = (a: NonNullable<PlanTask["amount"]>) => Math.max(0, Math.min(100, Math.round(((a.now - a.start) / (a.target - a.start)) * 100)))
+/** "Until 4 Jan" for a task that runs over several days and has started. */
+export const running = (t: PlanTask, day: string) => !!(t.start && t.due && t.start <= day && t.due > day)
 
 /* ---------- habits ---------- */
 export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 export function scheduleText(h: Habit) {
+  if (h.kind === "avoid") return "Every day"
+  const base = scheduleDays(h)
+  if (h.kind === "number") return `${base} · ${h.aimDir === "max" ? "at most" : "at least"} ${h.aim} ${h.unit}`
+  return h.times ? `${h.times} times a day · ${base.toLowerCase()}` : base
+}
+function scheduleDays(h: Habit) {
   if (h.perWeek) return `${h.perWeek} day${h.perWeek === 1 ? "" : "s"} a week`
   if (h.days.length === 7) return "Every day"
   if (h.days.join() === "1,2,3,4,5") return "Weekdays"
@@ -144,9 +163,33 @@ export function scheduleText(h: Habit) {
   return [...h.days].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => DAY_NAMES[d]).join(", ")
 }
 /** Is it meant for that day? (Any day counts for "N days a week".) */
-export const isFor = (h: Habit, d: string) => !!h.perWeek || h.days.includes(weekday(d))
-export const doneOn = (h: Habit, d: string) => h.log.includes(d)
-export const toggleDay = (h: Habit, d: string): Habit => ({ ...h, log: doneOn(h, d) ? h.log.filter((x) => x !== d) : [...h.log, d].sort().slice(-400) })
+export const isFor = (h: Habit, d: string) => h.kind === "avoid" || !!h.perWeek || h.days.includes(weekday(d))
+/** Kept that day: done (or, for a habit to avoid, not slipped). */
+export const doneOn = (h: Habit, d: string) => (h.kind === "avoid" ? !h.log.includes(d) : h.log.includes(d))
+export const slipped = (h: Habit, d: string) => h.kind === "avoid" && h.log.includes(d)
+/** How many times so far that day, for a habit done more than once a day. */
+export const countOn = (h: Habit, d: string) => h.n?.[d] ?? (h.log.includes(d) ? h.times || 1 : 0)
+const withLog = (h: Habit, d: string, on: boolean): Habit => ({ ...h, log: on ? [...new Set([...h.log, d])].sort().slice(-400) : h.log.filter((x) => x !== d) })
+const withN = (h: Habit, d: string, v: number | null): Habit => { const n = { ...(h.n || {}) }; if (v === null) delete n[d]; else n[d] = v; return { ...h, n } }
+/** Tapping a day: done or not; a habit done N times a day counts up, then back to none; a habit to avoid marks a slip. */
+export function toggleDay(h: Habit, d: string): Habit {
+  if (h.times && h.kind !== "number") {
+    const c = countOn(h, d), next = c >= h.times ? 0 : c + 1
+    return withLog(withN(h, d, next ? next : null), d, next >= h.times)
+  }
+  return withLog(h, d, !h.log.includes(d))
+}
+/** A number habit: the figure for the day (null clears it). It's kept when it meets the aim. */
+export const meetsAim = (h: Habit, v: number) => (h.aimDir === "max" ? v <= (h.aim ?? 0) : v >= (h.aim ?? 0))
+export function setValue(h: Habit, d: string, v: number | null): Habit {
+  return withLog(withN(h, d, v), d, v !== null && meetsAim(h, v))
+}
+/** Average of the figures logged in the last `days` days (number habits). */
+export function average(h: Habit, today: string, days: number) {
+  const from = addDays(today, -(days - 1))
+  const vals = Object.entries(h.n || {}).filter(([d]) => d >= from && d <= today).map(([, v]) => v)
+  return vals.length ? { avg: Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10, days: vals.length } : null
+}
 const doneInWeek = (h: Habit, monday: string) => { let n = 0; for (let i = 0; i < 7; i++) if (doneOn(h, addDays(monday, i))) n++; return n }
 /** Done this week, against what it's meant to be. */
 export function weekCount(h: Habit, today: string) {
@@ -193,8 +236,10 @@ export function streak(h: Habit, today: string): { n: number; unit: "day" | "wee
     return { n, unit: "week" }
   }
   let n = 0, d = today
+  const begun = (h.created || "").slice(0, 10)
   if (!doneOn(h, d)) d = addDays(d, -1)
   for (let i = 0; i < 1000; i++, d = addDays(d, -1)) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(begun) && d < begun) break
     if (!isFor(h, d)) continue
     if (!doneOn(h, d)) break
     n++
@@ -221,7 +266,7 @@ export function weeklyConsistency(habits: Habit[], today: string, weeks = 8) {
 
 /* ---------- a day's plan ---------- */
 export function agenda(plan: Plan, day: string, today: string) {
-  const tasks = sortTasks(plan.tasks.filter((t) => openTask(t) && t.due && (t.due === day || (day === today && t.due < today))))
+  const tasks = sortTasks(plan.tasks.filter((t) => openTask(t) && t.due && (t.due === day || (day === today && t.due < today) || running(t, day))))
   const habits = plan.habits.filter((h) => !h.paused && isFor(h, day) && (!h.perWeek || weekCount(h, day).done < h.perWeek || doneOn(h, day)))
   const blocks = plan.blocks.filter((b) => b.date === day).sort((a, b) => a.start.localeCompare(b.start))
   return { tasks, habits, blocks }

@@ -6,6 +6,8 @@ import { validGphc, sharedTopics, type MentorRequest } from "../mentor"
 import { buildDocs, assembleDocs, defaultProfile, emptyPlan, newData, normalize, type Goal, type Habit, type Plan, type PlanTask } from "../model"
 import { sectionsFor, shows, startGoals, toggleSection } from "../loadout"
 import { capsuleEmail, isDue, opensOn } from "../../../functions/src/capsuleText"
+import { average, countOn, doneOn, running, setValue, slipped, sortTasks, toggleDay, updateAmount } from "../plan"
+import { CATEGORIES, searchTemplates } from "../templates"
 
 const goal = (o: Partial<Goal>): Goal => ({ id: "g", title: "T", area: "career", steps: [], created: "2026-12-01", ...o })
 const task = (o: Partial<PlanTask>): PlanTask => ({ id: "t", title: "T", priority: 2, subtasks: [], created: "2026-12-01", ...o })
@@ -75,7 +77,7 @@ describe("My journey: tasks", () => {
       blocks: [{ id: "b2", title: "B", date: "2026-12-30", start: "18:00", end: "19:00" }, { id: "b1", title: "A", date: "2026-12-30", start: "07:00", end: "08:00" }],
     })
     const a = agenda(p, "2026-12-30", "2026-12-30") // a Wednesday
-    expect(a.tasks.map((t) => t.id)).toEqual(["old", "now"])
+    expect(a.tasks.map((t) => t.id)).toEqual(["now", "old"]) // the important one first
     expect(a.habits.map((h) => h.id)).toEqual(["daily"])
     expect(a.blocks.map((b) => b.id)).toEqual(["b1", "b2"])
   })
@@ -146,7 +148,7 @@ describe("My journey: saving and older plans", () => {
     expect(p.goals[0].measure).toBeUndefined() // a target the same as the start isn't measurable
     expect(p.habits[0]).toMatchObject({ days: [1], log: ["2026-12-01"] })
     expect(p.habits[0].perWeek).toBeUndefined()
-    expect(p.habits[0].remind).toBeUndefined()
+    expect(p.habits[0].reminders).toBeUndefined()
     expect(p.tasks[0]).toEqual({ id: "t", title: "Do", priority: 2, subtasks: [], created: "" })
     expect(p.blocks.map((b) => b.id)).toEqual(["b"])
   })
@@ -204,5 +206,67 @@ describe("mentoring", () => {
   it("finds shared topics for pairing", () => {
     const r = (topics: string[]) => ({ topics }) as MentorRequest
     expect(sharedTopics(r(["Revalidation", "Career direction"]), r(["Career direction"]))).toEqual(["Career direction"])
+  })
+})
+
+describe("My journey: more kinds of habit", () => {
+  const wed = "2026-12-30"
+  it("N times a day counts up, is done at N, then goes back to none", () => {
+    let h = habit({ times: 3 })
+    h = toggleDay(h, wed); expect([countOn(h, wed), doneOn(h, wed)]).toEqual([1, false])
+    h = toggleDay(toggleDay(h, wed), wed); expect([countOn(h, wed), doneOn(h, wed)]).toEqual([3, true])
+    h = toggleDay(h, wed); expect([countOn(h, wed), doneOn(h, wed)]).toEqual([0, false])
+  })
+  it("a habit to cut out: every day is kept unless it slipped, and the streak starts from the habit's first day", () => {
+    let h = habit({ kind: "avoid", created: "2026-12-20" })
+    expect(streak(h, wed).n).toBe(11)
+    h = toggleDay(h, "2026-12-27")
+    expect(slipped(h, "2026-12-27")).toBe(true)
+    expect(streak(h, wed).n).toBe(3)
+    expect(consistency(h, wed, 30)).toEqual({ done: 10, due: 11, pct: 91 })
+  })
+  it("a number each day: kept when it meets the aim, with an average", () => {
+    let h = habit({ kind: "number", unit: "hours", aim: 7, aimDir: "min" })
+    h = setValue(setValue(setValue(h, "2026-12-28", 6), "2026-12-29", 8), wed, 7.5)
+    expect(h.log).toEqual(["2026-12-29", wed])
+    expect(average(h, wed, 7)).toEqual({ avg: 7.2, days: 3 })
+    const cups = setValue(habit({ kind: "number", unit: "cups", aim: 2, aimDir: "max" }), wed, 3)
+    expect(doneOn(cups, wed)).toBe(false)
+    expect(setValue(cups, wed, null).n).toEqual({})
+  })
+  it("a single reminder from before becomes a list", () => {
+    const p = normalize({ plan: { habits: [{ id: "h", title: "Run", remind: "07:30", reminders: ["21:00", "bad"], kind: "avoid", perWeek: 3, times: 4 }] } }).plan
+    expect(p.habits[0]).toMatchObject({ reminders: ["07:30", "21:00"], kind: "avoid" })
+    expect(p.habits[0].perWeek).toBeUndefined()
+    expect(p.habits[0].times).toBeUndefined()
+  })
+})
+
+describe("My journey: more kinds of task", () => {
+  it("counted tasks: add up, or set the total; ticked off at the target", () => {
+    const t = task({ amount: { unit: "pages", start: 0, target: 100, now: 40, mode: "add" } })
+    expect(updateAmount(t, 30, "2026-12-30")).toMatchObject({ amount: { now: 70 } })
+    expect(updateAmount(t, 60, "2026-12-30")).toMatchObject({ amount: { now: 100 }, done: "2026-12-30" })
+    const set = task({ amount: { unit: "kg", start: 90, target: 80, now: 90, mode: "set" } })
+    expect(updateAmount(set, 80, "2026-12-30").done).toBe("2026-12-30")
+    expect(updateAmount(set, 85, "2026-12-30").done).toBeUndefined()
+  })
+  it("important tasks come first; a task with a start date shows while it's running", () => {
+    expect(sortTasks([task({ id: "a", due: "2026-12-29" }), task({ id: "b", due: "2027-01-05", priority: 1 })]).map((t) => t.id)).toEqual(["b", "a"])
+    const t = task({ start: "2026-12-28", due: "2027-01-04" })
+    expect(running(t, "2026-12-30")).toBe(true)
+    expect(running(t, "2026-12-27")).toBe(false)
+    expect(agenda(planOf({ tasks: [t] }), "2026-12-30", "2026-12-30").tasks).toHaveLength(1)
+  })
+})
+
+describe("templates", () => {
+  it("each has a known kind, and numbers to aim for are left to the person", () => {
+    for (const c of CATEGORIES) for (const t of c.items) {
+      expect(["habit", "times", "avoid", "number", "project", "target"]).toContain(t.kind)
+      if (t.kind === "number" || t.kind === "target") expect(t.unit).toBeTruthy()
+      expect(t).not.toHaveProperty("aim")
+    }
+    expect(searchTemplates("water").map((t) => t.title)).toEqual(["Drink water"])
   })
 })

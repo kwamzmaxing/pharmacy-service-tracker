@@ -252,11 +252,33 @@ export type PlanTask = {
   repeat?: Repeat
   /** One-off tasks: when it was done. Repeating ones: the last time. */
   done?: string
+  /** Not shown as due before this day (YYYY-MM-DD). */
+  start?: string
+  /** A time on the due day, with a reminder then (HH:MM). */
+  time?: string
+  notes?: string
+  /** A task counted towards a number (e.g. 100 pages): ticked off when `now` reaches `target`.
+   *  `mode` add: each update adds to it; set: each update is the new total. */
+  amount?: { unit: string; start: number; target: number; now: number; mode: "add" | "set" }
   created: string
 }
+/** check: done or not (`times` a day, counted in `n`). number: a figure each day (`n`), aiming for at least or at
+ *  most `aim`. avoid: a habit to cut out; `log` is then the days it slipped, and every other day counts as kept. */
+export type HabitKind = "check" | "number" | "avoid"
 /** `days`: the weekdays it's for (0 Sunday to 6 Saturday). Or `perWeek`: any N days a week.
- *  `log`: the days it was done (YYYY-MM-DD). `remind`: a reminder time on those days. */
-export type Habit = { id: string; title: string; goalId?: string; days: number[]; perWeek?: number; remind?: string; log: string[]; paused?: boolean; created: string }
+ *  `log`: the days it was done (for avoid: slipped), YYYY-MM-DD. `reminders`: times on those days. `created`: the day it starts. */
+export type Habit = {
+  id: string; title: string; goalId?: string; days: number[]; perWeek?: number; log: string[]; paused?: boolean; created: string
+  kind?: HabitKind; times?: number; unit?: string; aim?: number; aimDir?: "min" | "max"
+  /** Per day: how many times so far (check), or the figure (number). */
+  n?: Record<string, number>
+  reminders?: string[]
+  /** A streak to aim for, in days (or weeks for "N days a week"). */
+  streakGoal?: number
+  /** Ask for a note when it's ticked, kept per day. */
+  withNotes?: boolean
+  notes?: Record<string, string>
+}
 /** Time set aside in the calendar. `gcal`: its event in Google Calendar, once added. */
 export type TimeBlock = { id: string; title: string; date: string; start: string; end: string; goalId?: string; taskId?: string; gcal?: string }
 export type Plan = {
@@ -701,14 +723,32 @@ export function normPlan(raw: any): Plan {
   const tasks: PlanTask[] = objs(c.tasks, 500).filter((x) => str(x.title, 200).trim()).map((x) => ({
     id: x.id, title: str(x.title, 200), ...opt("goalId", x.goalId), ...opt("projectId", x.projectId), ...(isDay(x.due) ? { due: x.due } : {}),
     priority: x.priority === 1 || x.priority === 3 ? x.priority : 2, subtasks: checks(x.subtasks, 30),
-    ...(["daily", "weekdays", "weekly", "monthly"].includes(x.repeat) ? { repeat: x.repeat } : {}), ...(isDay(x.done) ? { done: x.done } : {}), created: str(x.created, 40),
+    ...(["daily", "weekdays", "weekly", "monthly"].includes(x.repeat) ? { repeat: x.repeat } : {}), ...(isDay(x.done) ? { done: x.done } : {}),
+    ...(isDay(x.start) ? { start: x.start } : {}), ...(isTime(x.time) ? { time: x.time } : {}), ...(str(x.notes, 2000).trim() ? { notes: str(x.notes, 2000) } : {}),
+    ...(x.amount && typeof x.amount === "object" && str(x.amount.unit, 30).trim() && num(x.amount.target) !== num(x.amount.start)
+      ? { amount: { unit: str(x.amount.unit, 30), start: num(x.amount.start), target: num(x.amount.target), now: num(x.amount.now), mode: x.amount.mode === "set" ? "set" as const : "add" as const } } : {}),
+    created: str(x.created, 40),
   }))
   const habits: Habit[] = objs(c.habits, 40).filter((x) => str(x.title, 120).trim()).map((x) => {
     const days = (Array.isArray(x.days) ? x.days : []).filter((d: unknown) => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6)
+    const kind: HabitKind = x.kind === "number" || x.kind === "avoid" ? x.kind : "check"
+    const n: Record<string, number> = {}
+    if (x.n && typeof x.n === "object") for (const k of Object.keys(x.n).filter(isDay).sort().slice(-400)) if (typeof x.n[k] === "number" && Number.isFinite(x.n[k])) n[k] = x.n[k]
+    const notes: Record<string, string> = {}
+    if (x.notes && typeof x.notes === "object") for (const k of Object.keys(x.notes).filter(isDay).sort().slice(-200)) if (str(x.notes[k], 500).trim()) notes[k] = str(x.notes[k], 500)
+    // One reminder time became a list (up to 3)
+    const reminders = [...new Set<string>([...(Array.isArray(x.reminders) ? x.reminders : []), x.remind].filter(isTime))].sort().slice(0, 3)
     return {
       id: x.id, title: str(x.title, 120), ...opt("goalId", x.goalId), days: days.length ? [...new Set<number>(days)].sort() : [0, 1, 2, 3, 4, 5, 6],
-      ...(Number.isInteger(x.perWeek) && x.perWeek >= 1 && x.perWeek <= 6 ? { perWeek: x.perWeek } : {}), ...(isTime(x.remind) ? { remind: x.remind } : {}),
+      ...(Number.isInteger(x.perWeek) && x.perWeek >= 1 && x.perWeek <= 6 && kind === "check" ? { perWeek: x.perWeek } : {}),
       log: [...new Set<string>((Array.isArray(x.log) ? x.log : []).filter(isDay))].sort().slice(-400), ...(x.paused === true ? { paused: true } : {}), created: str(x.created, 40),
+      ...(kind !== "check" ? { kind } : {}),
+      ...(kind === "check" && Number.isInteger(x.times) && x.times >= 2 && x.times <= 20 ? { times: x.times } : {}),
+      ...(kind === "number" ? { unit: str(x.unit, 30), aim: num(x.aim), aimDir: x.aimDir === "max" ? "max" as const : "min" as const } : {}),
+      ...(Object.keys(n).length ? { n } : {}),
+      ...(reminders.length ? { reminders } : {}),
+      ...(Number.isInteger(x.streakGoal) && x.streakGoal >= 2 && x.streakGoal <= 1000 ? { streakGoal: x.streakGoal } : {}),
+      ...(x.withNotes === true ? { withNotes: true } : {}), ...(Object.keys(notes).length ? { notes } : {}),
     }
   })
   const blocks: TimeBlock[] = objs(c.blocks, 300).filter((x) => str(x.title, 120).trim() && isDay(x.date) && isTime(x.start) && isTime(x.end) && x.end > x.start)

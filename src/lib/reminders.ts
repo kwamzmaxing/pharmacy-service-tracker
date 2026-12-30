@@ -7,7 +7,7 @@ import { isNative } from "./native"
 import { earlyOf, hhmm, journeyMins, leaveBy, minsText } from "./trip"
 import { followUpsDue, money, nextFollowUp, type Data } from "./model"
 import { placeName, shiftTimes, upcoming } from "./shifts"
-import { addDays, doneOn, isFor, weekCount } from "./plan"
+import { addDays, doneOn, isFor, slipped, weekCount } from "./plan"
 
 export type Reminder = { id: string; at: number; title: string; body: string; tab: "invoices" | "shifts" | "log" | "home" | "career" }
 /** leaveBefore: minutes before the leave-by time for the "time to leave" reminder (0 = at the leave-by time). */
@@ -97,14 +97,27 @@ export function buildReminders(d: Data, p: NotifyPrefs, now = new Date()): Remin
     // Habits with a reminder time, on the days they're for, unless already done (or the week's target is met)
     const day0 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`
     for (const h of d.plan.habits) {
-      if (h.paused || !h.remind) continue
+      if (h.paused || !h.reminders?.length) continue
       for (let i = 0; i < 14; i++) {
         const day = addDays(day0, i)
-        if (!isFor(h, day) || doneOn(h, day) || (h.perWeek && i === 0 && weekCount(h, day).done >= h.perWeek)) continue
-        const when = at(day, h.remind)
-        if (when < now.getTime() - 60_000) continue
-        out.push({ id: `habit-${h.id}-${day}-${h.remind}`, at: when, title: h.title, body: "Your habit for today. Tap to tick it off in My journey.", tab: "career" })
+        if (day < (h.created || "").slice(0, 10)) continue
+        if (!isFor(h, day) || (h.kind !== "avoid" && doneOn(h, day)) || slipped(h, day) || (h.perWeek && i === 0 && weekCount(h, day).done >= h.perWeek)) continue
+        for (const t of h.reminders) {
+          const when = at(day, t)
+          if (when < now.getTime() - 60_000) continue
+          const body = h.kind === "avoid" ? "You’re keeping this one up. Tap to see your streak in My journey."
+            : h.kind === "number" ? `Tap to log today’s figure in My journey.`
+            : h.times ? `${h.times} times today. Tap to tick it off in My journey.` : "Your habit for today. Tap to tick it off in My journey."
+          out.push({ id: `habit-${h.id}-${day}-${t}`, at: when, title: h.title, body, tab: "career" })
+        }
       }
+    }
+    // Tasks with a time, on their due day
+    for (const t of d.plan.tasks) {
+      if (!t.time || !t.due || (!t.repeat && t.done)) continue
+      const when = at(t.due, t.time)
+      if (when < now.getTime() - 60_000) continue
+      out.push({ id: `task-${t.id}-${t.due}-${t.time}`, at: when, title: t.title, body: `Due ${t.time} today. Tap to tick it off in My journey.`, tab: "career" })
     }
     // Planned time, as it starts
     for (const b of d.plan.blocks) {

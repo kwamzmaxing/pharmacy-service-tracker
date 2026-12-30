@@ -57,4 +57,4 @@ export function Meter({ pct, label }: { pct: number; label: string }) {
 /** Open a section of My journey from anywhere on the page. */
 export const JOURNEY_TAB = "kasa_journey"
 export type JourneyView = "overview" | "goals" | "habits" | "tasks" | "calendar"
-export const openJourney = (v: JourneyView) => window.dispatchEvent(new CustomEvent("kasa-journey", { detail: v }))
+export const openJourney = (v: JourneyView | "add") => window.dispatchEvent(new CustomEvent("kasa-journey", { detail: v }))

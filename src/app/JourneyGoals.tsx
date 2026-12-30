@@ -17,8 +17,8 @@ import { useApp } from "./ctx"
 import { MeasureLine } from "./JourneyCharts"
 import { Meter, NONE, usePlan } from "./journeyShared"
 
-type Draft = { id?: string; parentId?: string; title: string; area: LifeArea; by: string; why: string; steps: string; measured: boolean; unit: string; start: string; target: string }
-const blank = (area: LifeArea, title = "", parentId?: string): Draft => ({ title, area, parentId, by: "", why: "", steps: "", measured: false, unit: "", start: "0", target: "" })
+export type Draft = { id?: string; parentId?: string; title: string; area: LifeArea; by: string; why: string; steps: string; measured: boolean; unit: string; start: string; target: string }
+export const blank = (area: LifeArea, title = "", parentId?: string): Draft => ({ title, area, parentId, by: "", why: "", steps: "", measured: false, unit: "", start: "0", target: "" })
 const toHub = (go: (t: "budget") => void) => { try { sessionStorage.setItem("kasa_hub", "goals"); sessionStorage.setItem("kasa_hub_app", "goals") } catch { /* private mode */ } go("budget") }
 
 export function JourneyGoals() {
@@ -101,7 +101,7 @@ function AreaPanel({ area, plan, draft, setDraft }: { area: LifeArea; plan: Plan
   )
 }
 
-function GoalForm({ draft, onChange, onDone }: { draft: Draft; onChange: (d: Draft) => void; onDone: () => void }) {
+export function GoalForm({ draft, onChange, onDone }: { draft: Draft; onChange: (d: Draft) => void; onDone: () => void }) {
   const { setPlan } = usePlan()
   const start = Number(draft.start), target = Number(draft.target)
   const measureOk = !draft.measured || (draft.unit.trim() && draft.target.trim() !== "" && Number.isFinite(start) && Number.isFinite(target) && start !== target)
