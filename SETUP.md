@@ -144,11 +144,12 @@ The iPhone app is the same KASA.Rx, packaged with Capacitor (`capacitor.config.t
 
 The iPhone app includes Home Screen and Lock Screen widgets (`ios/App/KasaWidget`), an Apple Watch app (`ios/App/KasaWatch`) and Apple Health reading (`ios/App/App/KasaNativePlugin.swift`; web side `src/lib/apple.ts`). The widgets read today's plan from an App Group the app writes to; the watch gets it over WatchConnectivity. Ticks made on either are applied the next time the app opens.
 
-The build signs them with Apple's cloud signing, which normally registers what's needed by itself. If the build stops with a message about the App Group, Apple Health or a missing App ID, set it up once in **Apple Developer → Certificates, Identifiers & Profiles → Identifiers**:
+Apple's cloud signing won't create these by itself (the build stops with "Automatic signing cannot register bundle identifier"), so set them up once in **developer.apple.com → Account → Certificates, Identifiers & Profiles → Identifiers**:
 
 1. **App Groups → +** : `group.uk.co.kasarx.web` (description `KASA.Rx`).
 2. **App IDs → `uk.co.kasarx.web`**: tick **App Groups** (Configure → choose `group.uk.co.kasarx.web`) and **HealthKit**. Save.
-3. **App IDs → +** : `uk.co.kasarx.web.widget` with **App Groups** (`group.uk.co.kasarx.web`); and `uk.co.kasarx.web.watchkitapp` (no extra capabilities).
+3. **Identifiers → + → App IDs → App**: description `KASA.Rx widgets`, Bundle ID (Explicit) `uk.co.kasarx.web.widget`, tick **App Groups**. Continue, Register. Then open it, App Groups → Configure → tick `group.uk.co.kasarx.web` → Save.
+4. **Identifiers → + → App IDs → App**: description `KASA.Rx Apple Watch`, Bundle ID (Explicit) `uk.co.kasarx.web.watchkitapp`, no capabilities. Continue, Register.
 
 Then run the workflow again. To check a build without uploading it, untick **Upload to TestFlight** when running it.
 
