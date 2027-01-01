@@ -254,7 +254,7 @@ export function AccountTab() {
         )}
         {isFestiveSeason() && (
           <div className="mt-4 flex items-center justify-between gap-3 border-t pt-4">
-            <label htmlFor="p-festive" className="text-[13.5px]">Christmas touches<span className="block text-[12.5px] text-muted-foreground">Falling snow, and Sella in her scarf and Santa hat, until 6 January. Saved on this device.</span></label>
+            <label htmlFor="p-festive" className="text-[13.5px]">Christmas touches<span className="block text-[12.5px] text-muted-foreground">Falling snow, and Sella in her scarf and Santa hat, through December. Saved on this device.</span></label>
             <Switch id="p-festive" checked={festiveOn} onCheckedChange={(v) => setFestiveOff(!v)} />
           </div>
         )}
