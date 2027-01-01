@@ -4,6 +4,8 @@
 <dict>
 	<key>NSHealthShareUsageDescription</key>
 	<string>KASA.Rx reads the Health figures you choose (like steps, sleep or weight) to fill in the habits and goals you link to them. It never changes your Health data.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>KASA.Rx doesn’t write to Apple Health. It only reads the figures you choose, to fill in the habits and goals you link to them.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>KASA Rx uses the camera so you can take a photo of a receipt for your expenses.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
