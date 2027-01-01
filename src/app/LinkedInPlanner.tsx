@@ -2,7 +2,7 @@
 // (idea → drafted → scheduled → posted), a tick for the app's beta link, and can go into Google Calendar.
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
-import { CalendarPlus, ChevronLeft, ChevronRight, Copy, ExternalLink, Link2, Plus, Trash2, X } from "lucide-react"
+import { CalendarPlus, ChevronLeft, ChevronRight, Copy, ExternalLink, Link2, Plus, Trash2, Upload, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { deletePlanEvent, GoogleError, GOOGLE_HELP, putPlanEvent } from "@/lib/google"
 import { today, uid as newId } from "@/lib/model"
 import {
-  addDaysIso, BETA_LINK, loadPosts, MAX_POSTS, monthStats, monthWeeks, POST_STATUSES, repeatWeekly, savePosts, sortPosts, STATUS_LABEL,
+  addDaysIso, BETA_LINK, importPlanCsv, loadPosts, MAX_POSTS, monthStats, monthWeeks, POST_STATUSES, repeatWeekly, savePosts, sortPosts, STATUS_LABEL,
   type LinkedInPost, type PostStatus,
 } from "@/lib/linkedin"
 import { cn } from "@/lib/utils"
@@ -44,6 +44,7 @@ export function LinkedInPlanner() {
   const saving = useRef(Promise.resolve())
   const postsRef = useRef(posts)
   const formRef = useRef<HTMLDivElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
   const editKey = edit ? edit.id || `new-${edit.date}` : ""
   // Bring the form into view when a day or session is picked
   useEffect(() => { if (editKey) formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }) }, [editKey])
@@ -58,7 +59,7 @@ export function LinkedInPlanner() {
     const sorted = sortPosts(next)
     setPosts(sorted)
     postsRef.current = sorted
-    saving.current = saving.current.then(() => savePosts(me.uid, sorted)).then(() => { if (say) toast(say) }, () => { toast.error("Couldn’t save. Check your connection and that you’re signed in with Google.") })
+    saving.current = saving.current.then(() => savePosts(me.uid, sorted)).then(() => { if (say) toast(say) }, (e) => { console.error("LinkedIn plan save failed", e); toast.error("Couldn’t save. Check your connection and that you’re signed in with Google.") })
   }
 
   const startNew = (date: string) => { setRepeat("0"); setEdit({ id: "", date, time: "09:00", mins: 30, topic: "", notes: "", status: "idea", betaLink: false }) }
@@ -100,6 +101,23 @@ export function LinkedInPlanner() {
     commit(posts.map((x) => (x.id === p.id ? { ...x, status } : x)))
   }
 
+  /** Load a posting plan from a CSV file (date, pillar, topic, format, hook, status), skipping ones already planned. */
+  async function importFile(file: File) {
+    if (!posts) return
+    if (file.size > 1_000_000) { toast.error("That file is too big for a posting plan (over 1 MB)."); return }
+    try {
+      const r = importPlanCsv(await file.text(), posts, newId)
+      const extra = [r.duplicates && `${r.duplicates} already planned`, r.skipped && `${r.skipped} without a date or topic`].filter(Boolean).join(", ")
+      if (!r.posts.length) { toast(`Nothing new to add${extra ? ` (${extra})` : ""}.`); return }
+      if (posts.length + r.posts.length > MAX_POSTS) { toast.error(`The planner holds up to ${MAX_POSTS} sessions. Delete some old ones first.`); return }
+      commit([...posts, ...r.posts], `Imported ${r.posts.length} session${r.posts.length === 1 ? "" : "s"} ✓${extra ? ` (skipped ${extra})` : ""}`)
+      const first = r.posts.map((p) => p.date).sort()[0]
+      setYm({ y: Number(first.slice(0, 4)), m: Number(first.slice(5, 7)) - 1 })
+    } catch (e) {
+      toast.error(e instanceof Error && /column/.test(e.message) ? e.message : "Couldn’t read that file. Save it as CSV and try again.")
+    }
+  }
+
   async function copyLink() {
     try { await navigator.clipboard.writeText(BETA_LINK); toast("Beta link copied") } catch { toast(BETA_LINK) }
   }
@@ -124,6 +142,9 @@ export function LinkedInPlanner() {
           <Button size="sm" variant="ghost" onClick={() => setYm({ y: now.getFullYear(), m: now.getMonth() })}>This month</Button>
           <div className="ml-auto flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={copyLink}><Link2 /> Copy beta link</Button>
+            <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()} title="A CSV with date, pillar, topic, format, hook and status columns"><Upload /> Import plan (CSV)</Button>
+            <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" aria-label="Posting plan CSV file"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFile(f) }} />
             <Button size="sm" onClick={() => startNew(t.startsWith(key) ? t : `${key}-01`)}><Plus /> Plan a post</Button>
           </div>
         </div>

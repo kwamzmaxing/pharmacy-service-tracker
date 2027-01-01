@@ -87,3 +87,59 @@ export function monthStats(posts: LinkedInPost[], year: number, month: number) {
   const inMonth = posts.filter((p) => p.date.startsWith(key))
   return { planned: inMonth.length, posted: inMonth.filter((p) => p.status === "posted").length, noLink: inMonth.filter((p) => p.status === "posted" && !p.betaLink).length }
 }
+
+/** Read a CSV file's rows, handling quoted fields (with commas, quotes and line breaks inside). */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = [], field = "", quoted = false
+  const s = text.replace(/^\uFEFF/, "")
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (quoted) {
+      if (c === '"' && s[i + 1] === '"') { field += '"'; i++ }
+      else if (c === '"') quoted = false
+      else field += c
+    } else if (c === '"') quoted = true
+    else if (c === ",") { row.push(field); field = "" }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && s[i + 1] === "\n") i++
+      row.push(field); field = ""
+      if (row.some((x) => x.trim())) rows.push(row)
+      row = []
+    } else field += c
+  }
+  row.push(field)
+  if (row.some((x) => x.trim())) rows.push(row)
+  return rows
+}
+
+/**
+ * Turn a posting-plan CSV (columns: date, pillar, topic, format, hook, status; time and notes optional) into
+ * sessions. Rows without a valid date or topic are skipped and counted, as are ones already planned (same date and topic).
+ */
+export function importPlanCsv(text: string, existing: LinkedInPost[], id: () => string, time = "09:00"): { posts: LinkedInPost[]; skipped: number; duplicates: number } {
+  const [head, ...body] = parseCsv(text)
+  if (!head) return { posts: [], skipped: 0, duplicates: 0 }
+  const col = (n: string) => head.findIndex((h) => h.trim().toLowerCase() === n)
+  const c = { date: col("date"), pillar: col("pillar"), topic: col("topic"), format: col("format"), hook: col("hook"), status: col("status"), time: col("time"), notes: col("notes") }
+  if (c.date < 0 || c.topic < 0) throw new Error("The file needs a date column and a topic column.")
+  const seen = new Set(existing.map((p) => `${p.date}|${p.topic.trim().toLowerCase()}`))
+  const out: LinkedInPost[] = []
+  let skipped = 0, duplicates = 0
+  for (const r of body) {
+    const get = (i: number) => (i >= 0 ? (r[i] ?? "").trim() : "")
+    const date = get(c.date), topic = get(c.topic).slice(0, 200)
+    if (!DATE.test(date) || Number.isNaN(Date.parse(date)) || !topic) { skipped++; continue }
+    const key = `${date}|${topic.toLowerCase()}`
+    if (seen.has(key)) { duplicates++; continue }
+    seen.add(key)
+    const st = get(c.status).toLowerCase()
+    const notes = [get(c.pillar) && `Theme: ${get(c.pillar)}`, get(c.format) && `Format: ${get(c.format)}`, get(c.hook) && `Opening line: ${get(c.hook)}`, get(c.notes)].filter(Boolean).join("\n")
+    out.push({
+      id: id(), date, topic, notes: notes.slice(0, 4000), mins: 30, betaLink: false,
+      time: TIME.test(get(c.time)) ? get(c.time) : time,
+      status: (POST_STATUSES as readonly string[]).includes(st) ? (st as PostStatus) : "idea",
+    })
+  }
+  return { posts: out, skipped, duplicates }
+}

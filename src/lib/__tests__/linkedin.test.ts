@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { cleanPosts, monthStats, monthWeeks, repeatWeekly, type LinkedInPost } from "../linkedin"
+import { cleanPosts, importPlanCsv, monthStats, monthWeeks, parseCsv, repeatWeekly, type LinkedInPost } from "../linkedin"
 
 const post = (over: Partial<LinkedInPost> = {}): LinkedInPost => ({ id: "a", date: "2027-01-06", time: "09:00", mins: 30, topic: "Hello", notes: "", status: "idea", betaLink: false, ...over })
 
@@ -39,5 +39,43 @@ describe("LinkedIn planner", () => {
   it("counts the month and flags posts without the beta link", () => {
     const l = [post(), post({ id: "b", status: "posted" }), post({ id: "c", status: "posted", betaLink: true }), post({ id: "d", date: "2027-02-01" })]
     expect(monthStats(l, 2027, 0)).toEqual({ planned: 3, posted: 2, noLink: 1 })
+  })
+})
+
+describe("importing a posting plan", () => {
+  const csvText = '\uFEFF"date","pillar","topic","format","hook","status"\r\n' +
+    '"2027-01-02","My journey","Why I\'m building it","Text post","I\'m a [role], and ""quotes"", commas, fine.",""\r\n' +
+    '"2027-01-03","Money","Invoices","Carousel","Line one\nline two","drafted"\r\n' +
+    '"not a date","x","Bad","","",""\r\n' +
+    '"2027-01-04","x","","","",""\r\n\r\n'
+  let n = 0
+  const id = () => `i${++n}`
+
+  it("reads quoted fields with commas, quotes and line breaks", () => {
+    const rows = parseCsv(csvText)
+    expect(rows[1][4]).toBe('I\'m a [role], and "quotes", commas, fine.')
+    expect(rows[2][4]).toBe("Line one\nline two")
+    expect(rows.length).toBe(5)
+  })
+
+  it("makes sessions, keeps the theme, format and opening line in the notes, and skips bad rows", () => {
+    const r = importPlanCsv(csvText, [], id)
+    expect(r.posts.map((p) => p.date)).toEqual(["2027-01-02", "2027-01-03"])
+    expect(r.skipped).toBe(2)
+    expect(r.posts[0]).toMatchObject({ time: "09:00", status: "idea", mins: 30, betaLink: false })
+    expect(r.posts[0].notes).toContain("Theme: My journey")
+    expect(r.posts[0].notes).toContain("Opening line: I'm a [role]")
+    expect(r.posts[1].status).toBe("drafted")
+  })
+
+  it("doesn't add the same session twice", () => {
+    const first = importPlanCsv(csvText, [], id)
+    const again = importPlanCsv(csvText, first.posts, id)
+    expect(again.posts).toEqual([])
+    expect(again.duplicates).toBe(2)
+  })
+
+  it("refuses a file without date and topic columns", () => {
+    expect(() => importPlanCsv("a,b\n1,2", [], id)).toThrow(/date column/)
   })
 })
