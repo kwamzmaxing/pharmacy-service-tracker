@@ -72,7 +72,7 @@ async function wipe(uid: string) {
   const store = db()
   const refs: DocumentReference[] = [
     "users", "companies", "verifications", "boardAlerts", "pushTokens", "outboxQuota", "accountantRequests", "mentorRequests", "timeCapsules", "accountTypes",
-    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "bookReads", "pharmacyFinds", "inviteSends", "payeeUsage", "employerLookups", "employerSetups", "wallet", "walletMail",
+    "hmrcTokens", "companyEmailCodes", "companyLookups", "receiptReads", "invoiceReads", "payslipReads", "boardReads", "bookReads", "pharmacyFinds", "inviteSends", "payeeUsage", "adminPlans", "employerLookups", "employerSetups", "wallet", "walletMail",
   ].map((c) => store.doc(`${c}/${uid}`))
   const queries: [string, string][] = [
     ["feedback", "uid"], ["outbox", "uid"], ["errors", "uid"], ["boardInterests", "uid"], ["pharmacyReviews", "uid"],

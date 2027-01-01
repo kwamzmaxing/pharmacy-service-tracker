@@ -470,6 +470,15 @@ service cloud.firestore {
     }
 
     // Admin name and switches; everyone can read them.
+    // The admin's own LinkedIn posting planner: only that admin, signed in with Google, can see or change it
+    match /adminPlans/{uid} {
+      allow read: if isAdmin() && me(uid);
+      allow write: if isAdmin() && me(uid)
+        && request.resource.data.keys().hasOnly(['linkedin', 'updatedAt'])
+        && request.resource.data.linkedin is list && request.resource.data.linkedin.size() <= 400
+        && request.resource.data.updatedAt is string;
+    }
+
     match /settings/public {
       allow read: if true;
       allow write: if isAdmin();

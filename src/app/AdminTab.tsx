@@ -22,6 +22,22 @@ import { BoardAdmin } from "./BoardAdmin"
 import { InsightsAdmin } from "./PharmacyInsights"
 import { WalletAdmin } from "./WalletAdmin"
 import { HmrcAdmin } from "./HmrcAdmin"
+import { LinkedInPlanner } from "./LinkedInPlanner"
+
+/** The admin page is split into sections, so there's less scrolling. The one you were on is remembered. */
+const SECTIONS = [
+  { id: "overview", label: "Overview" },
+  { id: "todo", label: "To do" },
+  { id: "people", label: "People" },
+  { id: "shifts", label: "Find a shift" },
+  { id: "linkedin", label: "LinkedIn" },
+  { id: "tools", label: "Settings & tools" },
+] as const
+type Section = (typeof SECTIONS)[number]["id"]
+const SECTION_KEY = "kasa.adminSection"
+const savedSection = (): Section => {
+  try { const v = localStorage.getItem(SECTION_KEY); return SECTIONS.some((x) => x.id === v) ? (v as Section) : "overview" } catch { return "overview" }
+}
 
 const when = (iso?: string) => (iso ? fmtDate(isoOf(new Date(iso))) : "—")
 const label = (o: OutboxItem) => `${o.kind === "invoice" ? "Invoice" : "Follow-up"} ${o.invoiceNumber} → ${o.to}`
@@ -43,6 +59,8 @@ export function AdminTab() {
   const [outbox, setOutbox] = useState<OutboxItem[]>([])
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState("")
+  const [section, setSection] = useState<Section>(savedSection)
+  const go = (x: Section) => { setSection(x); try { localStorage.setItem(SECTION_KEY, x) } catch { /* private mode */ } }
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -119,139 +137,158 @@ export function AdminTab() {
   const waiting = outbox.filter((o) => o.status === "new")
   const recent = outbox.filter((o) => o.status !== "new").slice(0, 12)
   const s = settings
+  const todo = waiting.length // emails waiting for you to send
 
   return (
     <div className="grid gap-5 sm:gap-6">
       <p className="rounded-xl bg-secondary/60 px-4 py-3 text-[12.5px] text-muted-foreground">
         Admin only works when you log in with Google, so your Google 2-Step Verification protects it. Logging in with a password gives an ordinary account.
       </p>
-      <AdminDashboard people={people} feedback={feedback} outbox={outbox} accounts={accounts} />
-      <InsightsAdmin />
-      <WalletAdmin />
+      <nav aria-label="Admin sections" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+        {SECTIONS.map((x) => (
+          <button key={x.id} type="button" onClick={() => go(x.id)} aria-current={section === x.id ? "page" : undefined}
+            className={cn("flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-colors",
+              section === x.id ? "border-transparent bg-foreground text-background" : "bg-card text-muted-foreground hover:text-foreground")}>
+            {x.label}
+            {x.id === "todo" && todo > 0 && <span className={cn("rounded-full px-1.5 text-[11px]", section === x.id ? "bg-background/20" : "bg-warn-tint text-warn")}>{todo}</span>}
+          </button>
+        ))}
+      </nav>
 
-      <BoardAdmin />
-      <HmrcAdmin d={data} />
+      {section === "overview" && (<>
+        {!s && (
+          <Panel title="Finish setting up">
+            <p className="mb-3 max-w-[62ch] text-[13px] text-muted-foreground">Choose the name account holders see, then they can send feedback and send emails through your Gmail.</p>
+            <Field id="adm-name" label="Name shown to account holders" defaultValue={data.profile.fullName || me.name} className="max-w-sm" onBlur={(e) => update({ adminName: e.target.value.trim() || "Admin", relay: true })} />
+          </Panel>
+        )}
+        <AdminDashboard people={people} feedback={feedback} outbox={outbox} accounts={accounts} />
+      </>)}
 
-      {!s && (
-        <Panel title="Finish setting up">
-          <p className="mb-3 max-w-[62ch] text-[13px] text-muted-foreground">Choose the name account holders see, then they can send feedback and send emails through your Gmail.</p>
-          <Field id="adm-name" label="Name shown to account holders" defaultValue={data.profile.fullName || me.name} className="max-w-sm" onBlur={(e) => update({ adminName: e.target.value.trim() || "Admin", relay: true })} />
-        </Panel>
-      )}
-
-      <Panel title="Waiting to send" aside={<Button size="sm" variant="ghost" className="h-7" onClick={reload} disabled={loading}><RefreshCw /> Refresh</Button>}>
-        {google.gmail !== "ready" && (
-          <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-tint px-3 py-2.5 text-[12.5px] text-warn">
-            Connect Gmail as {SEND_AS} to send these.
-            <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => connect("gmail")}>Connect Gmail</button>
+      {section === "todo" && (<>
+        <Panel title="Waiting to send" aside={<Button size="sm" variant="ghost" className="h-7" onClick={reload} disabled={loading}><RefreshCw /> Refresh</Button>}>
+          {google.gmail !== "ready" && (
+            <p className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-tint px-3 py-2.5 text-[12.5px] text-warn">
+              Connect Gmail as {SEND_AS} to send these.
+              <button type="button" className="font-semibold underline-offset-2 hover:underline" onClick={() => connect("gmail")}>Connect Gmail</button>
+            </p>
+          )}
+          <p className="mb-3 max-w-[64ch] text-[12.5px] text-muted-foreground">
+            These go out from {SEND_AS}, so read each one before sending. Replies go to the account holder, and a line at the end says who it’s from. Reject anything that looks wrong, such as links or requests you wouldn’t send yourself.
           </p>
-        )}
-        <p className="mb-3 max-w-[64ch] text-[12.5px] text-muted-foreground">
-          These go out from {SEND_AS}, so read each one before sending. Replies go to the account holder, and a line at the end says who it’s from. Reject anything that looks wrong, such as links or requests you wouldn’t send yourself.
-        </p>
-        {!waiting.length ? (
-          <Empty title="Nothing waiting">Invoice and follow-up emails that account holders send through you appear here for you to check.</Empty>
-        ) : (
-          <ul className="grid gap-3">
-            {waiting.map((o) => (
-              <li key={o.id} className="rounded-xl bg-secondary/60 p-4 text-[13px]">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-semibold">{o.kind === "invoice" ? "Invoice" : "Follow-up"} {o.invoiceNumber}</div>
-                    <div className="text-[12.5px] text-muted-foreground">From {o.name} · {o.email} · {when(o.at)}</div>
+          {!waiting.length ? (
+            <Empty title="Nothing waiting">Invoice and follow-up emails that account holders send through you appear here for you to check.</Empty>
+          ) : (
+            <ul className="grid gap-3">
+              {waiting.map((o) => (
+                <li key={o.id} className="rounded-xl bg-secondary/60 p-4 text-[13px]">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-semibold">{o.kind === "invoice" ? "Invoice" : "Follow-up"} {o.invoiceNumber}</div>
+                      <div className="text-[12.5px] text-muted-foreground">From {o.name} · {o.email} · {when(o.at)}</div>
+                    </div>
+                    <div className="flex gap-1.5">
+                      <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => reject(o)}>Reject</Button>
+                      <Button size="sm" disabled={!!busy || google.gmail !== "ready"} onClick={() => send(o)}><Send /> {busy === o.id ? "Sending…" : "Send"}</Button>
+                    </div>
                   </div>
-                  <div className="flex gap-1.5">
-                    <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => reject(o)}>Reject</Button>
-                    <Button size="sm" disabled={!!busy || google.gmail !== "ready"} onClick={() => send(o)}><Send /> {busy === o.id ? "Sending…" : "Send"}</Button>
-                  </div>
-                </div>
-                <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px]">
-                  <dt className="text-muted-foreground">To</dt><dd className="min-w-0 break-all font-medium">{o.to}</dd>
-                  <dt className="text-muted-foreground">Subject</dt><dd className="min-w-0 break-words">{o.subject}</dd>
-                  {o.attachment && <><dt className="text-muted-foreground">Attached</dt><dd className="min-w-0 break-all">{o.attachment.filename}</dd></>}
-                </dl>
-                <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background p-3 font-sans text-[12.5px] leading-relaxed">{o.body + onBehalf(o)}</pre>
-              </li>
-            ))}
-          </ul>
-        )}
-        {recent.length > 0 && (
-          <details className="mt-3 text-[12.5px] text-muted-foreground">
-            <summary className="cursor-pointer font-semibold">Recently sent</summary>
-            <ul className="mt-2 grid gap-1">
-              {recent.map((o) => (
-                <li key={o.id}>{when(o.doneAt)} · {label(o)} · {o.name} {o.status === "failed" ? <span className="font-semibold text-danger-ink">failed: {o.error}</span> : "sent"}</li>
+                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12.5px]">
+                    <dt className="text-muted-foreground">To</dt><dd className="min-w-0 break-all font-medium">{o.to}</dd>
+                    <dt className="text-muted-foreground">Subject</dt><dd className="min-w-0 break-words">{o.subject}</dd>
+                    {o.attachment && <><dt className="text-muted-foreground">Attached</dt><dd className="min-w-0 break-all">{o.attachment.filename}</dd></>}
+                  </dl>
+                  <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-background p-3 font-sans text-[12.5px] leading-relaxed">{o.body + onBehalf(o)}</pre>
+                </li>
               ))}
             </ul>
-          </details>
-        )}
-      </Panel>
+          )}
+          {recent.length > 0 && (
+            <details className="mt-3 text-[12.5px] text-muted-foreground">
+              <summary className="cursor-pointer font-semibold">Recently sent</summary>
+              <ul className="mt-2 grid gap-1">
+                {recent.map((o) => (
+                  <li key={o.id}>{when(o.doneAt)} · {label(o)} · {o.name} {o.status === "failed" ? <span className="font-semibold text-danger-ink">failed: {o.error}</span> : "sent"}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </Panel>
+        <AccountantPanel />
+        <MentorPanel />
+        <Panel title="Feedback" aside={`${feedback.length} total`}>
+          {!feedback.length ? <Empty title="No feedback yet">Account holders send feedback from their account menu.</Empty> : (
+            <ul className="divide-y">
+              {feedback.slice(0, 25).map((f) => (
+                <li key={f.id} className="py-2.5 text-[13px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">{f.name}</span>
+                    <span className="text-muted-foreground">{f.email} · {when(f.at)} · {f.topic}</span>
+                    {f.rating > 0 && <span className="flex items-center gap-0.5 text-warn"><Star className="size-3.5 fill-warn" />{f.rating}</span>}
+                  </div>
+                  <p className="mt-1 whitespace-pre-line">{f.message}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </>)}
 
-      <AccountHolders people={people} accounts={accounts} loading={loading} onChanged={reload} />
+      {section === "people" && (<>
+        <AccountHolders people={people} accounts={accounts} loading={loading} onChanged={reload} />
+        <WalletAdmin />
+      </>)}
 
-      <AccountantPanel />
-      <MentorPanel />
+      {section === "shifts" && (<>
+        <BoardAdmin />
+        <InsightsAdmin />
+      </>)}
 
-      <ErrorsPanel />
+      {section === "linkedin" && <LinkedInPlanner />}
 
-      <Panel title="Feedback" aside={`${feedback.length} total`}>
-        {!feedback.length ? <Empty title="No feedback yet">Account holders send feedback from their account menu.</Empty> : (
-          <ul className="divide-y">
-            {feedback.slice(0, 25).map((f) => (
-              <li key={f.id} className="py-2.5 text-[13px]">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{f.name}</span>
-                  <span className="text-muted-foreground">{f.email} · {when(f.at)} · {f.topic}</span>
-                  {f.rating > 0 && <span className="flex items-center gap-0.5 text-warn"><Star className="size-3.5 fill-warn" />{f.rating}</span>}
-                </div>
-                <p className="mt-1 whitespace-pre-line">{f.message}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      <Panel title="Google Sheet" aside={s?.sheetUpdatedAt ? `updated ${when(s.sheetUpdatedAt)}` : undefined}>
-        <p className="mb-3 max-w-[62ch] text-[13px] text-muted-foreground">
-          Keeps one Google Sheet in your Drive with every account holder (name, email, sign-up and last log-in), all feedback and the emails you sent for others. Each update rewrites the same sheet. Passwords are never included.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={busy === "sheet"} onClick={syncSheet}><Sheet /> {busy === "sheet" ? "Updating…" : s?.sheetId ? "Update Google Sheet" : "Create Google Sheet"}</Button>
-          {s?.sheetUrl && <Button variant="outline" asChild><a href={s.sheetUrl} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open sheet</a></Button>}
-        </div>
-      </Panel>
-
-      <Panel title="Admin settings">
-        <div className="grid gap-4">
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="adm-relay" className="text-[13px]">
-              <span className="font-semibold">Let account holders send emails through my Gmail</span>
-              <span className="block text-muted-foreground">Their invoice and follow-up emails wait here until you send them.</span>
-            </label>
-            <Switch id="adm-relay" checked={s?.relay ?? true} onCheckedChange={(v) => update({ relay: v })} />
+      {section === "tools" && (<>
+        <Panel title="Admin settings">
+          <div className="grid gap-4">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="adm-relay" className="text-[13px]">
+                <span className="font-semibold">Let account holders send emails through my Gmail</span>
+                <span className="block text-muted-foreground">Their invoice and follow-up emails wait here until you send them.</span>
+              </label>
+              <Switch id="adm-relay" checked={s?.relay ?? true} onCheckedChange={(v) => update({ relay: v })} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="adm-apple" className="text-[13px]">
+                <span className="font-semibold">Show “Continue with Apple”</span>
+                <span className="block text-muted-foreground">Turn on only after Sign in with Apple is set up in your Apple Developer account and in Firebase (see SETUP.md), or the button won’t work.</span>
+              </label>
+              <Switch id="adm-apple" checked={!!s?.apple} onCheckedChange={(v) => update({ apple: v })} />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="adm-receipt" className="text-[13px]">
+                <span className="font-semibold">Show “Read receipt” (AI)</span>
+                <span className="block text-muted-foreground">Turn on only after the receipt reader is published with your Anthropic key (see SETUP.md). Each read costs a little on your Anthropic account.</span>
+              </label>
+              <Switch id="adm-receipt" checked={!!s?.receiptAi} onCheckedChange={(v) => update({ receiptAi: v })} />
+            </div>
+            {s && <Field id="adm-name2" key={s.adminName} label="Name shown to account holders" defaultValue={s.adminName} className="max-w-sm"
+              onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.adminName && update({ adminName: e.target.value.trim() })} />}
+            <div className="text-[12.5px] text-muted-foreground">
+              Your user ID (used to make you admin in Firebase): <code className="rounded bg-secondary px-1.5 py-0.5">{me.uid}</code>{" "}
+              <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-ink" onClick={copyUid}><Copy className="size-3.5" /> Copy</button>
+            </div>
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="adm-apple" className="text-[13px]">
-              <span className="font-semibold">Show “Continue with Apple”</span>
-              <span className="block text-muted-foreground">Turn on only after Sign in with Apple is set up in your Apple Developer account and in Firebase (see SETUP.md), or the button won’t work.</span>
-            </label>
-            <Switch id="adm-apple" checked={!!s?.apple} onCheckedChange={(v) => update({ apple: v })} />
+        </Panel>
+        <Panel title="Google Sheet" aside={s?.sheetUpdatedAt ? `updated ${when(s.sheetUpdatedAt)}` : undefined}>
+          <p className="mb-3 max-w-[62ch] text-[13px] text-muted-foreground">
+            Keeps one Google Sheet in your Drive with every account holder (name, email, sign-up and last log-in), all feedback and the emails you sent for others. Each update rewrites the same sheet. Passwords are never included.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy === "sheet"} onClick={syncSheet}><Sheet /> {busy === "sheet" ? "Updating…" : s?.sheetId ? "Update Google Sheet" : "Create Google Sheet"}</Button>
+            {s?.sheetUrl && <Button variant="outline" asChild><a href={s.sheetUrl} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open sheet</a></Button>}
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <label htmlFor="adm-receipt" className="text-[13px]">
-              <span className="font-semibold">Show “Read receipt” (AI)</span>
-              <span className="block text-muted-foreground">Turn on only after the receipt reader is published with your Anthropic key (see SETUP.md). Each read costs a little on your Anthropic account.</span>
-            </label>
-            <Switch id="adm-receipt" checked={!!s?.receiptAi} onCheckedChange={(v) => update({ receiptAi: v })} />
-          </div>
-          {s && <Field id="adm-name2" key={s.adminName} label="Name shown to account holders" defaultValue={s.adminName} className="max-w-sm"
-            onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== s.adminName && update({ adminName: e.target.value.trim() })} />}
-          <div className="text-[12.5px] text-muted-foreground">
-            Your user ID (used to make you admin in Firebase): <code className="rounded bg-secondary px-1.5 py-0.5">{me.uid}</code>{" "}
-            <button type="button" className="inline-flex items-center gap-1 font-semibold text-brand-ink" onClick={copyUid}><Copy className="size-3.5" /> Copy</button>
-          </div>
-        </div>
-      </Panel>
+        </Panel>
+        <HmrcAdmin d={data} />
+        <ErrorsPanel />
+      </>)}
     </div>
   )
 }
